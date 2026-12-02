@@ -48,6 +48,7 @@ SCREEN TOOLS & SUBCOMMANDS:
     screenshot area | region                Area selection capture
     screenshot window | win                 Window capture
     screenshot full | screen | output       Instant full-screen capture
+  force-kill    (forcekill, kill)           Confirm SIGKILL (-9) on active Hyprland window
 
 ENVIRONMENT VARIABLES:
   SINA_RENDERER=auto|gpu|software           Override configured renderer backend
@@ -79,6 +80,7 @@ pub enum IpcTarget {
     Zoom,
     ColorPicker,
     Screenshot(Option<ScreenshotMode>),
+    ForceKill,
     All,
 }
 
@@ -157,6 +159,7 @@ pub fn parse_ipc_command(raw: &str) -> Option<Msg> {
         "zoom" | "magnifier" | "mag" => IpcTarget::Zoom,
         "colorpicker" | "picker" | "color" | "eyedropper" => IpcTarget::ColorPicker,
         "screenshot" | "shot" | "ss" => IpcTarget::Screenshot(None),
+        "force-kill" | "forcekill" | "kill" | "kill-active" => IpcTarget::ForceKill,
         "all" => IpcTarget::All,
         _ => return None,
     };

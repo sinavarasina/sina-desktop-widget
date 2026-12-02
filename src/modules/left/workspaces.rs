@@ -244,9 +244,9 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
             .on_hover(Msg::Hover(target))
             .on_leave(Msg::Leave(target))
             .on_pointer_down(move |ev| match ev.button {
-                Some(MouseButton::Left) => Msg::SwitchWorkspace(WorkspaceId::new(id)),
-                Some(MouseButton::Middle) => Msg::SwitchWorkspacePrevious,
-                _ => Msg::Noop,
+                Some(MouseButton::Left) => Some(Msg::SwitchWorkspace(WorkspaceId::new(id))),
+                Some(MouseButton::Middle) => Some(Msg::SwitchWorkspacePrevious),
+                _ => None,
             })
             .child(label);
 
@@ -288,9 +288,9 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
             .on_hover(Msg::Hover(target))
             .on_leave(Msg::Leave(target))
             .on_pointer_down(move |ev| match ev.button {
-                Some(MouseButton::Left) => Msg::SwitchWorkspaceNamed(spec.clone()),
-                Some(MouseButton::Middle) => Msg::SwitchWorkspacePrevious,
-                _ => Msg::Noop,
+                Some(MouseButton::Left) => Some(Msg::SwitchWorkspaceNamed(spec.clone())),
+                Some(MouseButton::Middle) => Some(Msg::SwitchWorkspacePrevious),
+                _ => None,
             })
             .child(
                 Row::new()
@@ -348,9 +348,9 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
                 .on_hover(Msg::Hover(target))
                 .on_leave(Msg::Leave(target))
                 .on_pointer_down(move |ev| match ev.button {
-                    Some(MouseButton::Left) => Msg::ToggleSpecialWorkspace(special_name.clone()),
-                    Some(MouseButton::Middle) => Msg::SwitchWorkspacePrevious,
-                    _ => Msg::Noop,
+                    Some(MouseButton::Left) => Some(Msg::ToggleSpecialWorkspace(special_name.clone())),
+                    Some(MouseButton::Middle) => Some(Msg::SwitchWorkspacePrevious),
+                    _ => None,
                 })
                 .child(
                     Row::new()
@@ -384,17 +384,13 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
     Group::new()
         .key("ws-strip")
         .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-        .on_scroll(Msg::WorkspaceScroll)
+        .on_scroll(|sc| Some(Msg::WorkspaceScroll(sc)))
         .on_pointer_down(|ev| {
-            if ev.button == Some(MouseButton::Middle) {
-                Msg::SwitchWorkspacePrevious
-            } else {
-                Msg::Noop
-            }
+            (ev.button == Some(MouseButton::Middle)).then_some(Msg::SwitchWorkspacePrevious)
         })
         .on_pointer_move(|ev| {
             let left = (ev.position.x.get() - ev.local_position.x.get()).max(8.0);
-            Msg::HoverAnchorX(left)
+            Some(Msg::HoverAnchorX(left))
         })
         .child(Rect::new().size(Size::fill()).fill(MANTLE))
         .child(strip)

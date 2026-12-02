@@ -103,9 +103,9 @@ pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
         } else {
             CursorShape::Crosshair
         })
-        .on_pointer_down(Msg::ScreenshotPointerDown)
-        .on_pointer_move(Msg::ScreenshotPointerMove)
-        .on_pointer_up(Msg::ScreenshotPointerUp)
+        .on_pointer_down(|ev| Some(Msg::ScreenshotPointerDown(ev)))
+        .on_pointer_move(|ev| Some(Msg::ScreenshotPointerMove(ev)))
+        .on_pointer_up(|ev| Some(Msg::ScreenshotPointerUp(ev)))
         .child(bg_img)
         .child(scrim_canvas);
 
@@ -230,7 +230,7 @@ fn build_screenshot_toolbar(state: &State, viewport_w: f32) -> Element<Msg> {
         ))
         .anchor(ElementAnchor::TopCenter)
         .size(Size::new(Length::Auto, TOOLBAR_H.logical_px()))
-        .on_pointer_down(|_| Msg::Noop)
+        .on_pointer_down(|_| None)
         .child(
             Rect::new()
                 .size(Size::fill())

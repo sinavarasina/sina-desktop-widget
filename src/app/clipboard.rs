@@ -3,7 +3,7 @@
 //! deterministic memory reclamation on eviction/clear.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use waywi::desktop::spawn_detached;
 use waywi::prelude::*;
@@ -18,6 +18,8 @@ const MAX_CLIPBOARD_IMAGES: usize = 6;
 const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 /// Maximum UTF-8 bytes stored per clipboard text entry (64 KiB).
 const MAX_TEXT_BYTES: usize = 64 * 1024;
+/// Coalesce window for duplicate back-to-back sensitive offers emitted by GTK3/Firefox on Wayland.
+const SENSITIVE_COALESCE_WINDOW: Duration = Duration::from_millis(400);
 
 #[derive(Debug, Clone)]
 pub enum ClipboardEntryKind {
@@ -25,6 +27,10 @@ pub enum ClipboardEntryKind {
         content: String,
         /// Parsed CSS/hex swatch color if `content.trim()` is `#rrggbb` or `#rgb`.
         hex_color: Option<Color>,
+        /// Heuristic classification when text resembles a secret (API key, JWT, private key, etc.).
+        sensitive_reason: Option<&'static str>,
+        /// Whether a sensitive entry is temporarily revealed after authentication (reset on close).
+        revealed: bool,
     },
     Image {
         mime: String,
@@ -44,8 +50,36 @@ pub struct ClipboardEntry {
 
 impl ClipboardEntry {
     #[must_use]
+    pub const fn is_sensitive(&self) -> bool {
+        matches!(
+            self.kind,
+            ClipboardEntryKind::Text {
+                sensitive_reason: Some(_),
+                ..
+            }
+        )
+    }
+
+    #[must_use]
+    pub const fn is_masked(&self) -> bool {
+        matches!(
+            self.kind,
+            ClipboardEntryKind::Text {
+                sensitive_reason: Some(_),
+                revealed: false,
+                ..
+            }
+        )
+    }
+
+    #[must_use]
     pub fn preview_line(&self) -> String {
         match &self.kind {
+            ClipboardEntryKind::Text {
+                sensitive_reason: Some(reason),
+                revealed: false,
+                ..
+            } => format!("•••••••••••• · {reason}"),
             ClipboardEntryKind::Text { content, .. } => content
                 .lines()
                 .map(str::trim)
@@ -86,6 +120,10 @@ impl ClipboardEntry {
     pub fn can_open(&self) -> bool {
         match &self.kind {
             ClipboardEntryKind::Image { .. } => true,
+            ClipboardEntryKind::Text {
+                sensitive_reason: Some(_),
+                ..
+            } => false,
             ClipboardEntryKind::Text { content, .. } => is_openable_target(content.trim()),
         }
     }
@@ -122,6 +160,16 @@ pub struct ClipboardState {
     pub popup_anim: RevealAnim,
     pub scroll_index: usize,
     pub popup_left_x: f32,
+    /// When `true`, incoming clipboard updates are ignored (private/incognito pause mode).
+    pub incognito: bool,
+    /// Number of password-manager / privacy-hinted clipboard offers skipped this session.
+    pub blocked_sensitive_count: u32,
+    /// Last WayWi privacy hint category observed from a skipped sensitive clipboard offer.
+    pub last_privacy_hint: Option<ClipboardPrivacyHint>,
+    /// Timestamp of the last counted sensitive offer (coalesces GTK3/Firefox double-offers).
+    last_sensitive_at: Option<Instant>,
+    /// Sensitive entry currently awaiting Polkit authentication before revealing plaintext.
+    pub pending_reveal_id: Option<u64>,
     next_id: u64,
 }
 
@@ -132,6 +180,11 @@ impl Default for ClipboardState {
             popup_anim: RevealAnim::popup(),
             scroll_index: 0,
             popup_left_x: 0.0,
+            incognito: false,
+            blocked_sensitive_count: 0,
+            last_privacy_hint: None,
+            last_sensitive_at: None,
+            pending_reveal_id: None,
             next_id: 1,
         }
     }
@@ -164,6 +217,46 @@ impl ClipboardState {
 
     pub fn close_popup(&mut self) {
         self.popup_anim.set_open(false);
+        self.pending_reveal_id = None;
+        self.mask_all_sensitive();
+    }
+
+    pub fn mask_all_sensitive(&mut self) {
+        for entry in &mut self.entries {
+            if let ClipboardEntryKind::Text { revealed, .. } = &mut entry.kind {
+                *revealed = false;
+            }
+        }
+    }
+
+    pub fn set_entry_revealed(&mut self, id: u64, value: bool) -> bool {
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.id == id)
+            && let ClipboardEntryKind::Text {
+                sensitive_reason: Some(_),
+                revealed,
+                ..
+            } = &mut entry.kind
+        {
+            *revealed = value;
+            return true;
+        }
+        false
+    }
+
+    #[must_use]
+    pub fn entry_is_masked(&self, id: u64) -> bool {
+        self.entries
+            .iter()
+            .find(|e| e.id == id)
+            .is_some_and(ClipboardEntry::is_masked)
+    }
+
+    #[must_use]
+    pub fn entry_is_sensitive(&self, id: u64) -> bool {
+        self.entries
+            .iter()
+            .find(|e| e.id == id)
+            .is_some_and(ClipboardEntry::is_sensitive)
     }
 
     pub fn advance_popup_animation(&mut self, now: Instant) {
@@ -240,6 +333,22 @@ impl ClipboardState {
         if snap.selection != ClipboardSelection::Clipboard || snap.cleared {
             return;
         }
+        if self.incognito {
+            return;
+        }
+        if snap.is_sensitive() {
+            let now = Instant::now();
+            let is_duplicate_burst = self.last_privacy_hint == snap.privacy_hint
+                && self
+                    .last_sensitive_at
+                    .is_some_and(|prev| now.duration_since(prev) < SENSITIVE_COALESCE_WINDOW);
+            if !is_duplicate_burst {
+                self.blocked_sensitive_count = self.blocked_sensitive_count.saturating_add(1);
+            }
+            self.last_privacy_hint = snap.privacy_hint;
+            self.last_sensitive_at = Some(now);
+            return;
+        }
 
         if let Some(raw_text) = snap.text {
             if raw_text.trim().is_empty() || raw_text.len() > MAX_TEXT_BYTES {
@@ -252,13 +361,20 @@ impl ClipboardState {
                 self.insert_sorted_top(existing);
                 return;
             }
-            let hex_color = parse_hex_color(raw_text.trim());
+            let sensitive_reason = classify_sensitive_text(&raw_text);
+            let hex_color = if sensitive_reason.is_some() {
+                None
+            } else {
+                parse_hex_color(raw_text.trim())
+            };
             let entry = ClipboardEntry {
                 id: self.alloc_id(),
                 pinned: false,
                 kind: ClipboardEntryKind::Text {
                     content: raw_text,
                     hex_color,
+                    sensitive_reason,
+                    revealed: false,
                 },
             };
             self.insert_sorted_top(entry);
@@ -339,6 +455,11 @@ impl ClipboardState {
             return false;
         };
         let res = match &self.entries[pos].kind {
+            ClipboardEntryKind::Text {
+                content,
+                sensitive_reason: Some(_),
+                ..
+            } => ctx.set_clipboard_secret_text(content.clone()),
             ClipboardEntryKind::Text { content, .. } => ctx.set_clipboard_text(content.clone()),
             ClipboardEntryKind::Image { mime, bytes, .. } => ctx.set_clipboard(
                 ClipboardSelection::Clipboard,
@@ -406,13 +527,15 @@ impl ClipboardState {
         true
     }
 
-    /// Removes all unpinned clipboard entries, unloading image assets and shrinking heap capacity.
+    /// Removes all unpinned clipboard entries and clears skipped privacy-shield status counters,
+    /// unloading image assets and shrinking heap capacity.
     pub fn clear_unpinned(
         &mut self,
         ctx: &mut EffectCtx<'_, crate::app::msg::Msg>,
         keep_asset: Option<AssetId>,
     ) -> bool {
         let before = self.entries.len();
+        let had_blocked = self.blocked_sensitive_count > 0 || self.last_privacy_hint.is_some();
         let mut kept = Vec::with_capacity(self.entries.len());
         for entry in self.entries.drain(..) {
             if entry.pinned {
@@ -424,7 +547,10 @@ impl ClipboardState {
         kept.shrink_to_fit();
         self.entries = kept;
         self.scroll_index = 0;
-        self.entries.len() != before
+        self.blocked_sensitive_count = 0;
+        self.last_privacy_hint = None;
+        self.last_sensitive_at = None;
+        self.entries.len() != before || had_blocked
     }
 
     fn alloc_id(&mut self) -> u64 {
@@ -507,6 +633,125 @@ fn png_ihdr_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
     let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
     (w > 0 && h > 0).then_some((w, h))
+}
+
+/// Heuristic classifier for manually copied sensitive secrets (API keys, PEM private keys,
+/// JWTs, auth headers, credentials in URLs, and secret env assignments).
+#[must_use]
+pub fn classify_sensitive_text(raw: &str) -> Option<&'static str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    // 1. PEM / SSH private keys.
+    if trimmed.contains("-----BEGIN ") && trimmed.contains("PRIVATE KEY-----") {
+        return Some("Private Key");
+    }
+
+    // 2. Bearer / Basic HTTP authorization headers.
+    if trimmed.len() >= 20
+        && (starts_with_ci(trimmed, "Bearer ") || starts_with_ci(trimmed, "Basic "))
+        && !trimmed.contains('\n')
+    {
+        return Some("Auth Token");
+    }
+
+    // 3. Well-known API key & PAT prefixes (single token, no whitespace).
+    if !trimmed.contains(char::is_whitespace) && trimmed.len() >= 16 {
+        const TOKEN_PREFIXES: &[&str] = &[
+            "ghp_",
+            "gho_",
+            "ghu_",
+            "ghs_",
+            "ghr_",
+            "github_pat_",
+            "glpat-",
+            "sk-",
+            "sk_live_",
+            "sk_test_",
+            "rk_live_",
+            "pk_live_",
+            "AKIA",
+            "ASIA",
+            "xoxb-",
+            "xoxp-",
+            "xoxa-",
+            "AIza",
+            "npm_",
+            "pypi-",
+            "hf_",
+            "SG.",
+            "whsec_",
+        ];
+        if TOKEN_PREFIXES.iter().any(|p| trimmed.starts_with(p)) {
+            return Some("API Key");
+        }
+        // JWT (`eyJ<header>.eyJ<payload>.<sig>`).
+        if trimmed.starts_with("eyJ") && trimmed.len() >= 36 {
+            let mut parts = trimmed.split('.');
+            if let (Some(h), Some(p), Some(s), None) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+                && h.len() >= 8
+                && p.len() >= 8
+                && s.len() >= 8
+            {
+                return Some("JWT Token");
+            }
+        }
+    }
+
+    // 4. URL containing embedded `user:pass@host` credentials.
+    if let Some((_, after_scheme)) = trimmed.split_once("://")
+        && let Some(authority) = after_scheme.split('/').next()
+        && let Some((userinfo, host)) = authority.split_once('@')
+        && !host.is_empty()
+        && let Some((u, p)) = userinfo.split_once(':')
+        && !u.is_empty()
+        && !p.is_empty()
+    {
+        return Some("Credential URL");
+    }
+
+    // 5. Key=Value secret env assignments (`PASSWORD=...`, `API_KEY=...`, `TOKEN=...`, etc.).
+    const SECRET_KEYS: &[&str] = &[
+        "PASSWORD",
+        "PASSWD",
+        "SECRET",
+        "API_KEY",
+        "APIKEY",
+        "ACCESS_TOKEN",
+        "AUTH_TOKEN",
+        "PRIVATE_KEY",
+        "CLIENT_SECRET",
+        "DATABASE_URL",
+        "DB_PASS",
+    ];
+    for line in trimmed.lines().take(12) {
+        let l = line.trim().strip_prefix("export ").unwrap_or(line.trim());
+        if let Some((lhs, rhs)) = l.split_once('=') {
+            let key = lhs.trim();
+            let val = rhs.trim().trim_matches('"').trim_matches('\'');
+            if !key.is_empty()
+                && !key.contains(char::is_whitespace)
+                && val.len() >= 4
+                && SECRET_KEYS
+                    .iter()
+                    .any(|sk| key.to_ascii_uppercase().contains(sk))
+            {
+                return Some("Secret Env");
+            }
+        }
+    }
+
+    None
+}
+
+#[inline]
+fn starts_with_ci(haystack: &str, prefix: &str) -> bool {
+    haystack
+        .get(..prefix.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
 }
 
 /// Parses `#rrggbb` or `#rgb` hex color strings into a [`Color`].

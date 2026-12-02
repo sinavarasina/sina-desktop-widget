@@ -146,10 +146,11 @@ pub fn handle_notif_action_click(
 }
 
 pub fn handle_notif_action_scroll(state: &mut State, id: u32, sc: ScrollEvent) {
+    let dx = sc.delta_x.get();
     let delta_x = if sc.discrete_x != 0 {
         (sc.discrete_x as f32) * ACTION_SCROLL_STEP_PX
-    } else if sc.delta_x.abs() > 0.01 {
-        sc.delta_x * 2.5
+    } else if dx.abs() > 0.01 {
+        dx * 2.5
     } else {
         let step_y = scroll_direction_y(sc);
         if step_y == 0 {

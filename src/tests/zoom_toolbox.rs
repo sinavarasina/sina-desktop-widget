@@ -163,8 +163,8 @@ fn quick_menu_scrollable_action_rail_reveals_toolbox_and_launches_tools() {
     rt.enqueue(Msg::QuickMenuActionScroll(ScrollEvent {
         position: Point::new(20.logical_px(), 120.logical_px()),
         local_position: Point::new(20.logical_px(), 120.logical_px()),
-        delta_x: 0.0,
-        delta_y: 15.0,
+        delta_x: 0.logical_px(),
+        delta_y: 15.logical_px(),
         discrete_x: 0,
         discrete_y: 1,
         source: ScrollSource::Wheel,
@@ -591,6 +591,8 @@ fn status_pill_privacy_clipboard_caffeine_and_active_tools_work_end_to_end() {
             bytes: b"hello waywi".to_vec(),
             primary_mime: Some(String::from("text/plain;charset=utf-8")),
             cleared: false,
+            sensitive: false,
+            privacy_hint: None,
         },
     ))));
     rt.enqueue(Msg::ClipboardEvent(Box::new(ClipboardEvent::Changed(
@@ -601,6 +603,8 @@ fn status_pill_privacy_clipboard_caffeine_and_active_tools_work_end_to_end() {
             bytes: b"#cba6f7".to_vec(),
             primary_mime: Some(String::from("text/plain;charset=utf-8")),
             cleared: false,
+            sensitive: false,
+            privacy_hint: None,
         },
     ))));
     rt.step().unwrap();
@@ -776,6 +780,8 @@ fn screenshot_preview_lifecycle_delete_and_clipboard_open_detection() {
             bytes: b"plain text only".to_vec(),
             primary_mime: Some(String::from("text/plain;charset=utf-8")),
             cleared: false,
+            sensitive: false,
+            privacy_hint: None,
         },
     ))));
     rt.enqueue(Msg::ClipboardEvent(Box::new(ClipboardEvent::Changed(
@@ -786,6 +792,8 @@ fn screenshot_preview_lifecycle_delete_and_clipboard_open_detection() {
             bytes: b"https://wayland.freedesktop.org".to_vec(),
             primary_mime: Some(String::from("text/plain;charset=utf-8")),
             cleared: false,
+            sensitive: false,
+            privacy_hint: None,
         },
     ))));
     rt.enqueue(Msg::ClipboardEvent(Box::new(ClipboardEvent::Changed(
@@ -796,6 +804,8 @@ fn screenshot_preview_lifecycle_delete_and_clipboard_open_detection() {
             bytes: png_bytes,
             primary_mime: Some(String::from("image/png")),
             cleared: false,
+            sensitive: false,
+            privacy_hint: None,
         },
     ))));
     rt.enqueue(Msg::IpcControl {
@@ -1140,4 +1150,353 @@ fn audio_visualizer_renders_all_five_modes_switches_on_click_and_filters_self_pr
     });
     rt.step().unwrap();
     assert!(rt.state().config.widgets.show_visualizer);
+}
+
+#[test]
+fn clipboard_privacy_blocks_password_managers_masks_secrets_and_gates_reveal() {
+    use crate::app::clipboard::classify_sensitive_text;
+
+    assert_eq!(
+        classify_sensitive_text("ghp_1234567890abcdef1234567890abcdef"),
+        Some("API Key")
+    );
+    assert_eq!(
+        classify_sensitive_text("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----"),
+        Some("Private Key")
+    );
+    assert_eq!(
+        classify_sensitive_text("Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.sig12345678"),
+        Some("Auth Token")
+    );
+    assert_eq!(
+        classify_sensitive_text("https://admin:supersecret@db.internal/prod"),
+        Some("Credential URL")
+    );
+    assert_eq!(
+        classify_sensitive_text("export API_SECRET=super_secret_token_987654"),
+        Some("Secret Env")
+    );
+    assert_eq!(classify_sensitive_text("hello normal text"), None);
+
+    let mut rt = synthetic_rt();
+
+    // 1. WayWi privacy-hinted offer (`sensitive: true`) is never stored in history, and
+    // back-to-back GTK3/Firefox double-offers within the coalesce window count as one.
+    let sensitive_snap = ClipboardSnapshot {
+        selection: ClipboardSelection::Clipboard,
+        mime_types: vec![
+            String::from("text/plain;charset=utf-8"),
+            String::from("x-kde-passwordManagerHint"),
+        ],
+        text: None,
+        bytes: Vec::new(),
+        primary_mime: Some(String::from("text/plain;charset=utf-8")),
+        cleared: false,
+        sensitive: true,
+        privacy_hint: Some(ClipboardPrivacyHint::PasswordManager),
+    };
+    rt.enqueue(Msg::ClipboardEvent(Box::new(ClipboardEvent::Changed(
+        sensitive_snap.clone(),
+    ))));
+    rt.enqueue(Msg::ClipboardEvent(Box::new(ClipboardEvent::Changed(
+        sensitive_snap,
+    ))));
+    rt.step().unwrap();
+    assert!(rt.state().clipboard.entries.is_empty());
+    assert_eq!(rt.state().clipboard.blocked_sensitive_count, 1);
+    assert_eq!(
+        rt.state().clipboard.last_privacy_hint,
+        Some(ClipboardPrivacyHint::PasswordManager)
+    );
+
+    // 2. Manually copied API key is stored masked and not openable via xdg-open.
+    let raw_key = String::from("sk-proj-1234567890abcdef1234567890");
+    rt.enqueue(Msg::ClipboardEvent(Box::new(ClipboardEvent::Changed(
+        ClipboardSnapshot {
+            selection: ClipboardSelection::Clipboard,
+            mime_types: vec![String::from("text/plain;charset=utf-8")],
+            text: Some(raw_key.clone()),
+            bytes: raw_key.as_bytes().to_vec(),
+            primary_mime: Some(String::from("text/plain;charset=utf-8")),
+            cleared: false,
+            sensitive: false,
+            privacy_hint: None,
+        },
+    ))));
+    rt.enqueue(Msg::IpcControl {
+        action: IpcAction::Open,
+        target: IpcTarget::Clipboard,
+    });
+    settle_ui_anims(&mut rt);
+
+    assert_eq!(rt.state().clipboard.entries.len(), 1);
+    let entry = &rt.state().clipboard.entries[0];
+    let entry_id = entry.id;
+    assert!(entry.is_sensitive());
+    assert!(entry.is_masked());
+    assert!(!entry.can_open());
+    assert!(entry.preview_line().starts_with("••••••••••••"));
+    assert!(!entry.preview_line().contains("sk-proj-"));
+    assert!(rt.rendered_buffer("bar-clipboard-popup").is_some());
+
+    // 3. Requesting reveal awaits Polkit auth; denial keeps it masked, approval reveals it.
+    rt.enqueue(Msg::ClipboardRequestReveal(entry_id));
+    rt.step().unwrap();
+    assert_eq!(rt.state().clipboard.pending_reveal_id, Some(entry_id));
+    assert!(rt.state().clipboard.entries[0].is_masked());
+
+    rt.enqueue(Msg::ClipboardRevealAuthResult {
+        id: entry_id,
+        authorized: false,
+    });
+    rt.step().unwrap();
+    assert_eq!(rt.state().clipboard.pending_reveal_id, None);
+    assert!(rt.state().clipboard.entries[0].is_masked());
+
+    rt.enqueue(Msg::ClipboardRequestReveal(entry_id));
+    rt.enqueue(Msg::ClipboardRevealAuthResult {
+        id: entry_id,
+        authorized: true,
+    });
+    rt.step().unwrap();
+    assert!(!rt.state().clipboard.entries[0].is_masked());
+    assert_eq!(rt.state().clipboard.entries[0].preview_line(), raw_key);
+    assert!(rt.rendered_buffer("bar-clipboard-popup").is_some());
+
+    // 4. Closing the popup automatically re-masks all revealed secrets.
+    rt.enqueue(Msg::CloseClipboardPopup);
+    settle_ui_anims(&mut rt);
+    assert!(rt.state().clipboard.entries[0].is_masked());
+
+    // 5. Incognito / Private mode pauses recording completely.
+    rt.enqueue(Msg::ClipboardToggleIncognito);
+    rt.enqueue(Msg::ClipboardEvent(Box::new(ClipboardEvent::Changed(
+        ClipboardSnapshot {
+            selection: ClipboardSelection::Clipboard,
+            mime_types: vec![String::from("text/plain;charset=utf-8")],
+            text: Some(String::from("should not be recorded")),
+            bytes: b"should not be recorded".to_vec(),
+            primary_mime: Some(String::from("text/plain;charset=utf-8")),
+            cleared: false,
+            sensitive: false,
+            privacy_hint: None,
+        },
+    ))));
+    rt.step().unwrap();
+    assert!(rt.state().clipboard.incognito);
+    assert_eq!(rt.state().clipboard.entries.len(), 1);
+
+    // 6. Clear resets skipped sensitive status counters as well as unpinned entries.
+    rt.enqueue(Msg::ClipboardClearUnpinned);
+    rt.step().unwrap();
+    assert!(rt.state().clipboard.entries.is_empty());
+    assert_eq!(rt.state().clipboard.blocked_sensitive_count, 0);
+    assert_eq!(rt.state().clipboard.last_privacy_hint, None);
+}
+
+#[test]
+fn polkit_agent_dialog_handles_challenge_retry_multi_step_and_queue() {
+    let mut rt = synthetic_rt();
+    let req1 = PolkitAuthRequest {
+        cookie: String::from("cookie-1"),
+        action_id: String::from("org.freedesktop.policykit.exec"),
+        message: String::from("Authentication is required to run as administrator"),
+        icon_name: String::from("dialog-password"),
+        details: std::collections::HashMap::from([(
+            String::from("program"),
+            String::from("/usr/bin/gparted"),
+        )]),
+        identities: vec![
+            PolkitIdentity::unix_user(1000, Some(String::from("sina"))),
+            PolkitIdentity::unix_user(0, Some(String::from("root"))),
+        ],
+    };
+    let req2 = PolkitAuthRequest {
+        cookie: String::from("cookie-2"),
+        action_id: String::from("org.freedesktop.udisks2.filesystem-mount"),
+        message: String::from("Mount internal disk"),
+        icon_name: String::new(),
+        details: std::collections::HashMap::new(),
+        identities: vec![PolkitIdentity::unix_user(1000, Some(String::from("sina")))],
+    };
+
+    rt.enqueue(Msg::PolkitAgentEvent(Box::new(PolkitAgentEvent::Ready)));
+    rt.enqueue(Msg::PolkitAgentEvent(Box::new(
+        PolkitAgentEvent::BeginAuthentication(Box::new(req1)),
+    )));
+    rt.enqueue(Msg::PolkitAgentEvent(Box::new(
+        PolkitAgentEvent::BeginAuthentication(Box::new(req2)),
+    )));
+    settle_ui_anims(&mut rt);
+
+    assert!(rt.state().polkit.agent_ready);
+    assert!(rt.state().polkit.is_visible());
+    assert_eq!(rt.state().polkit.queue.len(), 1);
+    assert!(rt.rendered_buffer("screen-polkit-dialog").is_some());
+
+    // Tab cycles identity, toggle details & echo, type masked password.
+    let initial_idx = rt.state().polkit.active.as_ref().unwrap().selected_identity_idx;
+    rt.enqueue(Msg::PolkitKey(KeyEvent {
+        key: Key::Tab,
+        modifiers: Modifiers::empty(),
+        repeat: false,
+        utf8: None,
+    }));
+    rt.enqueue(Msg::PolkitToggleDetails);
+    rt.enqueue(Msg::PolkitToggleEcho);
+    for ch in "s3cr3t".chars() {
+        rt.enqueue(Msg::PolkitKey(KeyEvent {
+            key: Key::from_keysym(ch as u32),
+            modifiers: Modifiers::empty(),
+            repeat: false,
+            utf8: Some(ch.to_string().into()),
+        }));
+    }
+    rt.step().unwrap();
+    let ch = rt.state().polkit.active.as_ref().unwrap();
+    assert_ne!(ch.selected_identity_idx, initial_idx);
+    assert!(ch.details_expanded);
+    assert!(ch.show_password);
+    assert_eq!(ch.input.text(), "s3cr3t");
+    assert!(rt.rendered_buffer("screen-polkit-dialog").is_some());
+
+    // Submit clears password from UI state immediately and enters in_flight.
+    rt.enqueue(Msg::PolkitSubmit);
+    rt.step().unwrap();
+    let ch = rt.state().polkit.active.as_ref().unwrap();
+    assert!(ch.input.text().is_empty());
+    assert!(ch.in_flight);
+
+    // AttemptFailed resets in_flight and displays retry error; HelperPrompt switches to OTP prompt.
+    rt.enqueue(Msg::PolkitAgentEvent(Box::new(
+        PolkitAgentEvent::AttemptFailed {
+            cookie: String::from("cookie-1"),
+        },
+    )));
+    rt.step().unwrap();
+    let ch = rt.state().polkit.active.as_ref().unwrap();
+    assert!(!ch.in_flight);
+    assert!(ch.error_message.is_some());
+
+    rt.enqueue(Msg::PolkitAgentEvent(Box::new(
+        PolkitAgentEvent::HelperPrompt {
+            cookie: String::from("cookie-1"),
+            prompt: String::from("OTP Code:"),
+            echo: true,
+        },
+    )));
+    rt.step().unwrap();
+    let ch = rt.state().polkit.active.as_ref().unwrap();
+    assert_eq!(ch.prompt_label, "OTP Code");
+    assert!(ch.echo);
+    assert!(ch.waiting_for_prompt);
+
+    // Completing cookie-1 automatically promotes queued cookie-2; Cancel dismisses modal cleanly.
+    rt.enqueue(Msg::PolkitAgentEvent(Box::new(
+        PolkitAgentEvent::Completed {
+            cookie: String::from("cookie-1"),
+            authorized: true,
+        },
+    )));
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().polkit.active.as_ref().unwrap().request.cookie,
+        "cookie-2"
+    );
+    assert!(rt.state().polkit.queue.is_empty());
+
+    rt.enqueue(Msg::PolkitCancel);
+    settle_ui_anims(&mut rt);
+    assert!(!rt.state().polkit.is_open());
+    assert!(rt.rendered_buffer("screen-polkit-dialog").is_none());
+}
+
+#[test]
+fn force_kill_dialog_parses_ipc_defaults_to_cancel_and_renders() {
+    use crate::app::ipc::{IpcAction, IpcTarget, parse_ipc_command};
+
+    for raw in ["force-kill", "forcekill", "kill", "open kill-active"] {
+        assert!(
+            matches!(
+                parse_ipc_command(raw),
+                Some(Msg::IpcControl {
+                    target: IpcTarget::ForceKill,
+                    ..
+                })
+            ),
+            "failed to parse `{raw}`"
+        );
+    }
+
+    let mut rt = synthetic_rt();
+    // Seed an active window in WindowInfoState (fallback when Hyprland IPC is absent in headless test).
+    rt.enqueue(Msg::HyprEvent(HyprlandEvent::ActiveWindow {
+        class: String::from("firefox-bin"),
+        title: String::from("Hung Tab - Mozilla Firefox"),
+    }));
+    rt.step().unwrap();
+    // Directly attach a synthetic ClientInfo with PID via test helper? Wait: ActiveWindow sets title/class;
+    // test with a real ClientInfo by seeding state cleanly through window_info or checking no-PID guard.
+    rt.enqueue(Msg::IpcControl {
+        action: IpcAction::Open,
+        target: IpcTarget::ForceKill,
+    });
+    rt.step().unwrap();
+    // Without a valid PID, dialog refuses to open safely.
+    assert!(!rt.state().force_kill.is_open());
+
+    // Open with a synthetic active client carrying a PID and verify safe default focus + rendering.
+    rt.enqueue(Msg::TestSetActiveClient(waywi::prelude::ClientInfo {
+        address: String::from("0x1234"),
+        class: String::from("steam_app_1234"),
+        title: String::from("Frozen Game"),
+        pid: Some(42424),
+        mapped: true,
+        ..waywi::prelude::ClientInfo::default()
+    }));
+    rt.enqueue(Msg::IpcControl {
+        action: IpcAction::Open,
+        target: IpcTarget::ForceKill,
+    });
+    settle_ui_anims(&mut rt);
+
+    assert!(rt.state().force_kill.is_visible());
+    assert!(!rt.state().force_kill.selected_confirm);
+    let target = rt.state().force_kill.target.as_ref().unwrap();
+    assert_eq!(target.class, "steam_app_1234");
+    assert_eq!(target.pid, 42424);
+    assert!(rt.rendered_buffer("screen-force-kill").is_some());
+
+    // Pressing Enter immediately cancels safely because default focus is No.
+    rt.enqueue(Msg::ForceKillKey(KeyEvent {
+        key: Key::Enter,
+        modifiers: Modifiers::empty(),
+        repeat: false,
+        utf8: None,
+    }));
+    settle_ui_anims(&mut rt);
+    assert!(!rt.state().force_kill.is_open());
+    assert!(rt.rendered_buffer("screen-force-kill").is_none());
+
+    // Re-open, Tab to Yes, Enter confirms and closes cleanly.
+    rt.enqueue(Msg::IpcControl {
+        action: IpcAction::Open,
+        target: IpcTarget::ForceKill,
+    });
+    rt.enqueue(Msg::ForceKillKey(KeyEvent {
+        key: Key::Tab,
+        modifiers: Modifiers::empty(),
+        repeat: false,
+        utf8: None,
+    }));
+    rt.step().unwrap();
+    assert!(rt.state().force_kill.selected_confirm);
+    rt.enqueue(Msg::ForceKillKey(KeyEvent {
+        key: Key::Enter,
+        modifiers: Modifiers::empty(),
+        repeat: false,
+        utf8: None,
+    }));
+    settle_ui_anims(&mut rt);
+    assert!(!rt.state().force_kill.is_open());
 }

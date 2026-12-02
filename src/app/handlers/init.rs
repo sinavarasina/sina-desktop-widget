@@ -15,8 +15,9 @@ use crate::app::config::{DesktopPoseMode, SettingsUiState, WidgetConfig};
 use crate::app::state::{
     AnnotateState, AudioControlTarget, AudioUiState, BluetoothUiState, ClipboardState,
     ColorPickerState, DRAWER_ANIM_DURATION, DesktopSpriteState, DiskUiState, DrunState,
-    ForegroundBooster, HoverTarget, MprisState, NotificationStore, QuickMenuState,
-    ScreenshotState, SoundEngine, State, SysInfoState, WindowInfoState, WindowScroller, ZoomState,
+    ForceKillState, ForegroundBooster, HoverTarget, MprisState, NotificationStore, PolkitUiState,
+    QuickMenuState, ScreenshotState, SoundEngine, State, SysInfoState, WindowInfoState,
+    WindowScroller, ZoomState,
 };
 use crate::theme::{GENTOO_MAUVE_SVG, WALLPAPER_PNG};
 
@@ -151,6 +152,8 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
         color_picker: ColorPickerState::default(),
         screenshot: ScreenshotState::default(),
         clipboard: ClipboardState::default(),
+        polkit: PolkitUiState::default(),
+        force_kill: ForceKillState::default(),
         privacy: PrivacySnapshot::default(),
         has_camera_hw: probe_has_camera_hardware(),
         caffeine_active: false,

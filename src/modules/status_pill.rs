@@ -241,7 +241,7 @@ fn build_clipboard_segment(state: &State) -> Element<Msg> {
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::ClipboardBar))
         .on_leave(Msg::Leave(HoverTarget::ClipboardBar))
-        .on_pointer_down(Msg::ClipboardBarPointerDown)
+        .on_pointer_down(|ev| Some(Msg::ClipboardBarPointerDown(ev)))
         .child(row)
         .into()
 }

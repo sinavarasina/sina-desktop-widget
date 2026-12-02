@@ -71,10 +71,10 @@ pub fn build_zoom_surface(state: &State) -> Option<Surface<Msg>> {
         };
         stage = stage
             .cursor(cursor)
-            .on_pointer_down(Msg::ZoomPointerDown)
-            .on_pointer_move(Msg::ZoomPointerMove)
-            .on_pointer_up(|_| Msg::ZoomPointerUp)
-            .on_scroll(Msg::ZoomScroll);
+            .on_pointer_down(|ev| Some(Msg::ZoomPointerDown(ev)))
+            .on_pointer_move(|ev| Some(Msg::ZoomPointerMove(ev)))
+            .on_pointer_up(|_| Some(Msg::ZoomPointerUp))
+            .on_scroll(|sc| Some(Msg::ZoomScroll(sc)));
     }
 
     let mut root = Group::new()
@@ -233,8 +233,8 @@ fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool
         .opacity(ease)
         .on_hover(Msg::ZoomHudHover(true))
         .on_leave(Msg::ZoomHudHover(false))
-        .on_pointer_down(|_| Msg::Noop)
-        .on_scroll(Msg::ZoomScroll)
+        .on_pointer_down(|_| None)
+        .on_scroll(|sc| Some(Msg::ZoomScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())

@@ -260,8 +260,8 @@ fn notification_center_shows_multi_actions_with_variable_height_and_horizontal_s
         sc: ScrollEvent {
             position: Point::new(100.logical_px(), 110.logical_px()),
             local_position: Point::ZERO,
-            delta_x: 0.0,
-            delta_y: 1.0,
+            delta_x: 0.logical_px(),
+            delta_y: 1.logical_px(),
             discrete_x: 0,
             discrete_y: 1,
             modifiers: Modifiers::empty(),
@@ -486,8 +486,8 @@ fn xdg_sound_theme_engine_tracks_transitions_cooldowns_and_dnd() {
     let scroll_up = ScrollEvent {
         position: Point::ZERO,
         local_position: Point::ZERO,
-        delta_x: 0.0,
-        delta_y: -15.0,
+        delta_x: 0.logical_px(),
+        delta_y: (-15.0).logical_px(),
         discrete_x: 0,
         discrete_y: -1,
         modifiers: Modifiers::empty(),

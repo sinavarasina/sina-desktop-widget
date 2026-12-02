@@ -53,12 +53,12 @@ pub fn build_mpris_popup_surface(state: &State) -> Surface<Msg> {
             MPRIS_POPUP_WIDTH.logical_px(),
             animated_h.logical_px(),
         ))
-        .on_pointer_down(|_| Msg::Noop);
+        .on_pointer_down(|_| None);
 
     let backdrop = Group::new()
         .key("mpris-popup-backdrop")
         .size(Size::fill())
-        .on_pointer_down(|_| Msg::CloseMprisPopup)
+        .on_pointer_down(|_| Some(Msg::CloseMprisPopup))
         .child(animated_popup);
 
     Surface::floating("bar-mpris-popup", Output::Primary)

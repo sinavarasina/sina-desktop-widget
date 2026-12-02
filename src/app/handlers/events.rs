@@ -15,13 +15,14 @@ use crate::app::state::{
 /// zero-delta kinetic stop frames (`stop_y`).
 #[must_use]
 pub fn scroll_direction_y(sc: ScrollEvent) -> i32 {
+    let dy = sc.delta_y.get();
     if sc.discrete_y != 0 {
         sc.discrete_y
-    } else if sc.stop_y && sc.delta_y.abs() <= f32::EPSILON {
+    } else if sc.stop_y && dy.abs() <= f32::EPSILON {
         0
-    } else if sc.delta_y > 0.0 {
+    } else if dy > 0.0 {
         1
-    } else if sc.delta_y < 0.0 {
+    } else if dy < 0.0 {
         -1
     } else {
         0

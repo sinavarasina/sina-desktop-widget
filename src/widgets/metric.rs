@@ -64,10 +64,12 @@ pub fn metric_module(cfg: MetricModuleConfig) -> Element<Msg> {
         .child(content_group);
 
     if let Some(cb) = cfg.on_pointer_down {
-        group = group.cursor(CursorShape::Pointer).on_pointer_down(cb);
+        group = group
+            .cursor(CursorShape::Pointer)
+            .on_pointer_down(move |ev| Some(cb(ev)));
     }
     if let Some(sc) = cfg.on_scroll {
-        group = group.on_scroll(sc);
+        group = group.on_scroll(move |ev| Some(sc(ev)));
     }
     group.into()
 }

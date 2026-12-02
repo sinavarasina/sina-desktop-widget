@@ -74,7 +74,7 @@ pub fn build_tray(state: &State) -> Element<Msg> {
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(HoverTarget::TrayItem(idx)))
                 .on_leave(Msg::Leave(HoverTarget::TrayItem(idx)))
-                .on_pointer_down(move |ev| Msg::TrayClick { index: idx, ev })
+                .on_pointer_down(move |ev| Some(Msg::TrayClick { index: idx, ev }))
                 .child(
                     Rect::new()
                         .size(Size::fill())

@@ -6,6 +6,7 @@ use crate::app::ipc::{IpcAction, IpcTarget};
 use crate::app::state::{SoundCue, State};
 
 use super::drun::resolve_visible_drun_icons;
+use super::force_kill::{handle_force_kill_cancel, open_force_kill};
 use super::quick_menu::refresh_power_capabilities_if_empty;
 use super::tools::{
     handle_close_color_picker, handle_close_screenshot, open_color_picker, open_screenshot,
@@ -108,6 +109,9 @@ pub fn close_other_overlays(state: &mut State, keep: Option<&str>) {
         state.quick_menu.close_popup();
         state.settings_ui.unfocus_inputs();
         state.settings_ui.open_dropdown = None;
+    }
+    if keep != Some("force_kill") && state.force_kill.is_open() {
+        state.force_kill.close();
     }
     if !state.hovered.is_clock_group() && !state.is_clock_slide_pinned() {
         state.clock_menu_anim.set_open(false);
@@ -360,6 +364,16 @@ pub fn handle_ipc_control(
                 open_screenshot(state, mode, auto_commit_full, had_tool, ctx);
             } else if !next && is_open {
                 handle_close_screenshot(state, ctx);
+            }
+        }
+        IpcTarget::ForceKill => {
+            let is_open = state.force_kill.is_open();
+            let next = resolve_next(is_open, action);
+            if next && !is_open {
+                close_other_overlays(state, Some("force_kill"));
+                open_force_kill(state, ctx);
+            } else if !next && is_open {
+                handle_force_kill_cancel(state, ctx);
             }
         }
     }

@@ -28,13 +28,7 @@ pub fn build_logo(state: &State) -> Element<Msg> {
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::Logo))
         .on_leave(Msg::Leave(HoverTarget::Logo))
-        .on_pointer_down(|ev| {
-            if ev.button == Some(MouseButton::Left) {
-                Msg::ToggleDrun
-            } else {
-                Msg::Hover(HoverTarget::Logo)
-            }
-        })
+        .on_pointer_down(|ev| (ev.button == Some(MouseButton::Left)).then_some(Msg::ToggleDrun))
         .child(Rect::new().size(Size::fill()).fill(CRUST))
         .child(
             Row::new()

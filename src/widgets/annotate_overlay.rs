@@ -90,12 +90,12 @@ pub fn build_annotate_surface(state: &State) -> Surface<Msg> {
     if active {
         stage = stage
             .cursor(CursorShape::Crosshair)
-            .on_pointer_down(Msg::AnnotatePointerDown)
-            .on_pointer_move(Msg::AnnotatePointerMove)
-            .on_pointer_up(Msg::AnnotatePointerUp)
-            .on_scroll(Msg::AnnotateScroll)
-            .on_tablet(Msg::AnnotateTablet)
-            .on_touch(Msg::AnnotateTouch);
+            .on_pointer_down(|ev| Some(Msg::AnnotatePointerDown(ev)))
+            .on_pointer_move(|ev| Some(Msg::AnnotatePointerMove(ev)))
+            .on_pointer_up(|ev| Some(Msg::AnnotatePointerUp(ev)))
+            .on_scroll(|sc| Some(Msg::AnnotateScroll(sc)))
+            .on_tablet(|ev| Some(Msg::AnnotateTablet(ev)))
+            .on_touch(|ev| Some(Msg::AnnotateTouch(ev)));
     }
 
     let mut root = Group::new()
@@ -284,10 +284,10 @@ fn build_floating_toolbar(
     let bar_card = Group::new()
         .key("annotate-toolbar-card")
         .size(Size::auto())
-        .on_pointer_down(|_| Msg::Noop)
-        .on_tablet(|_| Msg::Noop)
-        .on_touch(|_| Msg::Noop)
-        .on_scroll(|_| Msg::Noop)
+        .on_pointer_down(|_| None)
+        .on_tablet(|_| None)
+        .on_touch(|_| None)
+        .on_scroll(|_| None)
         .child(
             Rect::new()
                 .size(Size::fill())
@@ -358,16 +358,10 @@ fn bind_button_inputs(group: Group<Msg>, target: HoverTarget, msg: Msg) -> Group
         .on_leave(Msg::Leave(target))
         .on_click(msg)
         .on_tablet(move |ev| match ev {
-            TabletEvent::Tool(t) if t.kind == TabletToolEventKind::Down => tablet_msg.clone(),
-            _ => Msg::Noop,
+            TabletEvent::Tool(t) if t.kind == TabletToolEventKind::Down => Some(tablet_msg.clone()),
+            _ => None,
         })
-        .on_touch(move |ev| {
-            if ev.phase == TouchPhase::Down {
-                touch_msg.clone()
-            } else {
-                Msg::Noop
-            }
-        })
+        .on_touch(move |ev| (ev.phase == TouchPhase::Down).then(|| touch_msg.clone()))
 }
 
 fn tool_btn(
@@ -557,9 +551,9 @@ fn action_icon_btn(
     if enabled {
         bind_button_inputs(g, target, msg).into()
     } else {
-        g.on_pointer_down(|_| Msg::Noop)
-            .on_tablet(|_| Msg::Noop)
-            .on_touch(|_| Msg::Noop)
+        g.on_pointer_down(|_| None)
+            .on_tablet(|_| None)
+            .on_touch(|_| None)
             .into()
     }
 }
@@ -602,9 +596,9 @@ fn clear_all_btn(state: &State, enabled: bool) -> Element<Msg> {
     if enabled {
         bind_button_inputs(g, target, Msg::AnnotateClearAll).into()
     } else {
-        g.on_pointer_down(|_| Msg::Noop)
-            .on_tablet(|_| Msg::Noop)
-            .on_touch(|_| Msg::Noop)
+        g.on_pointer_down(|_| None)
+            .on_tablet(|_| None)
+            .on_touch(|_| None)
             .into()
     }
 }

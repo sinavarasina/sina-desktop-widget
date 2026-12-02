@@ -125,7 +125,7 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
     inner_col = inner_col.child(
         Clip::new(list_col)
             .size(Size::new(Length::Fill, body_height.logical_px()))
-            .on_scroll(Msg::BtPopupScroll),
+            .on_scroll(|sc| Some(Msg::BtPopupScroll(sc))),
     );
 
     let box_group = Group::new()
@@ -152,12 +152,12 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
             BT_POPUP_WIDTH.logical_px(),
             animated_h.logical_px(),
         ))
-        .on_pointer_down(|_| Msg::Noop);
+        .on_pointer_down(|_| None);
 
     let backdrop = Group::new()
         .key("bluetooth-popup-backdrop")
         .size(Size::fill())
-        .on_pointer_down(|_| Msg::CloseBtPopup)
+        .on_pointer_down(|_| Some(Msg::CloseBtPopup))
         .child(animated_box);
 
     Surface::floating("bar-bluetooth-popup", Output::Primary)
@@ -419,13 +419,15 @@ fn build_device_row(state: &State, dev: &BluetoothDevice, idx: usize) -> Element
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::BtDevice(idx)))
         .on_leave(Msg::Leave(HoverTarget::BtDevice(idx)))
-        .on_pointer_down(move |ev| Msg::BtDevicePointerDown {
-            path: path.clone(),
-            ev,
+        .on_pointer_down(move |ev| {
+            Some(Msg::BtDevicePointerDown {
+                path: path.clone(),
+                ev,
+            })
         })
         // Same WayWi scroll routing as the notification cards: the topmost hit-test node
         // captures scroll without bubbling, so each row must carry the handler itself.
-        .on_scroll(Msg::BtPopupScroll)
+        .on_scroll(|sc| Some(Msg::BtPopupScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())
@@ -515,16 +517,12 @@ fn build_device_menu(state: &State, dev: &BluetoothDevice, idx: usize) -> Elemen
         // Forward right-click so a second right-click collapses the menu back to the
         // device row (left-click on the card background does nothing).
         .on_pointer_down(move |ev| {
-            if ev.button == Some(MouseButton::Right) {
-                Msg::BtDevicePointerDown {
-                    path: toggle_path.clone(),
-                    ev,
-                }
-            } else {
-                Msg::Noop
-            }
+            (ev.button == Some(MouseButton::Right)).then(|| Msg::BtDevicePointerDown {
+                path: toggle_path.clone(),
+                ev,
+            })
         })
-        .on_scroll(Msg::BtPopupScroll)
+        .on_scroll(|sc| Some(Msg::BtPopupScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())

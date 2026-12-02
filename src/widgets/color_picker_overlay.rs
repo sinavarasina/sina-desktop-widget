@@ -115,9 +115,9 @@ pub fn build_color_picker_surface(state: &State) -> Option<Surface<Msg>> {
         .key("colorpicker-stage")
         .size(Size::fill())
         .cursor(CursorShape::Crosshair)
-        .on_pointer_move(Msg::ColorPickerPointerMove)
-        .on_pointer_down(Msg::ColorPickerPointerDown)
-        .on_scroll(Msg::ColorPickerScroll)
+        .on_pointer_move(|ev| Some(Msg::ColorPickerPointerMove(ev)))
+        .on_pointer_down(|ev| Some(Msg::ColorPickerPointerDown(ev)))
+        .on_scroll(|sc| Some(Msg::ColorPickerScroll(sc)))
         .child(bg_img)
         .child(loupe_card);
 

@@ -139,12 +139,12 @@ pub fn build_mixer_popup_surface(state: &State) -> Surface<Msg> {
             MIXER_POPUP_WIDTH.logical_px(),
             animated_h.logical_px(),
         ))
-        .on_pointer_down(|_| Msg::Noop);
+        .on_pointer_down(|_| None);
 
     let backdrop = Group::new()
         .key("mixer-popup-backdrop")
         .size(Size::fill())
-        .on_pointer_down(|_| Msg::CloseMixerPopup)
+        .on_pointer_down(|_| Some(Msg::CloseMixerPopup))
         .child(animated_popup);
 
     Surface::floating("bar-mixer-popup", Output::Primary)
@@ -276,8 +276,8 @@ fn build_master_card(state: &State) -> Element<Msg> {
                                 .cursor(CursorShape::EwResize)
                                 .on_hover(Msg::Hover(HoverTarget::MixerMaster))
                                 .on_leave(Msg::Leave(HoverTarget::MixerMaster))
-                                .on_pointer_down(Msg::MixerMasterSeekClick)
-                                .on_scroll(Msg::MixerMasterScroll)
+                                .on_pointer_down(|ev| Some(Msg::MixerMasterSeekClick(ev)))
+                                .on_scroll(|sc| Some(Msg::MixerMasterScroll(sc)))
                                 .child(Rect::new().size(Size::fill()).fill(SURFACE0))
                                 .child(
                                     Rect::new()
@@ -419,10 +419,12 @@ fn build_master_footer(state: &State, is_source: bool) -> Element<Msg> {
             .on_hover(Msg::Hover(HoverTarget::MixerBalanceBar))
             .on_leave(Msg::Leave(HoverTarget::MixerBalanceBar))
             .on_pointer_down(|ev| match ev.button {
-                Some(MouseButton::Right | MouseButton::Middle) => Msg::MixerBalanceSeekClick(ev),
-                _ => Msg::MixerToggleRouting,
+                Some(MouseButton::Right | MouseButton::Middle) => {
+                    Some(Msg::MixerBalanceSeekClick(ev))
+                }
+                _ => Some(Msg::MixerToggleRouting),
             })
-            .on_scroll(Msg::MixerBalanceScroll)
+            .on_scroll(|sc| Some(Msg::MixerBalanceScroll(sc)))
             .child(
                 Rect::new()
                     .size(Size::fill())
@@ -544,7 +546,7 @@ fn build_apps_card(rows: Vec<Element<Msg>>, body_height: f32) -> Element<Msg> {
                             .children(rows),
                     )
                     .size(Size::new(Length::Fill, body_height.logical_px()))
-                    .on_scroll(|_| Msg::Noop),
+                    .on_scroll(|_| None),
                 ),
         )
         .into()
@@ -711,21 +713,21 @@ fn build_app_row(
     let scroll = {
         let id = r.id;
         move |sc: ScrollEvent| {
-            if capture {
+            Some(if capture {
                 Msg::MixerCaptureScroll { id, sc }
             } else {
                 Msg::MixerStreamScroll { id, sc }
-            }
+            })
         }
     };
     let pointer = {
         let id = r.id;
         move |ev: PointerEvent| {
-            if capture {
+            Some(if capture {
                 Msg::MixerCaptureSeekClick { id, ev }
             } else {
                 Msg::MixerStreamSeekClick { id, ev }
-            }
+            })
         }
     };
 
@@ -981,7 +983,7 @@ fn build_stream_route_picker(
                 stream_id: r.id,
                 device_id: dev.id,
             })
-            .on_scroll(|_| Msg::Noop)
+            .on_scroll(|_| None)
             .child(
                 Rect::new()
                     .size(Size::fill())

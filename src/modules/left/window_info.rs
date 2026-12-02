@@ -89,7 +89,7 @@ pub fn build_window_info(state: &State) -> Element<Msg> {
         .on_leave(Msg::Leave(HoverTarget::WindowInfo))
         .on_pointer_move(|ev| {
             let left = (ev.position.x.get() - ev.local_position.x.get()).max(8.0);
-            Msg::HoverAnchorX(left)
+            Some(Msg::HoverAnchorX(left))
         })
         .child(separator("sep-l-win-meta", SepShape::SlashR, CRUST, bg))
         .child(body)

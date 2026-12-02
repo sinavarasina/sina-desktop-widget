@@ -24,10 +24,12 @@ pub use super::config::{SettingsUiState, WidgetConfig};
 pub use super::desktop_sprite::DesktopSpriteState;
 pub use super::disk::DiskUiState;
 pub use super::drun::DrunState;
+pub use super::force_kill::ForceKillState;
 pub use super::layout::ResponsiveLayout;
 pub use super::mpris::MprisState;
 pub use super::msg::Msg;
 pub use super::notifications::NotificationStore;
+pub use super::polkit::PolkitUiState;
 pub use super::quick_menu::QuickMenuState;
 pub use super::screenshot::ScreenshotState;
 pub use super::scroller::WindowScroller;
@@ -71,6 +73,8 @@ pub struct State {
     pub color_picker: ColorPickerState,
     pub screenshot: ScreenshotState,
     pub clipboard: ClipboardState,
+    pub polkit: PolkitUiState,
+    pub force_kill: ForceKillState,
     pub privacy: PrivacySnapshot,
     pub has_camera_hw: bool,
     pub caffeine_active: bool,
@@ -206,6 +210,8 @@ impl State {
             || self.annotate.is_animating()
             || self.zoom.is_animating()
             || self.screenshot.is_animating_preview()
+            || self.polkit.is_animating()
+            || self.force_kill.is_animating()
             || self.visualizer.is_decaying()
     }
 
@@ -292,6 +298,12 @@ impl State {
             && !self.clipboard.uses_asset(old_thumb.id)
         {
             ctx.unload_image(old_thumb);
+        }
+        if self.polkit.is_animating() {
+            self.polkit.advance_animation(now);
+        }
+        if self.force_kill.is_animating() {
+            self.force_kill.advance_animation(now);
         }
         if self.visualizer.is_decaying() {
             self.visualizer.advance_decay(now);

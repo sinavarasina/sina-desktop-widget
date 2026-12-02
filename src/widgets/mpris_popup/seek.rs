@@ -28,8 +28,8 @@ pub fn build_seek_box(state: &State) -> Element<Msg> {
         .cursor(CursorShape::EwResize)
         .on_hover(Msg::Hover(HoverTarget::MprisSeek))
         .on_leave(Msg::Leave(HoverTarget::MprisSeek))
-        .on_pointer_down(Msg::MprisSeekClick)
-        .on_scroll(Msg::MprisBarScroll)
+        .on_pointer_down(|ev| Some(Msg::MprisSeekClick(ev)))
+        .on_scroll(|sc| Some(Msg::MprisBarScroll(sc)))
         .child(Rect::new().size(Size::fill()).fill(SURFACE0))
         .child(
             Rect::new()
@@ -40,7 +40,7 @@ pub fn build_seek_box(state: &State) -> Element<Msg> {
     Group::new()
         .key("mpris-seek-box")
         .size(Size::new(MPRIS_POPUP_WIDTH.logical_px(), 26.logical_px()))
-        .on_scroll(Msg::MprisBarScroll)
+        .on_scroll(|sc| Some(Msg::MprisBarScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())

@@ -161,11 +161,11 @@ pub fn build_notification_card(state: &State, item: &NotificationItem) -> Elemen
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::NotifCenterItem(id)))
         .on_leave(Msg::Leave(HoverTarget::NotifCenterItem(id)))
-        .on_pointer_down(move |ev| Msg::NotifCenterCardPointerDown { id, ev })
+        .on_pointer_down(move |ev| Some(Msg::NotifCenterCardPointerDown { id, ev }))
         // WayWi routes scroll to the single topmost hit-test node without bubbling; the card
         // wins over the list Clip whenever the pointer is over it, so it must carry the
         // scroll handler itself or scrolling over cards would do nothing.
-        .on_scroll(Msg::NotifCenterScroll)
+        .on_scroll(|sc| Some(Msg::NotifCenterScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())
@@ -221,16 +221,12 @@ fn build_actions_row(
             .on_hover(Msg::Hover(HoverTarget::NotifAction { id, action_idx }))
             .on_leave(Msg::Leave(HoverTarget::NotifAction { id, action_idx }))
             .on_pointer_down(move |ev| {
-                if ev.button == Some(MouseButton::Left) {
-                    Msg::NotifCenterActionClick {
-                        id,
-                        action_key: key_owned.clone(),
-                    }
-                } else {
-                    Msg::Noop
-                }
+                (ev.button == Some(MouseButton::Left)).then(|| Msg::NotifCenterActionClick {
+                    id,
+                    action_key: key_owned.clone(),
+                })
             })
-            .on_scroll(move |sc| Msg::NotifActionScroll { id, sc })
+            .on_scroll(move |sc| Some(Msg::NotifActionScroll { id, sc }))
             .child(
                 Rect::new()
                     .size(Size::fill())
@@ -259,7 +255,7 @@ fn build_actions_row(
                 NOTIF_CARD_TEXT_WIDTH.logical_px(),
                 ACTION_ROW_HEIGHT.logical_px(),
             ))
-            .on_scroll(move |sc| Msg::NotifActionScroll { id, sc })
+            .on_scroll(move |sc| Some(Msg::NotifActionScroll { id, sc }))
             .child(row),
     )
     .size(Size::new(

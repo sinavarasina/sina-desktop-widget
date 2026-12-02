@@ -109,8 +109,8 @@ pub fn build_mpris(state: &State) -> Element<Msg> {
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::MprisBar))
         .on_leave(Msg::Leave(HoverTarget::MprisBar))
-        .on_pointer_down(Msg::MprisBarPointerDown)
-        .on_scroll(Msg::MprisBarScroll)
+        .on_pointer_down(|ev| Some(Msg::MprisBarPointerDown(ev)))
+        .on_scroll(|sc| Some(Msg::MprisBarScroll(sc)))
         .child(separator(
             "sep-mpris-l",
             SepShape::ArrowL,

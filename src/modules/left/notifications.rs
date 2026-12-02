@@ -82,7 +82,7 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::Notifications))
         .on_leave(Msg::Leave(HoverTarget::Notifications))
-        .on_pointer_down(Msg::NotifBarPointerDown)
+        .on_pointer_down(|ev| Some(Msg::NotifBarPointerDown(ev)))
         .child(Rect::new().size(Size::fill()).fill(pill_bg))
         .child(content);
 

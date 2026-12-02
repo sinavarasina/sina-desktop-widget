@@ -21,9 +21,11 @@ use crate::widgets::color_picker_overlay::build_color_picker_surface;
 use crate::widgets::desktop_sprite::build_desktop_sprite_surface;
 use crate::widgets::disk_popup::build_disk_popup_surface;
 use crate::widgets::drun_bar::build_drun_surface;
+use crate::widgets::force_kill_dialog::build_force_kill_dialog_surface;
 use crate::widgets::mixer_popup::build_mixer_popup_surface;
 use crate::widgets::mpris_popup::build_mpris_popup_surface;
 use crate::widgets::notification_center::build_notification_center_surface;
+use crate::widgets::polkit_dialog::build_polkit_dialog_surface;
 use crate::widgets::quick_menu::build_quick_menu_surface;
 use crate::widgets::screenshot_overlay::{
     build_screenshot_preview_surface, build_screenshot_surface,
@@ -109,6 +111,16 @@ pub fn build_surfaces(state: &State) -> Surfaces<Msg> {
         && let Some(preview_surface) = build_screenshot_preview_surface(state)
     {
         surfaces.push(preview_surface);
+    }
+    if state.force_kill.is_visible()
+        && let Some(fk_surface) = build_force_kill_dialog_surface(state)
+    {
+        surfaces.push(fk_surface);
+    }
+    if state.polkit.is_visible()
+        && let Some(pk_surface) = build_polkit_dialog_surface(state)
+    {
+        surfaces.push(pk_surface);
     }
     surfaces
 }

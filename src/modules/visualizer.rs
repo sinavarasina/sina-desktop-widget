@@ -60,7 +60,7 @@ pub fn build_visualizer(state: &State) -> Option<Element<Msg>> {
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::VisualizerBar))
         .on_leave(Msg::Leave(HoverTarget::VisualizerBar))
-        .on_pointer_down(Msg::VisualizerPointerDown)
+        .on_pointer_down(|ev| Some(Msg::VisualizerPointerDown(ev)))
         .child(canvas);
 
     if mode == VisualizerMode::StereoVu {
@@ -127,8 +127,8 @@ fn draw_spectrum_bars(
     let gap = 2.0_f32;
     let bar_w = ((plot_w - gap * (VIZ_BANDS - 1) as f32) / VIZ_BANDS as f32).max(2.0);
     let grad = LinearGradient::new(
-        Point::new(0.logical_px(), 0.logical_px()),
-        Point::new(0.logical_px(), 1.logical_px()),
+        NormalizedPoint::new(0.0, 0.0),
+        NormalizedPoint::new(0.0, 1.0),
         [
             GradientStop::new(0.0, PEACH),
             GradientStop::new(0.45, MAUVE),
@@ -186,8 +186,8 @@ fn draw_mirror_bars(p: &mut Painter<'_>, w: f32, h: f32, bands: &[f32; VIZ_BANDS
     let gap = 2.0_f32;
     let bar_w = ((plot_w - gap * (VIZ_BANDS - 1) as f32) / VIZ_BANDS as f32).max(2.0);
     let grad = LinearGradient::new(
-        Point::new(0.logical_px(), 0.logical_px()),
-        Point::new(0.logical_px(), 1.logical_px()),
+        NormalizedPoint::new(0.0, 0.0),
+        NormalizedPoint::new(0.0, 1.0),
         [
             GradientStop::new(0.0, PEACH),
             GradientStop::new(0.5, MAUVE),
@@ -320,14 +320,7 @@ fn draw_wave_spectrum(p: &mut Painter<'_>, w: f32, h: f32, bands: &[f32; VIZ_BAN
     fill_pb
         .line_to(x_of(VIZ_BANDS - 1).logical_px(), base_y.logical_px())
         .close();
-    let grad = LinearGradient::new(
-        Point::new(0.logical_px(), 0.logical_px()),
-        Point::new(0.logical_px(), 1.logical_px()),
-        [
-            GradientStop::new(0.0, MAUVE.with_opacity(0.45)),
-            GradientStop::new(1.0, BLUE.with_opacity(0.06)),
-        ],
-    );
+    let grad = LinearGradient::vertical(MAUVE.with_opacity(0.45), BLUE.with_opacity(0.06));
     p.fill_path(&fill_pb, grad);
 
     let mut line_pb = PathBuilder::new();

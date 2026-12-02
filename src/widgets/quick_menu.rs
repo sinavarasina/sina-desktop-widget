@@ -72,12 +72,12 @@ pub fn build_quick_menu_surface(state: &State) -> Surface<Msg> {
             QUICK_MENU_WIDTH.logical_px(),
             animated_h.logical_px(),
         ))
-        .on_pointer_down(|_| Msg::Noop);
+        .on_pointer_down(|_| None);
 
     let backdrop = Group::new()
         .key("quick-menu-backdrop")
         .size(Size::fill())
-        .on_pointer_down(|_| Msg::CloseQuickMenu)
+        .on_pointer_down(|_| Some(Msg::CloseQuickMenu))
         .child(animated_box);
 
     let input_focused = state.quick_menu.settings_open && state.settings_ui.wallpaper_focused;
@@ -141,7 +141,7 @@ fn build_main_card(state: &State) -> Element<Msg> {
             Percent::new(100.0),
         ))
         .anchor(ElementAnchor::BottomLeft)
-        .on_scroll(Msg::QuickMenuActionScroll)
+        .on_scroll(|sc| Some(Msg::QuickMenuActionScroll(sc)))
         .child(indicator_row)
         .child(slot_0)
         .child(slot_1);
@@ -539,7 +539,7 @@ fn build_sprite_box(state: &State) -> Element<Msg> {
         .on_hover(Msg::Hover(HoverTarget::QuickSprite))
         .on_leave(Msg::Leave(HoverTarget::QuickSprite))
         .on_click(Msg::QuickMenuSpriteClick)
-        .on_scroll(Msg::QuickMenuSpriteScroll)
+        .on_scroll(|sc| Some(Msg::QuickMenuSpriteScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())

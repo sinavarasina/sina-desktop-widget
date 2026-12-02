@@ -41,6 +41,9 @@ use super::events::{
     handle_audio_scroll, handle_hypr_event, handle_tray_click, handle_tray_event,
     scroll_direction_y,
 };
+use super::force_kill::{
+    handle_force_kill_cancel, handle_force_kill_confirm, handle_force_kill_key,
+};
 use super::ipc::{close_other_overlays, handle_ipc_control};
 use super::mpris::{
     handle_mpris_action, handle_mpris_bar_pointer, handle_mpris_event, handle_mpris_scroll,
@@ -49,6 +52,11 @@ use super::mpris::{
 use super::notifications::{
     handle_notif_action_click, handle_notif_action_scroll, handle_notif_bar_pointer,
     handle_notif_card_pointer, handle_notif_center_scroll, handle_notification_event,
+};
+use super::polkit::{
+    handle_polkit_agent_event, handle_polkit_cancel, handle_polkit_cycle_identity,
+    handle_polkit_ime, handle_polkit_key, handle_polkit_submit, handle_polkit_toggle_details,
+    handle_polkit_toggle_echo,
 };
 use super::quick_menu::{
     handle_clock_menu_click, handle_logind_event, handle_power_action, handle_power_countdown_tick,
@@ -451,6 +459,59 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                 state.play_sound(SoundCue::TabChanged, ctx);
             }
         }
+        Msg::ClipboardRequestReveal(id) => {
+            if !state.clipboard.entry_is_sensitive(id) {
+                // Non-sensitive entries do not need reveal.
+            } else if !state.clipboard.entry_is_masked(id) {
+                state.clipboard.set_entry_revealed(id, false);
+                state.play_sound(SoundCue::ToggleOff, ctx);
+            } else if state.clipboard.pending_reveal_id.is_none() {
+                state.clipboard.pending_reveal_id = Some(id);
+                #[cfg(not(test))]
+                {
+                    let pid = std::process::id().to_string();
+                    ctx.spawn_blocking(
+                        move || {
+                            std::process::Command::new("pkcheck")
+                                .args([
+                                    "--action-id",
+                                    "org.freedesktop.policykit.exec",
+                                    "--process",
+                                    &pid,
+                                    "--allow-user-interaction",
+                                    "--details",
+                                    "polkit.message",
+                                    "Authenticate to reveal sensitive clipboard entry",
+                                ])
+                                .status()
+                                .is_ok_and(|s| s.success())
+                        },
+                        move |authorized| Msg::ClipboardRevealAuthResult { id, authorized },
+                    );
+                }
+            }
+        }
+        Msg::ClipboardRevealAuthResult { id, authorized } => {
+            if state.clipboard.pending_reveal_id == Some(id) {
+                state.clipboard.pending_reveal_id = None;
+            }
+            if authorized && state.clipboard.set_entry_revealed(id, true) {
+                state.play_sound(SoundCue::ToggleOn, ctx);
+            } else if !authorized {
+                state.play_sound(SoundCue::DialogCancel, ctx);
+            }
+        }
+        Msg::ClipboardToggleIncognito => {
+            state.clipboard.incognito = !state.clipboard.incognito;
+            state.play_sound(
+                if state.clipboard.incognito {
+                    SoundCue::ToggleOn
+                } else {
+                    SoundCue::ToggleOff
+                },
+                ctx,
+            );
+        }
         Msg::ClipboardPinEntry(id) => {
             if state.clipboard.toggle_pin(id) {
                 state.play_sound(SoundCue::TabChanged, ctx);
@@ -468,6 +529,20 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                 state.play_sound(SoundCue::ToggleOff, ctx);
             }
         }
+        Msg::PolkitAgentEvent(ev) => handle_polkit_agent_event(state, *ev, ctx),
+        Msg::PolkitKey(ev) => handle_polkit_key(state, ev, ctx),
+        Msg::PolkitIme(ev) => handle_polkit_ime(state, ev, ctx),
+        Msg::PolkitSubmit => handle_polkit_submit(state, ctx),
+        Msg::PolkitCancel => handle_polkit_cancel(state, ctx),
+        Msg::PolkitCycleIdentity => handle_polkit_cycle_identity(state, ctx),
+        Msg::PolkitToggleEcho => handle_polkit_toggle_echo(state, ctx),
+        Msg::PolkitToggleDetails => handle_polkit_toggle_details(state, ctx),
+        Msg::PolkitMarqueeTick => {
+            state.polkit.marquee_tick = state.polkit.marquee_tick.wrapping_add(1);
+        }
+        Msg::ForceKillKey(ev) => handle_force_kill_key(state, ev, ctx),
+        Msg::ForceKillConfirm => handle_force_kill_confirm(state, ctx),
+        Msg::ForceKillCancel => handle_force_kill_cancel(state, ctx),
         Msg::ToggleCaffeine => {
             state.caffeine_active = !state.caffeine_active;
             state.play_sound(
@@ -947,6 +1022,10 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
         #[cfg(test)]
         Msg::TestLoadDesktopSprite => {
             state.desktop_sprite.ensure_loaded(ctx);
+        }
+        #[cfg(test)]
+        Msg::TestSetActiveClient(client) => {
+            state.window_info.set_client(Some(client), &[]);
         }
     }
     Ok(())

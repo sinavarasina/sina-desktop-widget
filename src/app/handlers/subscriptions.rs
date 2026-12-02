@@ -61,6 +61,8 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
     }));
     subs.push(Dbus::udisks(Msg::UDisksUpdated));
     subs.push(Dbus::logind(Msg::LogindEvent));
+    #[cfg(not(test))]
+    subs.push(Dbus::polkit_agent(|ev| Msg::PolkitAgentEvent(Box::new(ev))));
     subs.push(Idle::notify(IDLE_TRIM_TIMEOUT, Msg::UserIdle));
     #[cfg(not(test))]
     subs.push(FileWatch::path(
@@ -200,6 +202,13 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
             "drun-marquee",
             Duration::from_millis(200),
             Msg::DrunMarqueeTick,
+        ));
+    }
+    if state.polkit.is_open() {
+        subs.push(Timer::every(
+            "polkit-marquee",
+            Duration::from_millis(200),
+            Msg::PolkitMarqueeTick,
         ));
     }
     subs

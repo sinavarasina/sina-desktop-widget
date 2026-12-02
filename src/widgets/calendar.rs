@@ -45,14 +45,8 @@ pub fn build_calendar_tooltip_surface(state: &State) -> Surface<Msg> {
     let card = Group::new()
         .key("calendar-popup-card")
         .size(Size::auto())
-        .on_pointer_down(|ev| {
-            if ev.button == Some(MouseButton::Right) {
-                Msg::ClockPointerDown(ev)
-            } else {
-                Msg::Noop
-            }
-        })
-        .on_scroll(Msg::ClockScroll)
+        .on_pointer_down(|ev| (ev.button == Some(MouseButton::Right)).then_some(Msg::ClockPointerDown(ev)))
+        .on_scroll(|sc| Some(Msg::ClockScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())

@@ -55,7 +55,7 @@ pub fn build_drun_surface(state: &State) -> Surface<Msg> {
             BAR_HEIGHT.logical_px(),
         ))
         .align(Align::Center)
-        .on_scroll(Msg::DrunScroll)
+        .on_scroll(|sc| Some(Msg::DrunScroll(sc)))
         .child(runner_pill)
         .child(separator(
             "sep-drun-runner-r",
@@ -84,12 +84,12 @@ pub fn build_drun_surface(state: &State) -> Surface<Msg> {
             state.bar_width.logical_px(),
             animated_h.logical_px(),
         ))
-        .on_pointer_down(|_| Msg::Noop);
+        .on_pointer_down(|_| None);
 
     let backdrop = Group::new()
         .key("drun-backdrop")
         .size(Size::fill())
-        .on_pointer_down(|_| Msg::CloseDrun)
+        .on_pointer_down(|_| Some(Msg::CloseDrun))
         .child(animated_strip);
 
     let ime_cfg = ImeConfig::enabled()

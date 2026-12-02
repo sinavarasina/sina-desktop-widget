@@ -96,8 +96,8 @@ pub fn build_clock(state: &State) -> Element<Msg> {
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::Clock))
         .on_leave(Msg::Leave(HoverTarget::Clock))
-        .on_pointer_down(Msg::ClockPointerDown)
-        .on_scroll(Msg::ClockScroll)
+        .on_pointer_down(|ev| Some(Msg::ClockPointerDown(ev)))
+        .on_scroll(|sc| Some(Msg::ClockScroll(sc)))
         .child(Rect::new().size(Size::fill()).fill(CRUST))
         .child(
             Row::new()

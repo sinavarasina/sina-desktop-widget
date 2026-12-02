@@ -106,7 +106,7 @@ pub fn build_notification_center_surface(state: &State) -> Surface<Msg> {
 
     let scrollable_body = Clip::new(list_col)
         .size(Size::new(Length::Fill, body_height.logical_px()))
-        .on_scroll(Msg::NotifCenterScroll);
+        .on_scroll(|sc| Some(Msg::NotifCenterScroll(sc)));
 
     let full_height = HEADER_HEIGHT + 1.0 + body_height;
     let animated_height = (full_height * ease).max(1.0);
@@ -143,12 +143,12 @@ pub fn build_notification_center_surface(state: &State) -> Surface<Msg> {
             NOTIF_CENTER_WIDTH.logical_px(),
             animated_height.logical_px(),
         ))
-        .on_pointer_down(|_| Msg::Noop);
+        .on_pointer_down(|_| None);
 
     let backdrop = Group::new()
         .key("notification-center-backdrop")
         .size(Size::fill())
-        .on_pointer_down(|_| Msg::CloseNotificationCenter)
+        .on_pointer_down(|_| Some(Msg::CloseNotificationCenter))
         .child(animated_card);
 
     Surface::floating("bar-notification-center", Output::Primary)

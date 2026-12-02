@@ -319,7 +319,7 @@ pub fn build_routing_card(state: &State) -> (Element<Msg>, f32) {
                     .child(list_col),
             )
             .size(Size::new(CONTENT_W.logical_px(), view_h.logical_px()))
-            .on_scroll(Msg::MixerRoutingScroll),
+            .on_scroll(|sc| Some(Msg::MixerRoutingScroll(sc))),
         );
 
     if max_scroll > 0.5 {
@@ -660,13 +660,13 @@ fn build_balance_row(state: &State) -> Element<Msg> {
         .cursor(CursorShape::EwResize)
         .on_hover(Msg::Hover(HoverTarget::MixerBalanceBar))
         .on_leave(Msg::Leave(HoverTarget::MixerBalanceBar))
-        .on_pointer_down(Msg::MixerBalanceSeekClick)
+        .on_pointer_down(|ev| Some(Msg::MixerBalanceSeekClick(ev)))
         .child(bar);
 
     Group::new()
         .key("mixer-balance-row")
         .size(Size::new(CONTENT_W.logical_px(), BALANCE_ROW_H.logical_px()))
-        .on_scroll(Msg::MixerBalanceScroll)
+        .on_scroll(|sc| Some(Msg::MixerBalanceScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())

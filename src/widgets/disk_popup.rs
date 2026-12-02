@@ -72,12 +72,12 @@ pub fn build_disk_popup_surface(state: &State) -> Surface<Msg> {
             DISK_POPUP_WIDTH.logical_px(),
             animated_h.logical_px(),
         ))
-        .on_pointer_down(|_| Msg::Noop);
+        .on_pointer_down(|_| None);
 
     let backdrop = Group::new()
         .key("disk-popup-backdrop")
         .size(Size::fill())
-        .on_pointer_down(|_| Msg::CloseDiskPopup)
+        .on_pointer_down(|_| Some(Msg::CloseDiskPopup))
         .child(animated_box);
 
     let mut surface = Surface::floating("bar-disk-popup", Output::Primary)
@@ -203,7 +203,7 @@ fn build_main_card(
     inner_col = inner_col.child(
         Clip::new(list_col)
             .size(Size::new(Length::Fill, body_height.logical_px()))
-            .on_scroll(Msg::DiskPopupScroll),
+            .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc))),
     );
 
     let card = Group::new()
@@ -515,7 +515,7 @@ fn menu_btn(
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(on_click)
-        .on_scroll(Msg::DiskPopupScroll)
+        .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())
@@ -622,11 +622,13 @@ fn build_device_row(state: &State, block: &UDisksBlockDevice, idx: usize) -> Ele
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::DiskDevice(idx)))
         .on_leave(Msg::Leave(HoverTarget::DiskDevice(idx)))
-        .on_pointer_down(move |ev| Msg::DiskDevicePointerDown {
-            path: path.clone(),
-            ev,
+        .on_pointer_down(move |ev| {
+            Some(Msg::DiskDevicePointerDown {
+                path: path.clone(),
+                ev,
+            })
         })
-        .on_scroll(Msg::DiskPopupScroll)
+        .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())
@@ -788,16 +790,12 @@ fn build_device_menu(state: &State, block: &UDisksBlockDevice, idx: usize) -> El
         .on_hover(Msg::Hover(HoverTarget::DiskDevice(idx)))
         .on_leave(Msg::Leave(HoverTarget::DiskDevice(idx)))
         .on_pointer_down(move |ev| {
-            if ev.button == Some(MouseButton::Right) {
-                Msg::DiskDevicePointerDown {
-                    path: toggle_path.clone(),
-                    ev,
-                }
-            } else {
-                Msg::Noop
-            }
+            (ev.button == Some(MouseButton::Right)).then(|| Msg::DiskDevicePointerDown {
+                path: toggle_path.clone(),
+                ev,
+            })
         })
-        .on_scroll(Msg::DiskPopupScroll)
+        .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc)))
         .child(
             Rect::new()
                 .size(Size::fill())

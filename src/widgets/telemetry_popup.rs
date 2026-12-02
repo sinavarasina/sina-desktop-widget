@@ -122,13 +122,9 @@ pub fn build_line_chart(spec: ChartSpec<'_>) -> Element<Msg> {
                     fill_pb
                         .line_to(x_of(n - 1).logical_px(), baseline_y.logical_px())
                         .close();
-                    let grad = LinearGradient::new(
-                        Point::new(0.logical_px(), 0.logical_px()),
-                        Point::new(0.logical_px(), 1.logical_px()),
-                        [
-                            GradientStop::new(0.0, color.with_opacity((*fill_alpha * 1.4).min(0.45))),
-                            GradientStop::new(1.0, color.with_opacity(0.02)),
-                        ],
+                    let grad = LinearGradient::vertical(
+                        color.with_opacity((*fill_alpha * 1.4).min(0.45)),
+                        color.with_opacity(0.02),
                     );
                     p.fill_path(&fill_pb, grad);
                 }
@@ -326,12 +322,12 @@ pub fn build_telemetry_popup_surface(state: &State) -> Surface<Msg> {
             animated_y.logical_px(),
         ))
         .size(Size::new(POPUP_WIDTH.logical_px(), animated_h.logical_px()))
-        .on_pointer_down(|_| Msg::Noop);
+        .on_pointer_down(|_| None);
 
     let backdrop = Group::new()
         .key("telemetry-popup-backdrop")
         .size(Size::fill())
-        .on_pointer_down(|_| Msg::CloseTelemetryPopup)
+        .on_pointer_down(|_| Some(Msg::CloseTelemetryPopup))
         .child(animated_box);
 
     Surface::floating("bar-telemetry-popup", Output::Primary)

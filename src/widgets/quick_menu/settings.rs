@@ -225,7 +225,7 @@ fn build_section_rail(state: &State, panel_h: f32) -> Element<Msg> {
         RAIL_PAD.logical_px(),
         RAIL_PAD.logical_px(),
     ))
-    .on_scroll(Msg::SettingsRailScroll);
+    .on_scroll(|sc| Some(Msg::SettingsRailScroll(sc)));
 
     let mut rail = Group::new()
         .key("settings-section-rail")
@@ -299,7 +299,7 @@ fn build_section_body(state: &State, panel_h: f32) -> Element<Msg> {
                 LIST_CONTENT_W.logical_px(),
                 list_view_h.logical_px(),
             ))
-            .on_scroll(Msg::SettingsListScroll),
+            .on_scroll(|sc| Some(Msg::SettingsListScroll(sc))),
         );
 
     if max_scroll > 0.5 {
