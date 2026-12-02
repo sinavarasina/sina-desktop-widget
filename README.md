@@ -1,73 +1,72 @@
 # sina-desktop-widget
 
-A native Wayland desktop bar built in Rust using [`waywi`](https://crates.io/crates/waywi/0.1.1) and styled with the Catppuccin Mocha palette.
+A native Wayland desktop bar, popup suite, and overlay toolkit built in Rust with [`waywi`](https://crates.io/crates/waywi) and styled in Catppuccin Mocha.
 
 ## Features
 
-- **Left Bar**
-  - Launcher logo button (left-click launches `wofi --show drun --allow-images`)
-  - Hyprland active & inactive workspace pills with click-to-switch
-  - Active window title marquee scroller for long titles
-  - Notification pill (up to 4 circular icons + `X+` count + DND indicator, left-click opens Notification Center, right-click toggles DND)
-  - Incoming notification right-to-left scrolling ticker (`icon` + `summary - body`)
-- **Notification Center**
-  - Overlay panel on the left side of the screen with sharp borders, height clamped to screen resolution, and scroll support
-  - Left-click notification to mark read & invoke default action; right-click to dismiss
-  - Closes on outside click, `Esc`, or clicking the bar notification pill again
-  - RAM-bounded cache with lazy disk persistence across reboots (`$XDG_STATE_HOME/sina-desktop-widget/notifications.json`)
-- **Right Bar**
-  - System tray (`StatusNotifierItem`) with attention blink and interactive floating D-Bus tray menu
-  - PipeWire audio module (scroll to adjust volume, left-click to mute, middle-click to switch between Speaker and Mic)
-  - CPU & Memory modules (click to launch `btop` in `footclient`)
-  - Network module with Wi-Fi / Modem / Ethernet tooltip details via NetworkManager
-  - Expandable hover drawer revealing **GPU**, **Disk (`/`)**, and **Bluetooth** (click to launch `bluetui` in `footclient`)
-  - Clock module (left-click toggles 24h time / full date, hover shows floating calendar, right-click toggles month/year view, scroll shifts months)
-- **Visuals**
-  - 24px top panel with powerline/angled separators and auto-sized floating tooltips
-  - Catppuccin Mocha color scheme
+- **Top Bar (`24px`)**
+  - Hyprland workspaces, active window marquee, notification ticker & status pill, MPRIS player with spinning album art, real-time audio FFT visualizer, system tray (`StatusNotifierItem`), and responsive telemetry metrics (Audio, CPU, Memory, Network, GPU, Disk, Bluetooth, Clock).
+- **Native Popups**
+  - **Notification Center**: XDG v1.2 actions, DND toggle, sound cues, and lazy disk persistence.
+  - **Clipboard & Caffeine**: text/image history, pinning, `MetadataOnly` password-manager skip, Incognito pause mode, heuristic secret masking with Polkit-gated reveal, and idle inhibit.
+  - **Audio Mixer**: master/mic volume, device/port/profile switching, balance, and per-app stream routing (PipeWire).
+  - **Bluetooth & Storage**: BlueZ pairing/agent/controls and UDisks2 mount/unmount/LUKS unlock.
+  - **Telemetry, Media & Quick Menu**: live CPU/RAM/Network/GPU graphs, MPRIS seek/controls, calendar, power controls, toolbox, and live settings drawer.
+- **Minimal `24px` Powerline Strips**
+  - **`drun` Launcher**: native desktop entry search & launch.
+  - **PolicyKit1 Agent**: drop-in replacement for `hyprpolkitagent` over `Dbus::polkit_agent` (disable other session polkit agents to avoid conflicts).
+  - **Force-Kill**: native Hyprland `SIGKILL (-9)` confirmation strip for the active window.
+- **Screen Tools**
+  - Screenshot (`area`, `window`, `full`), Screen Annotation (mouse/tablet), Magnifier / Hyprland live zoom, and Pixel Color Picker.
+- **Desktop Surfaces**
+  - Native Wayland wallpaper and animated desktop sprite.
+
+## CLI & IPC
+
+Start the daemon with no arguments, or send commands to the running instance:
+
+```bash
+sina-desktop-widget                         # Start daemon
+sina-desktop-widget [toggle|open|close] <target>
+```
+
+Common targets:
+- **Overlays & Popups**: `drun`, `notifications`, `dnd`, `clipboard`, `caffeine`, `visualizer`, `volume`, `bluetooth`, `disk`, `mpris`, `quick`, `toolbox`, `calendar`, `all`
+- **Screen Tools & Strips**: `annotate`, `colorpicker`, `zoom [in|out|reset|live]`, `screenshot [area|window|full]`, `force-kill`
+
+Run `sina-desktop-widget --help` for all aliases and flags.
+
+## Configuration
+
+Settings are stored at `~/.config/sina-desktop-widget/config.toml` and hot-reload automatically on save (also editable via the Quick Menu settings drawer).
+
+Environment overrides:
+- `SINA_RENDERER=auto|gpu|software`
+- `SINA_MEMORY=balanced|low|ultra-low`
 
 ## Requirements
 
-- Rust
-- Wayland compositor (Hyprland IPC supported for workspaces & active window)
-- System services: PipeWire, D-Bus, NetworkManager, BlueZ
+- Rust (edition 2024)
+- Wayland compositor with layer-shell (Hyprland IPC supported)
+- System services: PipeWire, D-Bus, NetworkManager, BlueZ, UDisks2, Polkit (`pkcheck`)
 - Fonts: `MesloLGS Nerd Font` and `BlexMono Nerd Font`
-- Optional launcher/TUI apps for click actions: `wofi`, `footclient`, `btop`, `bluetui`
 
-## Build & Run
+## Build & Test
 
 ```bash
-# Check / build
 cargo build --release
-
-# Run
 cargo run --release
-
-# Run headless tests
-cargo test
+cargo test -- --test-threads=1
 ```
 
-## Project Structure
+## Layout
 
 ```text
 src/
-├── main.rs                 # Entry point & Application trait impl
-├── theme.rs                # Catppuccin Mocha colors, dimensions, fonts
-├── app/
-│   ├── msg.rs              # Message enum
-│   ├── types.rs            # HoverTarget, TrayEntry, TrayMenuPopup, AudioControlTarget
-│   ├── scroller.rs         # Active window marquee scroller
-│   ├── tray_cache.rs       # Tray deduplication & XDG/pixmap icon cache
-│   ├── notifications/      # RAM-bounded store, lazy disk persistence, icons, ticker
-│   ├── state.rs            # Core State & drawer animation logic
-│   ├── handlers/           # init, update, events, notifications, subscriptions
-│   └── format/             # audio, system (cpu/mem/disk), network, gpu, bluetooth
-├── modules/
-│   ├── left/               # logo, workspaces, window_scroll, notifications/
-│   ├── right.rs            # Right bar composition
-│   ├── tray.rs             # System tray icons
-│   ├── drawer.rs           # Expandable GPU/Disk/Bluetooth drawer
-│   └── clock.rs            # Clock module
-├── widgets/                # calendar, metric, notification_center/, separators, tooltip, tray_menu
-└── tests/                  # Headless rendering, interaction, and formatting tests
+├── main.rs        # Entry point & Application wiring
+├── theme.rs       # Catppuccin Mocha palette, metrics, fonts
+├── app/           # State, IPC parser, config, handlers, formatters
+├── modules/       # Top-bar modules (left, right, tray, mpris, visualizer, clock)
+├── widgets/       # Popups, 24px Powerline strips, screen tools, desktop surfaces
+└── tests/         # Headless render, interaction, and formatting tests
 ```
