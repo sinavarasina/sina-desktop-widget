@@ -35,20 +35,17 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
     let no_bg = if no_active { SURFACE0 } else { CRUST };
     let yes_bg = if yes_active { SURFACE0 } else { CRUST };
 
-    let icon_pill = Group::new()
+    let icon_pill = stack()
         .key("fk-icon-pill")
-        .size(Size::new(ICON_PILL_W.logical_px(), BAR_HEIGHT.logical_px()))
-        .child(Rect::new().size(Size::fill()).fill(CRUST))
+        .size((ICON_PILL_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .fill(CRUST)
         .child(
             Text::new("\u{f071}")
                 .font(font_ui())
                 .font_size(11.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(RED)
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
+                .position(Position::relative_to_parent(50.percent(), 50.percent()))
                 .anchor(ElementAnchor::Center),
         );
 
@@ -58,24 +55,23 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
         format!("{} · {}", target.class, target.title)
     };
 
-    let mut info_row = Row::new()
-        .size(Size::fill())
-        .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
+    let mut info_pill = row()
+        .key("fk-info-pill")
+        .size((info_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .fill(MANTLE)
+        .padding((0.logical_px(), 8.logical_px()))
         .gap(6.logical_px())
         .align(Align::Center);
 
     if let Some(img) = target.icon {
-        info_row = info_row.child(
+        info_pill = info_pill.child(
             Image::new(img)
-                .size(Size::new(
-                    APP_ICON_SIZE.logical_px(),
-                    APP_ICON_SIZE.logical_px(),
-                ))
+                .size((APP_ICON_SIZE.logical_px(), APP_ICON_SIZE.logical_px()))
                 .fit(ImageFit::Contain),
         );
     }
 
-    info_row = info_row
+    info_pill = info_pill
         .child(
             Text::new(label)
                 .font(font_ui_semibold())
@@ -93,12 +89,6 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
                 .line_height(1.2)
                 .color(OVERLAY0),
         );
-
-    let info_pill = Group::new()
-        .key("fk-info-pill")
-        .size(Size::new(info_w.logical_px(), BAR_HEIGHT.logical_px()))
-        .child(Rect::new().size(Size::fill()).fill(MANTLE))
-        .child(info_row);
 
     let no_slot = build_action_slot(
         "fk-no",
@@ -126,9 +116,9 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
 
     let join_stroke = if confirm_sel { RED } else { MAUVE };
 
-    let strip = Row::new()
+    let strip = row()
         .key("fk-strip-row")
-        .size(Size::new(total_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((total_w.logical_px(), BAR_HEIGHT.logical_px()))
         .align(Align::Center)
         .child(separator(
             "sep-fk-l",
@@ -161,16 +151,18 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
             Color::TRANSPARENT,
         ));
 
-    let animated_strip = Clip::new(strip)
+    let animated_strip = stack()
         .key("fk-strip-clip")
         .position(Position::absolute(
             origin_x.logical_px(),
             POPUP_TOP_MARGIN.logical_px(),
         ))
-        .size(Size::new(total_w.logical_px(), animated_h.logical_px()))
-        .on_pointer_down(|_| None);
+        .size((total_w.logical_px(), animated_h.logical_px()))
+        .clip(true)
+        .on_pointer_down(|_| None)
+        .child(strip);
 
-    let backdrop = Group::new()
+    let backdrop = stack()
         .key("force-kill-backdrop")
         .size(Size::fill())
         .on_pointer_down(|_| Some(Msg::ForceKillCancel))
@@ -203,14 +195,14 @@ fn build_action_slot(
     hover: HoverTarget,
     on_click: Msg,
 ) -> Element<Msg> {
-    let mut slot = Group::new()
+    let mut slot = stack()
         .key(key)
-        .size(Size::new(BTN_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((BTN_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .fill(bg)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(hover))
         .on_leave(Msg::Leave(hover))
         .on_click(on_click)
-        .child(Rect::new().size(Size::fill()).fill(bg))
         .child(
             Text::new(label)
                 .font(if active {
@@ -221,24 +213,17 @@ fn build_action_slot(
                 .font_size(11.5.logical_px())
                 .line_height(1.2)
                 .color(fg)
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
+                .position(Position::relative_to_parent(50.percent(), 50.percent()))
                 .anchor(ElementAnchor::Center),
         );
 
     if selected {
-        slot = slot.child(
-            Rect::new()
-                .size(Size::new(BTN_W.logical_px(), 1.5.logical_px()))
-                .fill(accent)
-                .position(Position::relative_to_parent(
-                    Percent::new(0.0),
-                    Percent::new(100.0),
-                ))
-                .anchor(ElementAnchor::BottomLeft),
-        );
+        slot = slot.border_sides(BorderSides::per_side(
+            Border::NONE,
+            Border::NONE,
+            Border::new(1.5.logical_px(), accent),
+            Border::NONE,
+        ));
     }
 
     slot.into()

@@ -29,10 +29,7 @@ pub fn metric_module(cfg: MetricModuleConfig) -> Element<Msg> {
     };
     let fg = if dim_inactive { SUBTEXT0 } else { TEXT };
 
-    let mut lines_col = Column::new()
-        .size(Size::auto())
-        .gap(0.logical_px())
-        .align(Align::Start);
+    let mut lines_col = column().size(Size::auto()).align(Align::Start);
     for line in cfg.metric.lines {
         lines_col = lines_col.child(metric_row(line, fg));
     }
@@ -42,53 +39,39 @@ pub fn metric_module(cfg: MetricModuleConfig) -> Element<Msg> {
         None => Size::new(Length::Auto, BAR_HEIGHT.logical_px()),
     };
 
-    let row_size = match cfg.fixed_width {
-        Some(_) => Size::fill(),
-        None => Size::new(Length::Auto, BAR_HEIGHT.logical_px()),
-    };
-
-    let content_group = Group::new().size(container_size).child(
-        Row::new()
-            .size(row_size)
-            .padding(Edges::symmetric(0.logical_px(), MODULE_PAD_H.logical_px()))
-            .align(Align::Center)
-            .child(lines_col),
-    );
-
-    let mut group = Group::new()
+    let mut cell = row()
         .key(cfg.key)
         .size(container_size)
+        .fill(bg)
+        .padding((0.logical_px(), MODULE_PAD_H.logical_px()))
+        .align(Align::Center)
         .on_hover(Msg::Hover(cfg.target))
         .on_leave(Msg::Leave(cfg.target))
-        .child(Rect::new().size(Size::fill()).fill(bg))
-        .child(content_group);
+        .child(lines_col);
 
     if let Some(cb) = cfg.on_pointer_down {
-        group = group
+        cell = cell
             .cursor(CursorShape::Pointer)
             .on_pointer_down(move |ev| Some(cb(ev)));
     }
     if let Some(sc) = cfg.on_scroll {
-        group = group.on_scroll(move |ev| Some(sc(ev)));
+        cell = cell.on_scroll(move |ev| Some(sc(ev)));
     }
-    group.into()
+    cell.into()
 }
 
 /// Renders one icon + value row, drawing the strike-through across the row itself when the
 /// line is muted so only that row's state is struck (output and input stay independent).
 fn metric_row(line: MetricLine, fg: Color) -> Element<Msg> {
-    let icon_cell = Group::new()
-        .size(Size::new(METRIC_ICON_WIDTH.logical_px(), 10.logical_px()))
+    let icon_cell = stack()
+        .size((METRIC_ICON_WIDTH.logical_px(), 10.logical_px()))
         .child(
             Text::new(line.icon)
                 .font(font_ui_semibold())
                 .font_size(8.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(fg)
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
+                .position(Position::relative_to_parent(50.percent(), 50.percent()))
                 .anchor(ElementAnchor::Center),
         );
 
@@ -98,28 +81,25 @@ fn metric_row(line: MetricLine, fg: Color) -> Element<Msg> {
         .line_height(1.1)
         .color(fg);
 
-    let row = Row::new()
-        .size(Size::new(Length::Auto, 10.logical_px()))
+    let content = row()
+        .size((Length::Auto, 10.logical_px()))
         .gap(METRIC_ICON_GAP.logical_px())
         .align(Align::Center)
         .child(icon_cell)
         .child(value_el);
 
     if !line.strikethrough {
-        return row.into();
+        return content.into();
     }
 
-    Group::new()
-        .size(Size::new(Length::Auto, 10.logical_px()))
-        .child(row)
+    stack()
+        .size((Length::Auto, 10.logical_px()))
+        .child(content)
         .child(
-            Rect::new()
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
+            Container::new()
+                .position(Position::relative_to_parent(50.percent(), 50.percent()))
                 .anchor(ElementAnchor::Center)
-                .size(Size::new(Percent::new(92.0), 1.logical_px()))
+                .size((92.percent(), 1.logical_px()))
                 .fill(SUBTEXT0),
         )
         .into()

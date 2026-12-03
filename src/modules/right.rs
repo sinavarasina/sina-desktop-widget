@@ -101,45 +101,45 @@ pub fn build_right_metric(
     }
 }
 
-pub fn build_right_modules(state: &State) -> Row<Msg> {
+pub fn build_right_modules(state: &State) -> Container<Msg> {
     let w = &state.config.widgets;
     let (bar_ids, drawer_ids) = state.effective_right_metrics();
     let has_mantle_strip = w.has_any_right_mantle();
 
-    let mut row = Row::new()
+    let mut right_row = row()
         .key("modules-right")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
         .align(Align::Center);
 
     if let Some(viz) = visualizer::build_visualizer(state) {
-        row = row.child(viz);
+        right_row = right_row.child(viz);
     }
 
-    row = row.child(status_pill::build_privacy_pill(state, w.show_mpris));
+    right_row = right_row.child(status_pill::build_privacy_pill(state, w.show_mpris));
 
     if w.show_mpris {
-        row = row.child(mpris::build_mpris(state));
+        right_row = right_row.child(mpris::build_mpris(state));
     }
 
-    row = row.child(status_pill::build_clipboard_pill(state));
+    right_row = right_row.child(status_pill::build_clipboard_pill(state));
 
     if has_mantle_strip {
-        row = row.child(separator(
+        right_row = right_row.child(separator(
             "sep-r-1",
             SepShape::SlashL,
             MANTLE,
             Color::TRANSPARENT,
         ));
         if w.show_tray {
-            row = row.child(tray::build_tray(state));
+            right_row = right_row.child(tray::build_tray(state));
         }
         for id in bar_ids {
-            row = row.child(build_right_metric(state, id, None));
+            right_row = right_row.child(build_right_metric(state, id, None));
         }
         if !drawer_ids.is_empty() {
-            row = row.child(drawer::build_expandable_mon(state, &drawer_ids));
+            right_row = right_row.child(drawer::build_expandable_mon(state, &drawer_ids));
         }
-        row = row.child(separator(
+        right_row = right_row.child(separator(
             "sep-r-2",
             SepShape::CurveR,
             MANTLE,
@@ -147,11 +147,12 @@ pub fn build_right_modules(state: &State) -> Row<Msg> {
         ));
     }
 
-    row.child(separator(
-        "sep-r-3",
-        SepShape::ArrowLThin,
-        SURFACE0,
-        Color::TRANSPARENT,
-    ))
-    .child(clock::build_clock_group(state))
+    right_row
+        .child(separator(
+            "sep-r-3",
+            SepShape::ArrowLThin,
+            SURFACE0,
+            Color::TRANSPARENT,
+        ))
+        .child(clock::build_clock_group(state))
 }

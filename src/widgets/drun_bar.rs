@@ -48,12 +48,9 @@ pub fn build_drun_surface(state: &State) -> Surface<Msg> {
         None,
     );
 
-    let strip = Row::new()
+    let strip = row()
         .key("drun-strip-row")
-        .size(Size::new(
-            state.bar_width.logical_px(),
-            BAR_HEIGHT.logical_px(),
-        ))
+        .size((state.bar_width.logical_px(), BAR_HEIGHT.logical_px()))
         .align(Align::Center)
         .on_scroll(|sc| Some(Msg::DrunScroll(sc)))
         .child(runner_pill)
@@ -74,19 +71,18 @@ pub fn build_drun_surface(state: &State) -> Surface<Msg> {
         .child(results_section)
         .child(right_count_pill);
 
-    let animated_strip = Clip::new(strip)
+    let animated_strip = stack()
         .key("drun-strip-clip")
         .position(Position::absolute(
             0.logical_px(),
             POPUP_TOP_MARGIN.logical_px(),
         ))
-        .size(Size::new(
-            state.bar_width.logical_px(),
-            animated_h.logical_px(),
-        ))
-        .on_pointer_down(|_| None);
+        .size((state.bar_width.logical_px(), animated_h.logical_px()))
+        .clip(true)
+        .on_pointer_down(|_| None)
+        .child(strip);
 
-    let backdrop = Group::new()
+    let backdrop = stack()
         .key("drun-backdrop")
         .size(Size::fill())
         .on_pointer_down(|_| Some(Msg::CloseDrun))
@@ -112,23 +108,17 @@ pub fn build_drun_surface(state: &State) -> Surface<Msg> {
 }
 
 fn build_runner_pill() -> Element<Msg> {
-    Group::new()
+    stack()
         .key("drun-runner-pill")
-        .size(Size::new(
-            RUNNER_PILL_W.logical_px(),
-            BAR_HEIGHT.logical_px(),
-        ))
-        .child(Rect::new().size(Size::fill()).fill(CRUST))
+        .size((RUNNER_PILL_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .fill(CRUST)
         .child(
             Text::new(">_")
                 .font(font_ui_semibold())
                 .font_size(11.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(MAUVE)
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
+                .position(Position::relative_to_parent(50.percent(), 50.percent()))
                 .anchor(ElementAnchor::Center),
         )
         .into()
@@ -147,12 +137,10 @@ fn build_input_field(state: &State, input_w: f32) -> Element<Msg> {
             .font_size(11.5.logical_px())
             .line_height(1.2)
             .color(TEXT)
-            .position(Position::RelativeToParent {
-                x: Percent::new(0.0),
-                y: Percent::new(50.0),
-                offset_x: (-pan_x).logical_px(),
-                offset_y: 0.logical_px(),
-            })
+            .position(
+                Position::relative_to_parent(0.percent(), 50.percent())
+                    .with_offset((-pan_x).logical_px(), 0.logical_px()),
+            )
             .anchor(ElementAnchor::CenterLeft)
             .into()
     } else {
@@ -161,43 +149,33 @@ fn build_input_field(state: &State, input_w: f32) -> Element<Msg> {
             .font_size(11.logical_px())
             .line_height(1.2)
             .color(OVERLAY0)
-            .position(Position::relative_to_parent(
-                Percent::new(0.0),
-                Percent::new(50.0),
-            ))
+            .position(Position::relative_to_parent(0.percent(), 50.percent()))
             .anchor(ElementAnchor::CenterLeft)
             .into()
     };
 
-    let cursor_el = Rect::new()
-        .size(Size::new(1.5.logical_px(), 13.logical_px()))
+    let cursor_el = Container::new()
+        .size((1.5.logical_px(), 13.logical_px()))
         .fill(MAUVE)
-        .position(Position::RelativeToParent {
-            x: Percent::new(0.0),
-            y: Percent::new(50.0),
-            offset_x: cursor_draw_x.logical_px(),
-            offset_y: 0.logical_px(),
-        })
+        .position(
+            Position::relative_to_parent(0.percent(), 50.percent())
+                .with_offset(cursor_draw_x.logical_px(), 0.logical_px()),
+        )
         .anchor(ElementAnchor::CenterLeft);
 
-    Group::new()
+    stack()
         .key("drun-input-field")
-        .size(Size::new(input_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((input_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .fill(MANTLE)
         .cursor(CursorShape::Text)
-        .child(Rect::new().size(Size::fill()).fill(MANTLE))
         .child(
-            Clip::new(
-                Group::new()
-                    .size(Size::new(inner_w.logical_px(), BAR_HEIGHT.logical_px()))
-                    .child(text_el)
-                    .child(cursor_el),
-            )
-            .position(Position::relative_to_parent(
-                Percent::new(50.0),
-                Percent::new(50.0),
-            ))
-            .anchor(ElementAnchor::Center)
-            .size(Size::new(inner_w.logical_px(), BAR_HEIGHT.logical_px())),
+            stack()
+                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .anchor(ElementAnchor::Center)
+                .size((inner_w.logical_px(), BAR_HEIGHT.logical_px()))
+                .clip(true)
+                .child(text_el)
+                .child(cursor_el),
         )
         .into()
 }

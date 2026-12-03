@@ -10,7 +10,7 @@ use crate::theme::{
 pub fn build_logo(state: &State) -> Element<Msg> {
     let img: Element<Msg> = if let Some(asset) = state.logo_asset {
         Image::new(asset)
-            .size(Size::new(LOGO_MIN_WIDTH.logical_px(), 18.logical_px()))
+            .size((LOGO_MIN_WIDTH.logical_px(), 18.logical_px()))
             .fit(ImageFit::Contain)
             .into()
     } else {
@@ -22,25 +22,21 @@ pub fn build_logo(state: &State) -> Element<Msg> {
             .into()
     };
 
-    Group::new()
+    row()
         .key("custom-logo")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .fill(CRUST)
+        .padding(Edges::new(
+            0.logical_px(),
+            LOGO_PAD_RIGHT.logical_px(),
+            0.logical_px(),
+            LOGO_PAD_LEFT.logical_px(),
+        ))
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::Logo))
         .on_leave(Msg::Leave(HoverTarget::Logo))
         .on_pointer_down(|ev| (ev.button == Some(MouseButton::Left)).then_some(Msg::ToggleDrun))
-        .child(Rect::new().size(Size::fill()).fill(CRUST))
-        .child(
-            Row::new()
-                .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-                .padding(Edges::new(
-                    0.logical_px(),
-                    LOGO_PAD_RIGHT.logical_px(),
-                    0.logical_px(),
-                    LOGO_PAD_LEFT.logical_px(),
-                ))
-                .align(Align::Center)
-                .child(img),
-        )
+        .child(img)
         .into()
 }

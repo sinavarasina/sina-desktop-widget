@@ -282,11 +282,13 @@ const MOUTH_REACT_STEPS: [(MouthFrame, Duration); 7] = [
     (MouthFrame::HalfOpen, Duration::from_millis(90)),
 ];
 
+const FADE_SPEC: TransitionSpec = TransitionSpec::tween(FADE_DURATION, Easing::CubicOut);
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SpriteFadePhase {
     Hold { elapsed_secs: u16 },
-    FadingOut { anim: Animated<f32>, next_idx: usize },
-    FadingIn { anim: Animated<f32> },
+    FadingOut { motion: Motion<f32>, next_idx: usize },
+    FadingIn { motion: Motion<f32> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -352,9 +354,9 @@ impl DesktopSpriteState {
         let idx = self.active_idx % DESKTOP_VARIANTS.len();
         if let Some(loaded) = self.load_or_cached(idx, ctx) {
             self.active_assets = Some(loaded);
-            let mut fade_in = Animated::new(0.0);
-            fade_in.transition_to(1.0, FADE_DURATION, Easing::CubicOut, Instant::now());
-            self.phase = SpriteFadePhase::FadingIn { anim: fade_in };
+            let mut motion = Motion::new(0.0);
+            motion.retarget(1.0, FADE_SPEC, Instant::now());
+            self.phase = SpriteFadePhase::FadingIn { motion };
             self.blink = BlinkPhase::Open;
         }
     }
@@ -439,8 +441,8 @@ impl DesktopSpriteState {
     pub fn opacity(&self) -> f32 {
         match self.phase {
             SpriteFadePhase::Hold { .. } => 1.0,
-            SpriteFadePhase::FadingOut { anim, .. } | SpriteFadePhase::FadingIn { anim } => {
-                anim.value().clamp(0.0, 1.0)
+            SpriteFadePhase::FadingOut { motion, .. } | SpriteFadePhase::FadingIn { motion } => {
+                motion.value().clamp(0.0, 1.0)
             }
         }
     }
@@ -519,13 +521,13 @@ impl DesktopSpriteState {
         let now = Instant::now();
         match self.phase {
             SpriteFadePhase::Hold { .. } => {
-                let mut anim = Animated::new(1.0);
-                anim.transition_to(0.0, FADE_DURATION, Easing::CubicOut, now);
-                self.phase = SpriteFadePhase::FadingOut { anim, next_idx };
+                let mut motion = Motion::new(1.0);
+                motion.retarget(0.0, FADE_SPEC, now);
+                self.phase = SpriteFadePhase::FadingOut { motion, next_idx };
             }
-            SpriteFadePhase::FadingIn { mut anim } => {
-                anim.transition_to(0.0, FADE_DURATION, Easing::CubicOut, now);
-                self.phase = SpriteFadePhase::FadingOut { anim, next_idx };
+            SpriteFadePhase::FadingIn { mut motion } => {
+                motion.retarget(0.0, FADE_SPEC, now);
+                self.phase = SpriteFadePhase::FadingOut { motion, next_idx };
             }
             SpriteFadePhase::FadingOut { .. } => {}
         }
@@ -568,9 +570,12 @@ impl DesktopSpriteState {
     pub fn advance_fade(&mut self, now: Instant, ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) {
         match self.phase {
             SpriteFadePhase::Hold { .. } => {}
-            SpriteFadePhase::FadingOut { mut anim, next_idx } => {
-                let next_op = anim.sample(now).clamp(0.0, 1.0);
-                if next_op <= 0.001 {
+            SpriteFadePhase::FadingOut {
+                mut motion,
+                next_idx,
+            } => {
+                let tick = motion.tick(now);
+                if !tick.active {
                     let prev_assets = self.active_assets;
                     let next_assets = self.load_or_cached(next_idx, ctx);
                     if let Some(prev) = prev_assets {
@@ -580,19 +585,19 @@ impl DesktopSpriteState {
                     self.active_assets = next_assets;
                     self.blink = BlinkPhase::Open;
                     self.mouth_step = None;
-                    let mut fade_in = Animated::new(0.0);
-                    fade_in.transition_to(1.0, FADE_DURATION, Easing::CubicOut, now);
-                    self.phase = SpriteFadePhase::FadingIn { anim: fade_in };
+                    let mut fade_in = Motion::new(0.0);
+                    fade_in.retarget(1.0, FADE_SPEC, now);
+                    self.phase = SpriteFadePhase::FadingIn { motion: fade_in };
                 } else {
-                    self.phase = SpriteFadePhase::FadingOut { anim, next_idx };
+                    self.phase = SpriteFadePhase::FadingOut { motion, next_idx };
                 }
             }
-            SpriteFadePhase::FadingIn { mut anim } => {
-                let next_op = anim.sample(now).clamp(0.0, 1.0);
-                if next_op >= 0.999 {
+            SpriteFadePhase::FadingIn { mut motion } => {
+                let tick = motion.tick(now);
+                if !tick.active {
                     self.phase = SpriteFadePhase::Hold { elapsed_secs: 0 };
                 } else {
-                    self.phase = SpriteFadePhase::FadingIn { anim };
+                    self.phase = SpriteFadePhase::FadingIn { motion };
                 }
             }
         }

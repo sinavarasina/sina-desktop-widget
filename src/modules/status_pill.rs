@@ -25,22 +25,18 @@ pub fn build_privacy_pill(state: &State, adjacent_mpris: bool) -> Element<Msg> {
     );
     let pill_bg = if pill_hovered { SURFACE0 } else { MANTLE };
 
-    let mut inner = Row::new()
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-        .padding(Edges::symmetric(0.logical_px(), 5.logical_px()))
+    let mut body = row()
+        .key("privacy-pill-body")
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .fill(pill_bg)
+        .padding((0.logical_px(), 5.logical_px()))
         .gap(5.logical_px())
         .align(Align::Center)
         .child(build_privacy_bars(state));
 
     if let Some(tool_badge) = build_active_tool_badge(state) {
-        inner = inner.child(tool_badge);
+        body = body.child(tool_badge);
     }
-
-    let body = Group::new()
-        .key("privacy-pill-body")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-        .child(Rect::new().size(Size::fill()).fill(pill_bg))
-        .child(inner);
 
     let right_cap = if adjacent_mpris {
         separator("sep-privacy-r", SepShape::CurveR, pill_bg, Color::TRANSPARENT)
@@ -48,9 +44,9 @@ pub fn build_privacy_pill(state: &State, adjacent_mpris: bool) -> Element<Msg> {
         separator("sep-privacy-r", SepShape::ArrowR, pill_bg, Color::TRANSPARENT)
     };
 
-    Row::new()
+    row()
         .key("mod-privacy-pill")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
         .align(Align::Center)
         .child(separator(
             "sep-privacy-l-thin",
@@ -83,26 +79,22 @@ pub fn build_clipboard_pill(state: &State) -> Element<Msg> {
         MANTLE
     };
 
-    let mut inner = Row::new()
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-        .padding(Edges::symmetric(0.logical_px(), 6.logical_px()))
+    let mut body = row()
+        .key("clipboard-pill-body")
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .fill(pill_bg)
+        .padding((0.logical_px(), 6.logical_px()))
         .gap(5.logical_px())
         .align(Align::Center)
         .child(build_clipboard_segment(state));
 
     if state.caffeine_active {
-        inner = inner.child(build_caffeine_badge(state));
+        body = body.child(build_caffeine_badge(state));
     }
 
-    let body = Group::new()
-        .key("clipboard-pill-body")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-        .child(Rect::new().size(Size::fill()).fill(pill_bg))
-        .child(inner);
-
-    Row::new()
+    row()
         .key("mod-clipboard-pill")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
         .align(Align::Center)
         .child(separator(
             "sep-clipboard-l",
@@ -149,32 +141,22 @@ fn build_privacy_bars(state: &State) -> Element<Msg> {
         dots.push(MAUVE);
     }
 
-    let mut col = Column::new()
-        .size(Size::auto())
+    let mut col = column()
+        .key("status-privacy-bars")
+        .size((9.logical_px(), BAR_HEIGHT.logical_px()))
         .gap(2.logical_px())
-        .align(Align::Center);
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .on_hover(Msg::Hover(HoverTarget::PrivacyStatus))
+        .on_leave(Msg::Leave(HoverTarget::PrivacyStatus));
     for color in dots {
         col = col.child(
-            Rect::new()
-                .size(Size::new(5.logical_px(), 3.logical_px()))
-                .fill(color)
-                .corner_radius(0.logical_px()),
+            Container::new()
+                .size((5.logical_px(), 3.logical_px()))
+                .fill(color),
         );
     }
-
-    Group::new()
-        .key("status-privacy-bars")
-        .size(Size::new(9.logical_px(), BAR_HEIGHT.logical_px()))
-        .on_hover(Msg::Hover(HoverTarget::PrivacyStatus))
-        .on_leave(Msg::Leave(HoverTarget::PrivacyStatus))
-        .child(
-            col.position(Position::relative_to_parent(
-                Percent::new(50.0),
-                Percent::new(50.0),
-            ))
-            .anchor(ElementAnchor::Center),
-        )
-        .into()
+    col.into()
 }
 
 fn build_clipboard_segment(state: &State) -> Element<Msg> {
@@ -196,15 +178,18 @@ fn build_clipboard_segment(state: &State) -> Element<Msg> {
     } else {
         24.0
     };
-    let mut icon_badge = Group::new()
-        .size(Size::new(badge_w.logical_px(), BAR_HEIGHT.logical_px()))
+    let mut icon_badge = stack()
+        .size((badge_w.logical_px(), BAR_HEIGHT.logical_px()))
         .child(
             Text::new("\u{f0ea}")
                 .font(font_ui())
                 .font_size(11.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(icon_col)
-                .position(Position::absolute(0.logical_px(), (BAR_HEIGHT * 0.5).logical_px()))
+                .position(Position::absolute(
+                    0.logical_px(),
+                    (BAR_HEIGHT * 0.5).logical_px(),
+                ))
                 .anchor(ElementAnchor::CenterLeft),
         );
 
@@ -219,38 +204,34 @@ fn build_clipboard_segment(state: &State) -> Element<Msg> {
         );
     }
 
-    let mut row = Row::new()
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+    let mut seg = row()
+        .key("status-clipboard-btn")
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
         .gap(4.logical_px())
         .align(Align::Center)
-        .child(icon_badge);
-
-    if let Some(swatch_col) = state.clipboard.latest_hex_color() {
-        row = row.child(
-            Rect::new()
-                .size(Size::new(8.logical_px(), 8.logical_px()))
-                .fill(swatch_col)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        );
-    }
-
-    Group::new()
-        .key("status-clipboard-btn")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::ClipboardBar))
         .on_leave(Msg::Leave(HoverTarget::ClipboardBar))
         .on_pointer_down(|ev| Some(Msg::ClipboardBarPointerDown(ev)))
-        .child(row)
-        .into()
+        .child(icon_badge);
+
+    if let Some(swatch_col) = state.clipboard.latest_hex_color() {
+        seg = seg.child(
+            Container::new()
+                .size((8.logical_px(), 8.logical_px()))
+                .fill(swatch_col)
+                .border(1.logical_px(), SURFACE1),
+        );
+    }
+
+    seg.into()
 }
 
 fn build_caffeine_badge(state: &State) -> Element<Msg> {
     let hovered = state.hovered == HoverTarget::CaffeineBadge;
-    Group::new()
+    stack()
         .key("status-caffeine-badge")
-        .size(Size::new(14.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((14.logical_px(), BAR_HEIGHT.logical_px()))
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::CaffeineBadge))
         .on_leave(Msg::Leave(HoverTarget::CaffeineBadge))
@@ -261,10 +242,7 @@ fn build_caffeine_badge(state: &State) -> Element<Msg> {
                 .font_size(10.5.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if hovered { TEXT } else { PEACH })
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
+                .position(Position::relative_to_parent(50.percent(), 50.percent()))
                 .anchor(ElementAnchor::Center),
         )
         .into()
@@ -275,30 +253,21 @@ fn build_active_tool_badge(state: &State) -> Option<Element<Msg>> {
     if state.zoom.is_live() {
         let label = format!("{:.1}x", state.zoom.zoom);
         return Some(
-            Group::new()
+            row()
                 .key("status-live-zoom-badge")
-                .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+                .size((Length::Auto, BAR_HEIGHT.logical_px()))
+                .gap(3.logical_px())
+                .align(Align::Center)
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(HoverTarget::ActiveToolBadge))
                 .on_leave(Msg::Leave(HoverTarget::ActiveToolBadge))
                 .on_click(Msg::ActiveToolBadgeClick)
+                .child(Container::new().size((4.logical_px(), 4.logical_px())).fill(GREEN))
                 .child(
-                    Row::new()
-                        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-                        .gap(3.logical_px())
-                        .align(Align::Center)
-                        .child(
-                            Rect::new()
-                                .size(Size::new(4.logical_px(), 4.logical_px()))
-                                .fill(GREEN)
-                                .corner_radius(0.logical_px()),
-                        )
-                        .child(
-                            Text::new(label)
-                                .font(font_ui_semibold())
-                                .font_size(9.5.logical_px())
-                                .color(if hovered { TEXT } else { GREEN }),
-                        ),
+                    Text::new(label)
+                        .font(font_ui_semibold())
+                        .font_size(9.5.logical_px())
+                        .color(if hovered { TEXT } else { GREEN }),
                 )
                 .into(),
         );
@@ -307,9 +276,9 @@ fn build_active_tool_badge(state: &State) -> Option<Element<Msg>> {
     let ws = state.active_workspace_key();
     if state.annotate.pinned_visible && state.annotate.has_strokes(&ws) {
         return Some(
-            Group::new()
+            stack()
                 .key("status-pinned-annotate-badge")
-                .size(Size::new(14.logical_px(), BAR_HEIGHT.logical_px()))
+                .size((14.logical_px(), BAR_HEIGHT.logical_px()))
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(HoverTarget::ActiveToolBadge))
                 .on_leave(Msg::Leave(HoverTarget::ActiveToolBadge))
@@ -320,10 +289,7 @@ fn build_active_tool_badge(state: &State) -> Option<Element<Msg>> {
                         .font_size(10.5.logical_px())
                         .bounds_mode(TextBoundsMode::Optical)
                         .color(if hovered { TEXT } else { MAUVE })
-                        .position(Position::relative_to_parent(
-                            Percent::new(50.0),
-                            Percent::new(50.0),
-                        ))
+                        .position(Position::relative_to_parent(50.percent(), 50.percent()))
                         .anchor(ElementAnchor::Center),
                 )
                 .into(),

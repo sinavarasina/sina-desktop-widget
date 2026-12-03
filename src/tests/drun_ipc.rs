@@ -190,7 +190,7 @@ fn drun_filters_grows_input_navigates_past_top5_and_renders() {
         rt.enqueue(Msg::DrunKey(key_ev(Key::Down, None)));
     }
     rt.step().unwrap();
-    assert_eq!(rt.state().drun.selected, 5);
+    assert_eq!(rt.state().drun.selected_index(), 5);
     assert_eq!(rt.state().drun.scroll_start, 1);
     assert_eq!(rt.state().drun.visible_match_indices().len(), 5);
 

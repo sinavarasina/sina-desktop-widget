@@ -5,7 +5,6 @@
 //! Spectrum) rendered on a single cached `Canvas` using WayWi v0.3 `LinearGradient` fills.
 //! Unmounts completely (0 px, 0 wakeups, 0 capture threads) when disabled or silent.
 
-use waywi::geometry::Bounds as GeoRect;
 use waywi::prelude::*;
 
 use crate::app::state::{HoverTarget, Msg, State};
@@ -53,7 +52,7 @@ pub fn build_visualizer(state: &State) -> Option<Element<Msg>> {
     .cache_key(("bar-viz", mode.id_u8(), seq, width.to_bits()))
     .key("bar-visualizer-canvas");
 
-    let mut body = Group::new()
+    let mut body = stack()
         .key("bar-visualizer-body")
         .size((width.logical_px(), height.logical_px()))
         .opacity(presence)
@@ -89,7 +88,7 @@ pub fn build_visualizer(state: &State) -> Option<Element<Msg>> {
     );
 
     Some(
-        Row::new()
+        row()
             .key("mod-visualizer")
             .size((Length::Auto, height.logical_px()))
             .align(Align::Center)
@@ -115,7 +114,7 @@ fn draw_spectrum_bars(
 
     // Subtle baseline hairline.
     p.fill_rect(
-        GeoRect::new(
+        Bounds::new(
             pad_x.logical_px(),
             (base_y - 0.5).logical_px(),
             plot_w.logical_px(),
@@ -140,7 +139,7 @@ fn draw_spectrum_bars(
         let x = pad_x + i as f32 * (bar_w + gap);
         let bh = (bands[i].clamp(0.0, 1.0) * plot_h).max(1.2);
         p.fill_rect(
-            GeoRect::new(
+            Bounds::new(
                 x.logical_px(),
                 (base_y - bh).logical_px(),
                 bar_w.logical_px(),
@@ -153,7 +152,7 @@ fn draw_spectrum_bars(
         if pk > 0.06 {
             let py = (base_y - pk * plot_h - 1.5).clamp(pad_t, base_y - 1.5);
             p.fill_rect(
-                GeoRect::new(
+                Bounds::new(
                     x.logical_px(),
                     py.logical_px(),
                     bar_w.logical_px(),
@@ -174,7 +173,7 @@ fn draw_mirror_bars(p: &mut Painter<'_>, w: f32, h: f32, bands: &[f32; VIZ_BANDS
 
     // Subtle center spine.
     p.fill_rect(
-        GeoRect::new(
+        Bounds::new(
             pad_x.logical_px(),
             (mid_y - 0.5).logical_px(),
             plot_w.logical_px(),
@@ -199,7 +198,7 @@ fn draw_mirror_bars(p: &mut Painter<'_>, w: f32, h: f32, bands: &[f32; VIZ_BANDS
         let x = pad_x + i as f32 * (bar_w + gap);
         let ext = (val.clamp(0.0, 1.0) * half_h).max(1.0);
         p.fill_rect(
-            GeoRect::new(
+            Bounds::new(
                 x.logical_px(),
                 (mid_y - ext).logical_px(),
                 bar_w.logical_px(),
@@ -290,7 +289,7 @@ fn draw_stereo_vu(
                 SURFACE0.with_opacity(0.7)
             };
             p.fill_rect(
-                GeoRect::new(x.logical_px(), y.logical_px(), seg_w.logical_px(), bar_h.logical_px()),
+                Bounds::new(x.logical_px(), y.logical_px(), seg_w.logical_px(), bar_h.logical_px()),
                 col,
             );
         }

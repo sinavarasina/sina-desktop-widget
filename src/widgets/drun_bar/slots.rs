@@ -24,7 +24,7 @@ pub fn build_hidden_count_pill(
     count: usize,
     left_shape: SepShape,
     right_sep: Option<(&'static str, SepShape)>,
-) -> Row<Msg> {
+) -> Container<Msg> {
     let fg = if count > 0 { TEXT } else { OVERLAY0 };
     let font = if count > 0 {
         font_ui_semibold()
@@ -32,9 +32,9 @@ pub fn build_hidden_count_pill(
         font_ui()
     };
 
-    let mut row = Row::new()
+    let mut pill = row()
         .key(key_prefix)
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
         .align(Align::Center)
         .child(separator(
             left_sep_key,
@@ -43,25 +43,22 @@ pub fn build_hidden_count_pill(
             Color::TRANSPARENT,
         ))
         .child(
-            Group::new()
+            stack()
                 .key((key_prefix, 0usize))
-                .size(Size::new(COUNT_PILL_W.logical_px(), BAR_HEIGHT.logical_px()))
-                .child(Rect::new().size(Size::fill()).fill(CRUST))
+                .size((COUNT_PILL_W.logical_px(), BAR_HEIGHT.logical_px()))
+                .fill(CRUST)
                 .child(
                     Text::new(count.to_string())
                         .font(font)
                         .font_size(11.logical_px())
                         .color(fg)
-                        .position(Position::relative_to_parent(
-                            Percent::new(50.0),
-                            Percent::new(50.0),
-                        ))
+                        .position(Position::relative_to_parent(50.percent(), 50.percent()))
                         .anchor(ElementAnchor::Center),
                 ),
         );
 
     if let Some((right_sep_key, right_shape)) = right_sep {
-        row = row.child(separator(
+        pill = pill.child(separator(
             right_sep_key,
             right_shape,
             CRUST,
@@ -69,7 +66,7 @@ pub fn build_hidden_count_pill(
         ));
     }
 
-    row
+    pill
 }
 
 pub fn build_results_section(state: &State, total_w: f32) -> Element<Msg> {
@@ -80,6 +77,7 @@ pub fn build_results_section(state: &State, total_w: f32) -> Element<Msg> {
         return build_empty_results(state, total_w, inner_total);
     }
 
+    let selected_idx = state.drun.selected_index();
     let count = visible.len();
     let joins_w = (count.saturating_sub(1) as f32) * SEP_WIDTH;
     let slots_budget = (inner_total - joins_w).max(count as f32 * 40.0);
@@ -87,16 +85,16 @@ pub fn build_results_section(state: &State, total_w: f32) -> Element<Msg> {
 
     let first_match = state.drun.scroll_start;
     let first_bg =
-        slot_bg(first_match == state.drun.selected || state.hovered == HoverTarget::DrunEntry(0));
+        slot_bg(first_match == selected_idx || state.hovered == HoverTarget::DrunEntry(0));
     let last_slot_idx = count - 1;
     let last_bg = slot_bg(
-        (state.drun.scroll_start + last_slot_idx) == state.drun.selected
+        (state.drun.scroll_start + last_slot_idx) == selected_idx
             || state.hovered == HoverTarget::DrunEntry(last_slot_idx),
     );
 
-    let mut row = Row::new()
+    let mut strip = row()
         .key("drun-results-row")
-        .size(Size::new(total_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((total_w.logical_px(), BAR_HEIGHT.logical_px()))
         .align(Align::Center)
         .child(separator(
             "sep-drun-res-l",
@@ -106,11 +104,11 @@ pub fn build_results_section(state: &State, total_w: f32) -> Element<Msg> {
         ));
 
     let mut prev_bg = first_bg;
-    let mut prev_selected = first_match == state.drun.selected;
+    let mut prev_selected = first_match == selected_idx;
 
     for (slot_idx, &entry_idx) in visible.iter().enumerate() {
         let match_pos = state.drun.scroll_start + slot_idx;
-        let is_selected = match_pos == state.drun.selected;
+        let is_selected = match_pos == selected_idx;
         let is_hovered = state.hovered == HoverTarget::DrunEntry(slot_idx);
         let bg = slot_bg(is_selected || is_hovered);
 
@@ -120,10 +118,10 @@ pub fn build_results_section(state: &State, total_w: f32) -> Element<Msg> {
             } else {
                 SURFACE1
             };
-            row = row.child(slanted_join(("drun-join", slot_idx), prev_bg, bg, stroke));
+            strip = strip.child(slanted_join(("drun-join", slot_idx), prev_bg, bg, stroke));
         }
 
-        row = row.child(build_app_slot(
+        strip = strip.child(build_app_slot(
             state,
             slot_idx,
             match_pos,
@@ -138,13 +136,14 @@ pub fn build_results_section(state: &State, total_w: f32) -> Element<Msg> {
         prev_selected = is_selected;
     }
 
-    row.child(separator(
-        "sep-drun-res-r",
-        SepShape::SlashR,
-        last_bg,
-        Color::TRANSPARENT,
-    ))
-    .into()
+    strip
+        .child(separator(
+            "sep-drun-res-r",
+            SepShape::SlashR,
+            last_bg,
+            Color::TRANSPARENT,
+        ))
+        .into()
 }
 
 fn build_empty_results(state: &State, total_w: f32, inner_total: f32) -> Element<Msg> {
@@ -156,9 +155,9 @@ fn build_empty_results(state: &State, total_w: f32, inner_total: f32) -> Element
         format!("No matches for \"{}\"", query.trim())
     };
 
-    Row::new()
+    row()
         .key("drun-empty-row")
-        .size(Size::new(total_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((total_w.logical_px(), BAR_HEIGHT.logical_px()))
         .align(Align::Center)
         .child(separator(
             "sep-drun-empty-l",
@@ -167,19 +166,16 @@ fn build_empty_results(state: &State, total_w: f32, inner_total: f32) -> Element
             Color::TRANSPARENT,
         ))
         .child(
-            Group::new()
+            stack()
                 .key("drun-empty-body")
-                .size(Size::new(inner_total.logical_px(), BAR_HEIGHT.logical_px()))
-                .child(Rect::new().size(Size::fill()).fill(bg))
+                .size((inner_total.logical_px(), BAR_HEIGHT.logical_px()))
+                .fill(bg)
                 .child(
                     Text::new(msg)
                         .font(font_ui())
                         .font_size(11.logical_px())
                         .color(OVERLAY0)
-                        .position(Position::relative_to_parent(
-                            Percent::new(50.0),
-                            Percent::new(50.0),
-                        ))
+                        .position(Position::relative_to_parent(50.percent(), 50.percent()))
                         .anchor(ElementAnchor::Center),
                 ),
         )
@@ -204,10 +200,10 @@ fn build_app_slot(
     bg: Color,
 ) -> Element<Msg> {
     let Some(entry) = state.drun.entries.get(entry_idx) else {
-        return Group::new()
+        return Container::new()
             .key(("drun-slot-missing", slot_idx))
-            .size(Size::new(slot_w.logical_px(), BAR_HEIGHT.logical_px()))
-            .child(Rect::new().size(Size::fill()).fill(bg))
+            .size((slot_w.logical_px(), BAR_HEIGHT.logical_px()))
+            .fill(bg)
             .into();
     };
 
@@ -225,28 +221,19 @@ fn build_app_slot(
 
     let icon_el: Element<Msg> = if let Some(img) = icon_asset {
         Image::new(img)
-            .size(Size::new(
-                DRUN_ICON_SIZE.logical_px(),
-                DRUN_ICON_SIZE.logical_px(),
-            ))
+            .size((DRUN_ICON_SIZE.logical_px(), DRUN_ICON_SIZE.logical_px()))
             .fit(ImageFit::Contain)
             .into()
     } else {
-        Group::new()
-            .size(Size::new(
-                DRUN_ICON_SIZE.logical_px(),
-                DRUN_ICON_SIZE.logical_px(),
-            ))
+        stack()
+            .size((DRUN_ICON_SIZE.logical_px(), DRUN_ICON_SIZE.logical_px()))
             .child(
                 Text::new("\u{f135}")
                     .font(font_ui())
                     .font_size(11.logical_px())
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(if is_selected { MAUVE } else { OVERLAY0 })
-                    .position(Position::relative_to_parent(
-                        Percent::new(50.0),
-                        Percent::new(50.0),
-                    ))
+                    .position(Position::relative_to_parent(50.percent(), 50.percent()))
                     .anchor(ElementAnchor::Center),
             )
             .into()
@@ -266,40 +253,32 @@ fn build_app_slot(
         font_ui()
     };
 
-    let mut slot = Group::new()
+    let mut slot = row()
         .key(("drun-slot", slot_idx))
-        .size(Size::new(slot_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((slot_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .fill(bg)
+        .padding((0.logical_px(), 4.logical_px()))
+        .gap(6.logical_px())
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::DrunEntry(slot_idx)))
         .on_leave(Msg::Leave(HoverTarget::DrunEntry(slot_idx)))
         .on_click(Msg::DrunLaunchIndex(match_pos))
-        .child(Rect::new().size(Size::fill()).fill(bg))
+        .child(icon_el)
         .child(
-            Row::new()
-                .size(Size::fill())
-                .padding(Edges::symmetric(0.logical_px(), 4.logical_px()))
-                .gap(6.logical_px())
-                .align(Align::Center)
-                .child(icon_el)
-                .child(
-                    Text::new(label)
-                        .font(text_font)
-                        .font_size(11.5.logical_px())
-                        .color(text_color),
-                ),
+            Text::new(label)
+                .font(text_font)
+                .font_size(11.5.logical_px())
+                .color(text_color),
         );
 
     if is_selected {
-        slot = slot.child(
-            Rect::new()
-                .size(Size::new(slot_w.logical_px(), 1.5.logical_px()))
-                .fill(MAUVE)
-                .position(Position::relative_to_parent(
-                    Percent::new(0.0),
-                    Percent::new(100.0),
-                ))
-                .anchor(ElementAnchor::BottomLeft),
-        );
+        slot = slot.border_sides(BorderSides::per_side(
+            Border::NONE,
+            Border::NONE,
+            Border::new(1.5.logical_px(), MAUVE),
+            Border::NONE,
+        ));
     }
 
     slot.into()

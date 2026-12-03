@@ -35,30 +35,25 @@ pub fn build_window_info(state: &State) -> Element<Msg> {
     } else {
         OVERLAY0
     };
-    let cat_line = Clip::new(
-        Group::new()
-            .size(Size::new(cat_w.logical_px(), ROW_HEIGHT.logical_px()))
-            .child(
-                Text::new(state.window_info.category.clone())
-                    .font(font_ui_semibold())
-                    .font_size(8.0.logical_px())
-                    .line_height(1.0)
-                    .color(cat_color)
-                    .position(Position::relative_to_parent(
-                        Percent::new(0.0),
-                        Percent::new(50.0),
-                    ))
-                    .anchor(ElementAnchor::CenterLeft),
-            ),
-    )
-    .size(Size::new(cat_w.logical_px(), ROW_HEIGHT.logical_px()))
-    .position(Position::absolute(
-        TOP_SLANT_INDENT.logical_px(),
-        1.logical_px(),
-    ));
+    let cat_line = stack()
+        .size((cat_w.logical_px(), ROW_HEIGHT.logical_px()))
+        .position(Position::absolute(
+            TOP_SLANT_INDENT.logical_px(),
+            1.logical_px(),
+        ))
+        .clip(true)
+        .child(
+            Text::new(state.window_info.category.clone())
+                .font(font_ui_semibold())
+                .font_size(8.0.logical_px())
+                .line_height(1.0)
+                .color(cat_color)
+                .position(Position::relative_to_parent(0.percent(), 50.percent()))
+                .anchor(ElementAnchor::CenterLeft),
+        );
 
-    let info_line = Group::new()
-        .size(Size::new(info_w.logical_px(), ROW_HEIGHT.logical_px()))
+    let info_line = stack()
+        .size((info_w.logical_px(), ROW_HEIGHT.logical_px()))
         .position(Position::absolute(0.logical_px(), 12.logical_px()))
         .child(build_reel_slot(
             "win-info-reel",
@@ -74,16 +69,16 @@ pub fn build_window_info(state: &State) -> Element<Msg> {
             ReelDirection::SlideLeft,
         ));
 
-    let body = Group::new()
+    let body = stack()
         .key("mod-window-info-body")
-        .size(Size::new(body_w.logical_px(), BAR_HEIGHT.logical_px()))
-        .child(Rect::new().size(Size::fill()).fill(bg))
+        .size((body_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .fill(bg)
         .child(cat_line)
         .child(info_line);
 
-    Row::new()
+    row()
         .key("mod-window-info")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
         .align(Align::Center)
         .on_hover(Msg::Hover(HoverTarget::WindowInfo))
         .on_leave(Msg::Leave(HoverTarget::WindowInfo))
@@ -109,13 +104,12 @@ fn animated_info_width(items: &[String], reel: &crate::app::reel::ReelState) -> 
     let idx = reel.index % items.len();
     let cur_w =
         ((items[idx].chars().count().min(MAX_CHARS) as f32) * CHAR_WIDTH_PX + 2.0).max(20.0);
-    if reel.animating && items.len() > 1 {
+    if reel.is_animating() && items.len() > 1 {
         let next_idx = (idx + 1) % items.len();
         let next_w = ((items[next_idx].chars().count().min(MAX_CHARS) as f32) * CHAR_WIDTH_PX
             + 2.0)
             .max(20.0);
-        let ease = reel.progress();
-        cur_w + (next_w - cur_w) * ease
+        cur_w.lerp(&next_w, reel.progress())
     } else {
         cur_w
     }

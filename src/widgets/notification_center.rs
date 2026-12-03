@@ -80,17 +80,19 @@ pub fn build_notification_center_surface(state: &State) -> Surface<Msg> {
     let (visible_slice, body_height) =
         collect_visible_cards(&state.notifications.items, start, state.screen_height);
 
-    let mut list_col = Column::new()
-        .size(Size::new(Length::Fill, Length::Auto))
+    let mut list_col = column()
+        .size((Length::Fill, body_height.logical_px()))
         .gap(CARD_GAP.logical_px())
-        .padding(Edges::all(6.logical_px()));
+        .padding(6.logical_px())
+        .clip(true)
+        .on_scroll(|sc| Some(Msg::NotifCenterScroll(sc)));
 
     if visible_slice.is_empty() {
         list_col = list_col.child(
-            Row::new()
-                .size(Size::new(Length::Fill, 48.logical_px()))
+            row()
+                .size((Length::Fill, 48.logical_px()))
                 .align(Align::Center)
-                .padding(Edges::symmetric(0.logical_px(), 10.logical_px()))
+                .padding((0.logical_px(), 10.logical_px()))
                 .child(
                     Text::new("No notifications")
                         .font(font_ui())
@@ -104,48 +106,31 @@ pub fn build_notification_center_surface(state: &State) -> Surface<Msg> {
         }
     }
 
-    let scrollable_body = Clip::new(list_col)
-        .size(Size::new(Length::Fill, body_height.logical_px()))
-        .on_scroll(|sc| Some(Msg::NotifCenterScroll(sc)));
-
     let full_height = HEADER_HEIGHT + 1.0 + body_height;
     let animated_height = (full_height * ease).max(1.0);
-    let animated_y = (BAR_HEIGHT - 8.0) + (NOTIF_CENTER_TOP_MARGIN - (BAR_HEIGHT - 8.0)) * ease;
+    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
 
-    let card_inner = Group::new()
-        .size(Size::new(
-            NOTIF_CENTER_WIDTH.logical_px(),
-            full_height.logical_px(),
-        ))
+    let card_inner = column()
+        .size((NOTIF_CENTER_WIDTH.logical_px(), full_height.logical_px()))
+        .fill(CRUST)
+        .border(1.logical_px(), SURFACE1)
+        .child(build_header(state))
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
+            Container::new()
+                .size((Length::Fill, 1.logical_px()))
+                .fill(SURFACE1),
         )
-        .child(
-            Column::new()
-                .size(Size::new(Length::Fill, Length::Auto))
-                .child(build_header(state))
-                .child(
-                    Rect::new()
-                        .size(Size::new(Length::Fill, 1.logical_px()))
-                        .fill(SURFACE1),
-                )
-                .child(scrollable_body),
-        );
+        .child(list_col);
 
-    let animated_card = Clip::new(card_inner)
+    let animated_card = stack()
         .key("notification-center-box")
         .position(Position::absolute(8.logical_px(), animated_y.logical_px()))
-        .size(Size::new(
-            NOTIF_CENTER_WIDTH.logical_px(),
-            animated_height.logical_px(),
-        ))
-        .on_pointer_down(|_| None);
+        .size((NOTIF_CENTER_WIDTH.logical_px(), animated_height.logical_px()))
+        .clip(true)
+        .on_pointer_down(|_| None)
+        .child(card_inner);
 
-    let backdrop = Group::new()
+    let backdrop = stack()
         .key("notification-center-backdrop")
         .size(Size::fill())
         .on_pointer_down(|_| Some(Msg::CloseNotificationCenter))
@@ -160,12 +145,6 @@ pub fn build_notification_center_surface(state: &State) -> Surface<Msg> {
         .keyboard_interactivity(KeyboardInteractivity::OnDemand)
         .background(Color::TRANSPARENT)
         .on_close(Msg::CloseNotificationCenter)
-        .on_key(|ev| {
-            if ev.key == Key::Escape {
-                Some(Msg::CloseNotificationCenter)
-            } else {
-                None
-            }
-        })
+        .on_key(|ev| (ev.key == Key::Escape).then_some(Msg::CloseNotificationCenter))
         .child(backdrop)
 }

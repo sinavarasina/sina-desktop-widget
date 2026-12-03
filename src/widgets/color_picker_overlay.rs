@@ -46,13 +46,12 @@ pub fn build_color_picker_surface(state: &State) -> Option<Surface<Msg>> {
 
     let loupe = build_loupe_canvas(frame, px, py);
 
-    let swatch = Rect::new()
-        .size(Size::new(18.logical_px(), 18.logical_px()))
+    let swatch = Container::new()
+        .size((18.logical_px(), 18.logical_px()))
         .fill(sample_col)
-        .corner_radius(0.logical_px())
         .border(1.logical_px(), SURFACE1);
 
-    let readout = Column::new()
+    let readout = column()
         .size(Size::auto())
         .gap(1.logical_px())
         .align(Align::Start)
@@ -69,8 +68,8 @@ pub fn build_color_picker_surface(state: &State) -> Option<Surface<Msg>> {
                 .color(SUBTEXT0),
         );
 
-    let info_row = Row::new()
-        .size(Size::new((CARD_W - 16.0).logical_px(), 22.logical_px()))
+    let info_row = row()
+        .size(((CARD_W - 16.0).logical_px(), 22.logical_px()))
         .gap(7.logical_px())
         .align(Align::Center)
         .child(swatch)
@@ -81,37 +80,28 @@ pub fn build_color_picker_surface(state: &State) -> Option<Surface<Msg>> {
         .font_size(8.logical_px())
         .color(OVERLAY0);
 
-    let loupe_card = Group::new()
+    let loupe_card = column()
         .key("colorpicker-loupe-card")
         .position(Position::absolute(card_x.logical_px(), card_y.logical_px()))
-        .size(Size::new(CARD_W.logical_px(), CARD_H.logical_px()))
+        .size((CARD_W.logical_px(), CARD_H.logical_px()))
+        .padding(8.logical_px())
+        .gap(6.logical_px())
+        .align(Align::Center)
+        .fill(CRUST.with_opacity(0.95))
+        .border(1.logical_px(), PEACH)
         .input_enabled(false)
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST.with_opacity(0.95))
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), PEACH),
-        )
-        .child(
-            Column::new()
-                .size(Size::fill())
-                .padding(Edges::all(8.logical_px()))
-                .gap(6.logical_px())
-                .align(Align::Center)
-                .child(loupe)
-                .child(info_row)
-                .child(hint),
-        );
+        .child(loupe)
+        .child(info_row)
+        .child(hint);
 
     let bg_img = Image::new(snapshot)
         .key("colorpicker-bg")
-        .size(Size::new(w.logical_px(), h.logical_px()))
+        .size((w.logical_px(), h.logical_px()))
         .fit(ImageFit::Fill)
         .filter(ImageFilter::Nearest)
         .input_enabled(false);
 
-    let stage = Group::new()
+    let stage = stack()
         .key("colorpicker-stage")
         .size(Size::fill())
         .cursor(CursorShape::Crosshair)
@@ -166,11 +156,21 @@ fn build_loupe_canvas(frame: Arc<ScreencopyFrame>, cx: u32, cy: u32) -> Element<
             for i in 1..LOUPE_GRID {
                 let pos = (i as f32) * LOUPE_CELL_PX;
                 p.fill_rect(
-                    Bounds::new(pos.logical_px(), 0.logical_px(), 0.5.logical_px(), LOUPE_CANVAS_PX.logical_px()),
+                    Bounds::new(
+                        pos.logical_px(),
+                        0.logical_px(),
+                        0.5.logical_px(),
+                        LOUPE_CANVAS_PX.logical_px(),
+                    ),
                     grid_col,
                 );
                 p.fill_rect(
-                    Bounds::new(0.logical_px(), pos.logical_px(), LOUPE_CANVAS_PX.logical_px(), 0.5.logical_px()),
+                    Bounds::new(
+                        0.logical_px(),
+                        pos.logical_px(),
+                        LOUPE_CANVAS_PX.logical_px(),
+                        0.5.logical_px(),
+                    ),
                     grid_col,
                 );
             }
@@ -202,26 +202,14 @@ fn build_loupe_canvas(frame: Arc<ScreencopyFrame>, cx: u32, cy: u32) -> Element<
     .cache_key(("cp-loupe", cx, cy))
     .input_enabled(false);
 
-    Group::new()
-        .size(Size::new(
+    row()
+        .size((
             (LOUPE_CANVAS_PX + 2.0).logical_px(),
             (LOUPE_CANVAS_PX + 2.0).logical_px(),
         ))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        )
-        .child(
-            Group::new()
-                .position(Position::absolute(1.logical_px(), 1.logical_px()))
-                .size(Size::new(
-                    LOUPE_CANVAS_PX.logical_px(),
-                    LOUPE_CANVAS_PX.logical_px(),
-                ))
-                .child(canvas),
-        )
+        .padding(1.logical_px())
+        .fill(CRUST)
+        .border(1.logical_px(), SURFACE1)
+        .child(canvas)
         .into()
 }

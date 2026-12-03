@@ -126,15 +126,12 @@ pub fn build_surfaces(state: &State) -> Surfaces<Msg> {
 }
 
 fn build_main_panel(state: &State) -> Surface<Msg> {
-    let root = Group::new()
+    let root = stack()
         .size(Size::fill())
         .child(left::build_left_modules(state))
         .child(
             right::build_right_modules(state)
-                .position(Position::relative_to_parent(
-                    Percent::new(100.0),
-                    Percent::new(50.0),
-                ))
+                .position(Position::relative_to_parent(100.percent(), 50.percent()))
                 .anchor(ElementAnchor::CenterRight),
         );
 
@@ -142,10 +139,7 @@ fn build_main_panel(state: &State) -> Surface<Msg> {
         .layer(Layer::Top)
         .inhibit_idle(state.caffeine_active)
         .anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT)
-        .size(Size::new(
-            state.bar_width.logical_px(),
-            BAR_HEIGHT.logical_px(),
-        ))
+        .size((state.bar_width.logical_px(), BAR_HEIGHT.logical_px()))
         .exclusive_zone(BAR_HEIGHT.logical_px())
         .input_mode(InputMode::Selective)
         .keyboard_interactivity(KeyboardInteractivity::None)

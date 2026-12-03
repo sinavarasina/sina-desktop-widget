@@ -129,13 +129,22 @@ pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
         )
     };
 
-    let mut lines_col = Column::new()
+    let mut card = column()
         .size(Size::auto())
-        .padding(Edges::symmetric(8.logical_px(), 10.logical_px()))
+        .fill(CRUST)
+        .corner_radius(6.logical_px())
+        .border(1.logical_px(), SURFACE1)
+        .shadow(BoxShadow::new(
+            0.logical_px(),
+            4.logical_px(),
+            10.logical_px(),
+            Color::rgba(0, 0, 0, 110),
+        ))
+        .padding((8.logical_px(), 10.logical_px()))
         .gap(2.logical_px());
     for line in body.lines() {
         let display_line = if line.is_empty() { " " } else { line };
-        lines_col = lines_col.child(
+        card = card.child(
             Text::new(display_line.to_owned())
                 .font(font_ui())
                 .font_size(11.logical_px())
@@ -143,23 +152,6 @@ pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
                 .color(TEXT),
         );
     }
-
-    let card = Group::new()
-        .size(Size::auto())
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST)
-                .corner_radius(6.logical_px())
-                .border(1.logical_px(), SURFACE1)
-                .shadow(BoxShadow::new(
-                    0.logical_px(),
-                    4.logical_px(),
-                    10.logical_px(),
-                    Color::rgba(0, 0, 0, 110),
-                )),
-        )
-        .child(lines_col);
 
     Some(
         Surface::floating("bar-tooltip", Output::Primary)

@@ -129,18 +129,11 @@ pub fn draw_stroke(painter: &mut Painter<'_>, stroke: &Stroke) {
 
 /// Draws a crisp thin preview ring indicating the active vector eraser radius.
 pub fn draw_eraser_cursor(painter: &mut Painter<'_>, x: f32, y: f32, radius: f32, color: Color) {
-    const RING_STEPS: usize = 24;
-    let mut pb = PathBuilder::new();
-    for i in 0..=RING_STEPS {
-        let angle = (i as f32 / RING_STEPS as f32) * 2.0 * PI;
-        let px = x + angle.cos() * radius;
-        let py = y + angle.sin() * radius;
-        if i == 0 {
-            pb.move_to(px.logical_px(), py.logical_px());
-        } else {
-            pb.line_to(px.logical_px(), py.logical_px());
-        }
-    }
-    pb.close();
-    painter.stroke_path(&pb, 1.25.logical_px(), color);
+    painter.stroke_circle(
+        x.logical_px(),
+        y.logical_px(),
+        radius.logical_px(),
+        1.25.logical_px(),
+        color,
+    );
 }

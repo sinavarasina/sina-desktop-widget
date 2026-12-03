@@ -22,7 +22,7 @@ pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
 
     let bg_img = Image::new(snapshot)
         .key("screenshot-bg")
-        .size(Size::new(w.logical_px(), h.logical_px()))
+        .size((w.logical_px(), h.logical_px()))
         .fit(ImageFit::Fill)
         .filter(ImageFilter::Nearest)
         .input_enabled(false);
@@ -95,7 +95,7 @@ pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
     .key("screenshot-scrim")
     .input_enabled(false);
 
-    let mut stage = Group::new()
+    let mut stage = stack()
         .key("screenshot-stage")
         .size(Size::fill())
         .cursor(if mode == ScreenshotMode::Window {
@@ -129,33 +129,25 @@ pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
             (ry + 6.0).min(h - 24.0)
         };
         let badge_x = rx.clamp(6.0, (w - 160.0).max(6.0));
-        let badge = Group::new()
+        let badge = row()
             .key("screenshot-sel-badge")
             .position(Position::absolute(badge_x.logical_px(), badge_y.logical_px()))
             .size(Size::auto())
+            .padding((2.logical_px(), 6.logical_px()))
+            .align(Align::Center)
+            .fill(CRUST.with_opacity(0.92))
+            .border(1.logical_px(), SURFACE1)
             .input_enabled(false)
             .child(
-                Rect::new()
-                    .size(Size::fill())
-                    .fill(CRUST.with_opacity(0.92))
-                    .corner_radius(0.logical_px())
-                    .border(1.logical_px(), SURFACE1),
-            )
-            .child(
-                Row::new()
-                    .padding(Edges::symmetric(2.logical_px(), 6.logical_px()))
-                    .align(Align::Center)
-                    .child(
-                        Text::new(badge_text)
-                            .font(font_ui_semibold())
-                            .font_size(9.5.logical_px())
-                            .color(MAUVE),
-                    ),
+                Text::new(badge_text)
+                    .font(font_ui_semibold())
+                    .font_size(9.5.logical_px())
+                    .color(MAUVE),
             );
         stage = stage.child(badge);
     }
 
-    let root = Group::new()
+    let root = stack()
         .key("screenshot-root")
         .size(Size::fill())
         .child(stage)
@@ -178,11 +170,20 @@ pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
 
 fn build_screenshot_toolbar(state: &State, viewport_w: f32) -> Element<Msg> {
     let mode = state.screenshot.mode;
-    let row = Row::new()
-        .size(Size::new(Length::Auto, TOOLBAR_H.logical_px()))
-        .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
+    row()
+        .key("screenshot-toolbar")
+        .position(Position::absolute(
+            (viewport_w * 0.5).logical_px(),
+            POPUP_TOP_MARGIN.logical_px(),
+        ))
+        .anchor(ElementAnchor::TopCenter)
+        .size((Length::Auto, TOOLBAR_H.logical_px()))
+        .padding((0.logical_px(), 8.logical_px()))
         .gap(5.logical_px())
         .align(Align::Center)
+        .fill(CRUST.with_opacity(0.95))
+        .border(1.logical_px(), SURFACE1)
+        .on_pointer_down(|_| None)
         .child(mode_pill(
             ScreenshotMode::Area,
             mode == ScreenshotMode::Area,
@@ -220,25 +221,7 @@ fn build_screenshot_toolbar(state: &State, viewport_w: f32) -> Element<Msg> {
             Msg::ScreenshotToggleSave,
         ))
         .child(divider())
-        .child(close_btn(state.hovered == HoverTarget::ScreenshotClose));
-
-    Group::new()
-        .key("screenshot-toolbar")
-        .position(Position::absolute(
-            (viewport_w * 0.5).logical_px(),
-            POPUP_TOP_MARGIN.logical_px(),
-        ))
-        .anchor(ElementAnchor::TopCenter)
-        .size(Size::new(Length::Auto, TOOLBAR_H.logical_px()))
-        .on_pointer_down(|_| None)
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST.with_opacity(0.95))
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        )
-        .child(row)
+        .child(close_btn(state.hovered == HoverTarget::ScreenshotClose))
         .into()
 }
 
@@ -254,39 +237,30 @@ fn mode_pill(mode: ScreenshotMode, active: bool, hovered: bool) -> Element<Msg> 
     let border = if active || hovered { MAUVE } else { SURFACE1 };
     let fg = if active || hovered { MAUVE } else { TEXT };
 
-    Group::new()
+    row()
         .key(("ss-mode", mode as u8))
-        .size(Size::new(Length::Auto, BTN_H.logical_px()))
+        .size((Length::Auto, BTN_H.logical_px()))
+        .padding((0.logical_px(), 7.logical_px()))
+        .gap(5.logical_px())
+        .align(Align::Center)
+        .fill(bg)
+        .border(1.logical_px(), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(Msg::ScreenshotSetMode(mode))
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border),
+            Text::new(mode.icon())
+                .font(font_ui())
+                .font_size(10.5.logical_px())
+                .bounds_mode(TextBoundsMode::Optical)
+                .color(fg),
         )
         .child(
-            Row::new()
-                .size(Size::new(Length::Auto, BTN_H.logical_px()))
-                .padding(Edges::symmetric(0.logical_px(), 7.logical_px()))
-                .gap(5.logical_px())
-                .align(Align::Center)
-                .child(
-                    Text::new(mode.icon())
-                        .font(font_ui())
-                        .font_size(10.5.logical_px())
-                        .bounds_mode(TextBoundsMode::Optical)
-                        .color(fg),
-                )
-                .child(
-                    Text::new(mode.label())
-                        .font(font_ui_semibold())
-                        .font_size(9.5.logical_px())
-                        .color(fg),
-                ),
+            Text::new(mode.label())
+                .font(font_ui_semibold())
+                .font_size(9.5.logical_px())
+                .color(fg),
         )
         .into()
 }
@@ -318,76 +292,59 @@ fn toggle_pill(
         SUBTEXT1
     };
 
-    Group::new()
+    row()
         .key(key)
-        .size(Size::new(Length::Auto, BTN_H.logical_px()))
+        .size((Length::Auto, BTN_H.logical_px()))
+        .padding((0.logical_px(), 7.logical_px()))
+        .gap(4.logical_px())
+        .align(Align::Center)
+        .fill(bg)
+        .border(1.logical_px(), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(on_click)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border),
+            Text::new(icon)
+                .font(font_ui())
+                .font_size(10.logical_px())
+                .bounds_mode(TextBoundsMode::Optical)
+                .color(fg),
         )
         .child(
-            Row::new()
-                .size(Size::new(Length::Auto, BTN_H.logical_px()))
-                .padding(Edges::symmetric(0.logical_px(), 7.logical_px()))
-                .gap(4.logical_px())
-                .align(Align::Center)
-                .child(
-                    Text::new(icon)
-                        .font(font_ui())
-                        .font_size(10.logical_px())
-                        .bounds_mode(TextBoundsMode::Optical)
-                        .color(fg),
-                )
-                .child(
-                    Text::new(label)
-                        .font(font_ui_semibold())
-                        .font_size(9.5.logical_px())
-                        .color(fg),
-                ),
+            Text::new(label)
+                .font(font_ui_semibold())
+                .font_size(9.5.logical_px())
+                .color(fg),
         )
         .into()
 }
 
 fn close_btn(hovered: bool) -> Element<Msg> {
-    Group::new()
+    row()
         .key("ss-close")
-        .size(Size::new(BTN_H.logical_px(), BTN_H.logical_px()))
+        .size((BTN_H.logical_px(), BTN_H.logical_px()))
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fill(if hovered { SURFACE0 } else { MANTLE })
+        .border(1.logical_px(), if hovered { RED } else { SURFACE1 })
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::ScreenshotClose))
         .on_leave(Msg::Leave(HoverTarget::ScreenshotClose))
         .on_click(Msg::CloseScreenshot)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(if hovered { SURFACE0 } else { MANTLE })
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), if hovered { RED } else { SURFACE1 }),
-        )
-        .child(
             Text::new("\u{f00d}")
                 .font(font_ui())
                 .font_size(10.5.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
-                .color(if hovered { RED } else { SUBTEXT1 })
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
-                .anchor(ElementAnchor::Center),
+                .color(if hovered { RED } else { SUBTEXT1 }),
         )
         .into()
 }
 
 fn divider() -> Element<Msg> {
-    Rect::new()
-        .size(Size::new(1.logical_px(), 14.logical_px()))
+    Container::new()
+        .size((1.logical_px(), 14.logical_px()))
         .fill(SURFACE1)
         .into()
 }
@@ -414,72 +371,51 @@ pub fn build_screenshot_preview_surface(state: &State) -> Option<Surface<Msg>> {
     let slide_y = (1.0 - ease) * 18.0;
     let has_file = preview.saved_path.is_some();
 
-    let thumb_box = Group::new()
+    let thumb_box = stack()
         .key("ss-preview-thumb")
-        .size(Size::new(
-            PREVIEW_THUMB_W.logical_px(),
-            PREVIEW_THUMB_H.logical_px(),
-        ))
+        .size((PREVIEW_THUMB_W.logical_px(), PREVIEW_THUMB_H.logical_px()))
+        .fill(MANTLE)
+        .border(1.logical_px(), SURFACE0)
+        .clip(true)
         .cursor(CursorShape::Pointer)
         .on_click(Msg::ScreenshotPreviewOpen)
         .child(
-            Rect::new()
+            Image::new(preview.thumb)
                 .size(Size::fill())
-                .fill(MANTLE)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE0),
+                .fit(ImageFit::Contain),
         )
         .child(
-            Clip::new(
-                Image::new(preview.thumb)
-                    .size(Size::fill())
-                    .fit(ImageFit::Contain),
-            )
-            .size(Size::fill()),
-        )
-        .child(
-            Group::new()
+            row()
                 .position(Position::absolute(4.logical_px(), 4.logical_px()))
                 .size(Size::auto())
+                .padding((1.logical_px(), 5.logical_px()))
+                .gap(4.logical_px())
+                .align(Align::Center)
+                .fill(CRUST.with_opacity(0.88))
+                .border(1.logical_px(), SURFACE1)
                 .input_enabled(false)
                 .child(
-                    Rect::new()
-                        .size(Size::fill())
-                        .fill(CRUST.with_opacity(0.88))
-                        .corner_radius(0.logical_px())
-                        .border(1.logical_px(), SURFACE1),
+                    Text::new(format!("{}×{}", preview.width_px, preview.height_px))
+                        .font(font_ui_semibold())
+                        .font_size(8.5.logical_px())
+                        .color(MAUVE),
                 )
                 .child(
-                    Row::new()
-                        .padding(Edges::symmetric(1.logical_px(), 5.logical_px()))
-                        .gap(4.logical_px())
-                        .align(Align::Center)
-                        .child(
-                            Text::new(format!("{}×{}", preview.width_px, preview.height_px))
-                                .font(font_ui_semibold())
-                                .font_size(8.5.logical_px())
-                                .color(MAUVE),
-                        )
-                        .child(
-                            Text::new(if preview.copied && has_file {
-                                "saved · copied"
-                            } else if has_file {
-                                "saved"
-                            } else {
-                                "copied"
-                            })
-                            .font(font_ui())
-                            .font_size(8.logical_px())
-                            .color(GREEN),
-                        ),
+                    Text::new(if preview.copied && has_file {
+                        "saved · copied"
+                    } else if has_file {
+                        "saved"
+                    } else {
+                        "copied"
+                    })
+                    .font(font_ui())
+                    .font_size(8.logical_px())
+                    .color(GREEN),
                 ),
         );
 
-    let mut actions = Row::new()
-        .size(Size::new(
-            PREVIEW_THUMB_W.logical_px(),
-            PREVIEW_ACTION_H.logical_px(),
-        ))
+    let mut actions = row()
+        .size((PREVIEW_THUMB_W.logical_px(), PREVIEW_ACTION_H.logical_px()))
         .gap(4.logical_px())
         .align(Align::Center)
         .child(preview_action_btn(
@@ -533,29 +469,20 @@ pub fn build_screenshot_preview_surface(state: &State) -> Option<Surface<Msg>> {
         Msg::ScreenshotPreviewDismiss,
     ));
 
-    let card = Group::new()
+    let card = column()
         .key("ss-preview-card")
         .position(Position::absolute(0.logical_px(), slide_y.logical_px()))
-        .size(Size::new(PREVIEW_W.logical_px(), PREVIEW_FULL_H.logical_px()))
+        .size((PREVIEW_W.logical_px(), PREVIEW_FULL_H.logical_px()))
+        .padding(8.logical_px())
+        .gap(8.logical_px())
+        .align(Align::Center)
+        .fill(CRUST.with_opacity(0.96))
+        .border(1.logical_px(), SURFACE1)
         .opacity(ease)
         .on_hover(Msg::ScreenshotPreviewHover(true))
         .on_leave(Msg::ScreenshotPreviewHover(false))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST.with_opacity(0.96))
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        )
-        .child(
-            Column::new()
-                .size(Size::fill())
-                .padding(Edges::all(8.logical_px()))
-                .gap(8.logical_px())
-                .align(Align::Center)
-                .child(thumb_box)
-                .child(actions),
-        );
+        .child(thumb_box)
+        .child(actions);
 
     let surface = Surface::floating("screen-screenshot-preview", Output::Primary)
         .layer(Layer::Overlay)
@@ -567,10 +494,7 @@ pub fn build_screenshot_preview_surface(state: &State) -> Option<Surface<Msg>> {
             16.logical_px(),
             16.logical_px(),
         ))
-        .size(Size::new(
-            PREVIEW_W.logical_px(),
-            (PREVIEW_FULL_H + 18.0).logical_px(),
-        ))
+        .size((PREVIEW_W.logical_px(), (PREVIEW_FULL_H + 18.0).logical_px()))
         .input_mode(InputMode::Selective)
         .keyboard_interactivity(KeyboardInteractivity::None)
         .background(Color::TRANSPARENT)
@@ -593,68 +517,44 @@ fn preview_action_btn(
     let border = if hovered { accent } else { SURFACE1 };
     let bg = if hovered { SURFACE0 } else { MANTLE };
 
-    let mut btn = Group::new()
+    let base = row()
         .key(key)
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fill(bg)
+        .border(1.logical_px(), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(on_click);
 
     if let Some(text) = label {
-        btn = btn
-            .size(Size::new(Length::Auto, PREVIEW_ACTION_H.logical_px()))
-            .child(
-                Rect::new()
-                    .size(Size::fill())
-                    .fill(bg)
-                    .corner_radius(0.logical_px())
-                    .border(1.logical_px(), border),
-            )
-            .child(
-                Row::new()
-                    .size(Size::new(Length::Auto, PREVIEW_ACTION_H.logical_px()))
-                    .padding(Edges::symmetric(0.logical_px(), 7.logical_px()))
-                    .gap(5.logical_px())
-                    .align(Align::Center)
-                    .child(
-                        Text::new(icon)
-                            .font(font_ui())
-                            .font_size(10.logical_px())
-                            .bounds_mode(TextBoundsMode::Optical)
-                            .color(fg),
-                    )
-                    .child(
-                        Text::new(text)
-                            .font(font_ui_semibold())
-                            .font_size(9.5.logical_px())
-                            .color(if hovered { accent } else { TEXT }),
-                    ),
-            );
-    } else {
-        btn = btn
-            .size(Size::new(
-                PREVIEW_ACTION_H.logical_px(),
-                PREVIEW_ACTION_H.logical_px(),
-            ))
-            .child(
-                Rect::new()
-                    .size(Size::fill())
-                    .fill(bg)
-                    .corner_radius(0.logical_px())
-                    .border(1.logical_px(), border),
-            )
+        base.size((Length::Auto, PREVIEW_ACTION_H.logical_px()))
+            .padding((0.logical_px(), 7.logical_px()))
+            .gap(5.logical_px())
             .child(
                 Text::new(icon)
                     .font(font_ui())
                     .font_size(10.logical_px())
                     .bounds_mode(TextBoundsMode::Optical)
-                    .color(fg)
-                    .position(Position::relative_to_parent(
-                        Percent::new(50.0),
-                        Percent::new(50.0),
-                    ))
-                    .anchor(ElementAnchor::Center),
-            );
+                    .color(fg),
+            )
+            .child(
+                Text::new(text)
+                    .font(font_ui_semibold())
+                    .font_size(9.5.logical_px())
+                    .color(if hovered { accent } else { TEXT }),
+            )
+            .into()
+    } else {
+        base.size((PREVIEW_ACTION_H.logical_px(), PREVIEW_ACTION_H.logical_px()))
+            .child(
+                Text::new(icon)
+                    .font(font_ui())
+                    .font_size(10.logical_px())
+                    .bounds_mode(TextBoundsMode::Optical)
+                    .color(fg),
+            )
+            .into()
     }
-    btn.into()
 }

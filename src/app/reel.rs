@@ -1,10 +1,11 @@
-//! Reusable pause-and-slide rotating slot state backed by `waywi::animation::Animated`.
+//! Reusable pause-and-slide rotating slot state backed by `waywi::animation::Motion`.
 
 use std::time::{Duration, Instant};
 
 use waywi::prelude::*;
 
 const REEL_ANIM_DURATION: Duration = Duration::from_millis(360);
+const REEL_ANIM_SPEC: TransitionSpec = TransitionSpec::tween(REEL_ANIM_DURATION, Easing::CubicOut);
 
 /// Tracks the visible item index, hold countdown (in seconds), and VSync-paced slide progress.
 #[derive(Debug, Clone)]
@@ -12,20 +13,18 @@ pub struct ReelState {
     pub index: usize,
     pub hold_secs: u16,
     pub hold_remaining: u16,
-    pub animating: bool,
-    anim: Animated<f32>,
+    motion: Motion<f32>,
 }
 
 impl ReelState {
     #[must_use]
-    pub const fn new(hold_secs: u16) -> Self {
-        let clamped = if hold_secs == 0 { 1 } else { hold_secs };
+    pub fn new(hold_secs: u16) -> Self {
+        let clamped = hold_secs.max(1);
         Self {
             index: 0,
             hold_secs: clamped,
             hold_remaining: clamped,
-            animating: false,
-            anim: Animated::new(0.0),
+            motion: Motion::new(0.0),
         }
     }
 
@@ -38,53 +37,49 @@ impl ReelState {
         if self.index >= item_count {
             self.index %= item_count;
         }
-        if self.animating {
+        if self.motion.is_active() {
             return;
         }
         if self.hold_remaining > 1 {
             self.hold_remaining -= 1;
         } else {
-            self.animating = true;
-            self.anim.snap_to(0.0);
-            self.anim
-                .transition_to(1.0, REEL_ANIM_DURATION, Easing::CubicOut, Instant::now());
+            self.motion.snap_to(0.0);
+            self.motion.retarget(1.0, REEL_ANIM_SPEC, Instant::now());
         }
     }
 
     /// Advances the VSync slide animation; wraps to the next item and resets the hold countdown.
     pub fn advance(&mut self, now: Instant, item_count: usize) {
-        if !self.animating {
+        if !self.motion.is_active() {
             return;
         }
         if item_count <= 1 {
             self.reset();
             return;
         }
-        let val = self.anim.sample(now);
-        if val >= 1.0 - 1e-4 {
+        let tick = self.motion.tick(now);
+        if !tick.active {
             self.index = (self.index + 1) % item_count;
-            self.anim.snap_to(0.0);
-            self.animating = false;
+            self.motion.snap_to(0.0);
             self.hold_remaining = self.hold_secs;
         }
     }
 
     pub fn reset(&mut self) {
         self.index = 0;
-        self.animating = false;
-        self.anim.snap_to(0.0);
+        self.motion.snap_to(0.0);
         self.hold_remaining = self.hold_secs;
     }
 
     #[must_use]
     pub const fn is_animating(&self) -> bool {
-        self.animating
+        self.motion.is_active()
     }
 
     /// Eased `0.0..=1.0` slide progress.
     #[must_use]
     pub fn progress(&self) -> f32 {
-        self.anim.value().clamp(0.0, 1.0)
+        self.motion.value().clamp(0.0, 1.0)
     }
 }
 

@@ -12,6 +12,7 @@ use super::anim::RevealAnim;
 use super::asset_lru::PathAssetCache;
 
 const DRUN_ANIM_DURATION: Duration = Duration::from_millis(160);
+const DRUN_ANIM_SPEC: TransitionSpec = TransitionSpec::tween(DRUN_ANIM_DURATION, Easing::CubicOut);
 const DRUN_ICON_PX: u16 = 32;
 const DRUN_VISIBLE_SLOTS: usize = 5;
 
@@ -21,7 +22,7 @@ pub struct DrunState {
     pub entries: Vec<DesktopEntry>,
     pub scanned: bool,
     pub match_indices: Vec<usize>,
-    pub selected: usize,
+    pub selection: ListSelectionState,
     pub scroll_start: usize,
     pub launch_counts: HashMap<String, u32>,
     pub measured_text_w: f32,
@@ -32,12 +33,12 @@ pub struct DrunState {
 impl Default for DrunState {
     fn default() -> Self {
         Self {
-            anim: RevealAnim::new(DRUN_ANIM_DURATION, Easing::CubicOut),
+            anim: RevealAnim::new(DRUN_ANIM_SPEC),
             input: TextInputState::default(),
             entries: Vec::new(),
             scanned: false,
             match_indices: Vec::new(),
-            selected: 0,
+            selection: ListSelectionState::new(0).with_wrap(false),
             scroll_start: 0,
             launch_counts: HashMap::new(),
             measured_text_w: 0.0,
@@ -82,7 +83,7 @@ impl DrunState {
     pub fn open(&mut self, ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) {
         self.anim.set_open(true);
         self.input.clear();
-        self.selected = 0;
+        self.selection.select_first();
         self.scroll_start = 0;
         self.marquee_tick = 0;
         self.ensure_scanned();
@@ -94,6 +95,14 @@ impl DrunState {
         self.anim.set_open(false);
     }
 
+    #[must_use]
+    pub const fn selected_index(&self) -> usize {
+        match self.selection.selected() {
+            Some(idx) => idx,
+            None => 0,
+        }
+    }
+
     pub fn refresh_matches(&mut self) {
         let query = self.input.display_text();
         let matches =
@@ -102,7 +111,8 @@ impl DrunState {
             .into_iter()
             .filter_map(|m| self.entries.iter().position(|e| std::ptr::eq(e, m.entry)))
             .collect();
-        self.selected = 0;
+        self.selection.set_len(self.match_indices.len());
+        self.selection.select_first();
         self.scroll_start = 0;
     }
 
@@ -115,22 +125,17 @@ impl DrunState {
     }
 
     pub fn move_selection(&mut self, delta: isize) {
-        let len = self.match_indices.len();
-        if len == 0 {
-            self.selected = 0;
+        if self.match_indices.is_empty() {
+            self.selection.set_len(0);
             self.scroll_start = 0;
             return;
         }
-        let next = if delta >= 0 {
-            self.selected.saturating_add(delta as usize).min(len - 1)
-        } else {
-            self.selected.saturating_sub(delta.unsigned_abs())
-        };
-        self.selected = next;
-        if self.selected < self.scroll_start {
-            self.scroll_start = self.selected;
-        } else if self.selected >= self.scroll_start + DRUN_VISIBLE_SLOTS {
-            self.scroll_start = self.selected - (DRUN_VISIBLE_SLOTS - 1);
+        let _ = self.selection.move_by(delta);
+        let sel = self.selected_index();
+        if sel < self.scroll_start {
+            self.scroll_start = sel;
+        } else if sel >= self.scroll_start + DRUN_VISIBLE_SLOTS {
+            self.scroll_start = sel - (DRUN_VISIBLE_SLOTS - 1);
         }
     }
 
@@ -147,7 +152,8 @@ impl DrunState {
 
     #[must_use]
     pub fn selected_entry(&self) -> Option<&DesktopEntry> {
-        let entry_idx = *self.match_indices.get(self.selected)?;
+        let idx = self.selection.selected()?;
+        let entry_idx = *self.match_indices.get(idx)?;
         self.entries.get(entry_idx)
     }
 

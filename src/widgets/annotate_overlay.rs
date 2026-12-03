@@ -68,7 +68,7 @@ pub fn build_annotate_surface(state: &State) -> Surface<Msg> {
         None
     };
 
-    let mut stage = Group::new()
+    let mut stage = stack()
         .key("annotate-stage")
         .size(Size::fill())
         .child(committed_canvas);
@@ -98,7 +98,7 @@ pub fn build_annotate_surface(state: &State) -> Surface<Msg> {
             .on_touch(|ev| Some(Msg::AnnotateTouch(ev)));
     }
 
-    let mut root = Group::new()
+    let mut root = stack()
         .key("annotate-root")
         .size(Size::fill())
         .child(stage);
@@ -156,7 +156,7 @@ fn build_floating_toolbar(
         .color(MAUVE);
 
     // 2. Tools: Pen, Highlighter, Eraser
-    let tools_row = Row::new()
+    let tools_row = row()
         .size(Size::auto())
         .gap(4.logical_px())
         .align(Align::Center)
@@ -183,7 +183,7 @@ fn build_floating_toolbar(
         ));
 
     // 3. Catppuccin Mocha color swatches
-    let mut colors_row = Row::new()
+    let mut colors_row = row()
         .size(Size::auto())
         .gap(4.logical_px())
         .align(Align::Center);
@@ -192,7 +192,7 @@ fn build_floating_toolbar(
     }
 
     // 4. Brush size presets + exact px readout
-    let mut sizes_row = Row::new()
+    let mut sizes_row = row()
         .size(Size::auto())
         .gap(3.logical_px())
         .align(Align::Center);
@@ -207,7 +207,7 @@ fn build_floating_toolbar(
     );
 
     // 5. History, Clear, Pin, Exit
-    let actions_row = Row::new()
+    let actions_row = row()
         .size(Size::auto())
         .gap(4.logical_px())
         .align(Align::Center)
@@ -265,11 +265,19 @@ fn build_floating_toolbar(
             Msg::CloseAnnotate,
         ));
 
-    let strip = Row::new()
-        .size(Size::new(Length::Auto, TOOLBAR_HEIGHT.logical_px()))
-        .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
+    // Absorb pointer/tablet/touch/scroll on toolbar background so clicks never draw underneath.
+    let bar_card = row()
+        .key("annotate-toolbar-card")
+        .size((Length::Auto, TOOLBAR_HEIGHT.logical_px()))
+        .padding((0.logical_px(), 8.logical_px()))
         .gap(7.logical_px())
         .align(Align::Center)
+        .fill(CRUST)
+        .border(1.logical_px(), SURFACE1)
+        .on_pointer_down(|_| None)
+        .on_tablet(|_| None)
+        .on_touch(|_| None)
+        .on_scroll(|_| None)
         .child(ws_badge)
         .child(divider())
         .child(tools_row)
@@ -280,61 +288,34 @@ fn build_floating_toolbar(
         .child(divider())
         .child(actions_row);
 
-    // Absorb pointer/tablet/touch/scroll on toolbar background so clicks never draw underneath.
-    let bar_card = Group::new()
-        .key("annotate-toolbar-card")
-        .size(Size::auto())
-        .on_pointer_down(|_| None)
-        .on_tablet(|_| None)
-        .on_touch(|_| None)
-        .on_scroll(|_| None)
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        )
-        .child(strip);
-
     let slide_y = POPUP_TOP_MARGIN + (1.0 - ease) * -12.0;
-    let mut hud_col = Column::new()
+    let mut hud_col = column()
         .key("annotate-hud")
         .size(Size::auto())
         .gap(4.logical_px())
         .align(Align::Center)
         .opacity(ease)
-        .position(Position::RelativeToParent {
-            x: Percent::new(50.0),
-            y: Percent::new(0.0),
-            offset_x: 0.logical_px(),
-            offset_y: slide_y.logical_px(),
-        })
+        .position(
+            Position::relative_to_parent(50.percent(), 0.percent())
+                .with_offset(0.logical_px(), slide_y.logical_px()),
+        )
         .anchor(ElementAnchor::TopCenter)
         .child(bar_card);
 
     if let Some(hint) = hover_hint_text(state) {
-        let hint_chip = Group::new()
+        let hint_chip = row()
             .key("annotate-hint-chip")
             .size(Size::auto())
+            .padding((2.logical_px(), 7.logical_px()))
+            .align(Align::Center)
+            .fill(CRUST)
+            .border(1.logical_px(), SURFACE0)
             .input_enabled(false)
             .child(
-                Rect::new()
-                    .size(Size::fill())
-                    .fill(CRUST)
-                    .corner_radius(0.logical_px())
-                    .border(1.logical_px(), SURFACE0),
-            )
-            .child(
-                Row::new()
-                    .padding(Edges::symmetric(2.logical_px(), 7.logical_px()))
-                    .align(Align::Center)
-                    .child(
-                        Text::new(hint)
-                            .font(font_ui())
-                            .font_size(9.5.logical_px())
-                            .color(SUBTEXT1),
-                    ),
+                Text::new(hint)
+                    .font(font_ui())
+                    .font_size(9.5.logical_px())
+                    .color(SUBTEXT1),
             );
         hud_col = hud_col.child(hint_chip);
     }
@@ -343,17 +324,16 @@ fn build_floating_toolbar(
 }
 
 fn divider() -> Element<Msg> {
-    Rect::new()
-        .size(Size::new(1.logical_px(), 16.logical_px()))
+    Container::new()
+        .size((1.logical_px(), 16.logical_px()))
         .fill(SURFACE0)
         .into()
 }
 
-fn bind_button_inputs(group: Group<Msg>, target: HoverTarget, msg: Msg) -> Group<Msg> {
+fn bind_button_inputs(btn: Container<Msg>, target: HoverTarget, msg: Msg) -> Container<Msg> {
     let tablet_msg = msg.clone();
     let touch_msg = msg.clone();
-    group
-        .cursor(CursorShape::Pointer)
+    btn.cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(msg)
@@ -384,30 +364,22 @@ fn tool_btn(
     let border = if active || hovered { accent } else { SURFACE0 };
     let fg = if active || hovered { accent } else { SUBTEXT1 };
 
-    let g = Group::new()
+    let btn = row()
         .key(key)
-        .size(Size::new(BTN_SIZE.logical_px(), BTN_SIZE.logical_px()))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border),
-        )
+        .size((BTN_SIZE.logical_px(), BTN_SIZE.logical_px()))
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fill(bg)
+        .border(1.logical_px(), border)
         .child(
             Text::new(glyph)
                 .font(font_ui())
                 .font_size(11.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
-                .color(fg)
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
-                .anchor(ElementAnchor::Center),
+                .color(fg),
         );
 
-    bind_button_inputs(g, target, Msg::AnnotateSetTool(tool)).into()
+    bind_button_inputs(btn, target, Msg::AnnotateSetTool(tool)).into()
 }
 
 fn color_swatch(state: &State, idx: usize, color: Color) -> Element<Msg> {
@@ -422,35 +394,20 @@ fn color_swatch(state: &State, idx: usize, color: Color) -> Element<Msg> {
         SURFACE0
     };
 
-    let g = Group::new()
+    let btn = row()
         .key(("annotate-color", idx))
-        .size(Size::new(
-            (SWATCH_SIZE + 4.0).logical_px(),
-            (SWATCH_SIZE + 4.0).logical_px(),
-        ))
+        .size(((SWATCH_SIZE + 4.0).logical_px(), (SWATCH_SIZE + 4.0).logical_px()))
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fill(MANTLE)
+        .border(1.logical_px(), frame_border)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(MANTLE)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), frame_border),
-        )
-        .child(
-            Rect::new()
-                .size(Size::new(
-                    (SWATCH_SIZE - 2.0).logical_px(),
-                    (SWATCH_SIZE - 2.0).logical_px(),
-                ))
-                .fill(color)
-                .corner_radius(0.logical_px())
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
-                .anchor(ElementAnchor::Center),
+            Container::new()
+                .size(((SWATCH_SIZE - 2.0).logical_px(), (SWATCH_SIZE - 2.0).logical_px()))
+                .fill(color),
         );
 
-    bind_button_inputs(g, target, Msg::AnnotateSetColor(idx)).into()
+    bind_button_inputs(btn, target, Msg::AnnotateSetColor(idx)).into()
 }
 
 fn size_btn(state: &State, idx: usize, preset: f32) -> Element<Msg> {
@@ -472,29 +429,21 @@ fn size_btn(state: &State, idx: usize, preset: f32) -> Element<Msg> {
     let border = if active || hovered { MAUVE } else { SURFACE0 };
     let dot_col = if active || hovered { MAUVE } else { SUBTEXT1 };
 
-    let g = Group::new()
+    let btn = row()
         .key(("annotate-size", idx))
-        .size(Size::new(20.logical_px(), 20.logical_px()))
+        .size((20.logical_px(), 20.logical_px()))
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fill(bg)
+        .border(1.logical_px(), border)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border),
-        )
-        .child(
-            Rect::new()
-                .size(Size::new(dot_px.logical_px(), dot_px.logical_px()))
+            Container::new()
+                .size((dot_px.logical_px(), dot_px.logical_px()))
                 .corner_radius((dot_px * 0.5).logical_px())
-                .fill(dot_col)
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
-                .anchor(ElementAnchor::Center),
+                .fill(dot_col),
         );
 
-    bind_button_inputs(g, target, Msg::AnnotateSetSize(preset)).into()
+    bind_button_inputs(btn, target, Msg::AnnotateSetSize(preset)).into()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -525,33 +474,25 @@ fn action_icon_btn(
         SUBTEXT1
     };
 
-    let g = Group::new()
+    let btn = row()
         .key(key)
-        .size(Size::new(BTN_SIZE.logical_px(), BTN_SIZE.logical_px()))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border),
-        )
+        .size((BTN_SIZE.logical_px(), BTN_SIZE.logical_px()))
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fill(bg)
+        .border(1.logical_px(), border)
         .child(
             Text::new(glyph)
                 .font(font_ui())
                 .font_size(11.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
-                .color(fg)
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
-                .anchor(ElementAnchor::Center),
+                .color(fg),
         );
 
     if enabled {
-        bind_button_inputs(g, target, msg).into()
+        bind_button_inputs(btn, target, msg).into()
     } else {
-        g.on_pointer_down(|_| None)
+        btn.on_pointer_down(|_| None)
             .on_tablet(|_| None)
             .on_touch(|_| None)
             .into()
@@ -571,32 +512,24 @@ fn clear_all_btn(state: &State, enabled: bool) -> Element<Msg> {
         SUBTEXT1
     };
 
-    let g = Group::new()
+    let btn = row()
         .key("annotate-clear-all")
-        .size(Size::new(34.logical_px(), BTN_SIZE.logical_px()))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border),
-        )
+        .size((34.logical_px(), BTN_SIZE.logical_px()))
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fill(bg)
+        .border(1.logical_px(), border)
         .child(
             Text::new("All")
                 .font(font_ui_semibold())
                 .font_size(9.5.logical_px())
-                .color(fg)
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
-                .anchor(ElementAnchor::Center),
+                .color(fg),
         );
 
     if enabled {
-        bind_button_inputs(g, target, Msg::AnnotateClearAll).into()
+        bind_button_inputs(btn, target, Msg::AnnotateClearAll).into()
     } else {
-        g.on_pointer_down(|_| None)
+        btn.on_pointer_down(|_| None)
             .on_tablet(|_| None)
             .on_touch(|_| None)
             .into()

@@ -14,47 +14,35 @@ pub fn build_calendar_tooltip_surface(state: &State) -> Surface<Msg> {
     let cols_per_row = if state.cal_year_mode { 3 } else { 1 };
     let today = Some((state.now.year, state.now.month, state.now.day));
 
-    let months: Vec<CalendarMonth> = (0..count)
-        .map(|i| {
-            let (y, m) = shift_year_month(base_y, base_m, i);
-            CalendarMonth::build(y, m, today)
-        })
-        .collect();
-
-    let mut grid_rows = Column::new().size(Size::auto()).gap(10.logical_px());
-    for chunk in months.chunks(cols_per_row) {
-        let mut r = Row::new().size(Size::auto()).gap(16.logical_px());
-        for m in chunk {
-            r = r.child(build_single_month_widget(m));
-        }
-        grid_rows = grid_rows.child(r);
+    let mut months_grid = Container::grid(vec![Track::Auto; cols_per_row])
+        .size(Size::auto())
+        .column_gap(16.logical_px())
+        .row_gap(10.logical_px());
+    for i in 0..count {
+        let (y, m) = shift_year_month(base_y, base_m, i);
+        let month = CalendarMonth::build(y, m, today);
+        months_grid = months_grid.child(build_single_month_widget(&month));
     }
 
-    let content = Column::new()
+    let card = column()
+        .key("calendar-popup-card")
         .size(Size::auto())
-        .padding(Edges::all(10.logical_px()))
+        .fill(CRUST)
+        .corner_radius(6.logical_px())
+        .border(1.logical_px(), SURFACE1)
+        .padding(10.logical_px())
         .gap(8.logical_px())
+        .on_pointer_down(|ev| {
+            (ev.button == Some(MouseButton::Right)).then_some(Msg::ClockPointerDown(ev))
+        })
+        .on_scroll(|sc| Some(Msg::ClockScroll(sc)))
         .child(
             Text::new(state.now.format_hms(TimeFormat::H24))
                 .font(font_ui_bold())
                 .font_size(15.logical_px())
                 .color(TEXT),
         )
-        .child(grid_rows);
-
-    let card = Group::new()
-        .key("calendar-popup-card")
-        .size(Size::auto())
-        .on_pointer_down(|ev| (ev.button == Some(MouseButton::Right)).then_some(Msg::ClockPointerDown(ev)))
-        .on_scroll(|sc| Some(Msg::ClockScroll(sc)))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST)
-                .corner_radius(6.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        )
-        .child(content);
+        .child(months_grid);
 
     Surface::floating("bar-calendar-popup", Output::Primary)
         .layer(Layer::Overlay)
@@ -69,13 +57,7 @@ pub fn build_calendar_tooltip_surface(state: &State) -> Surface<Msg> {
         .keyboard_interactivity(KeyboardInteractivity::OnDemand)
         .background(Color::TRANSPARENT)
         .on_close(Msg::CloseCalendar)
-        .on_key(|ev| {
-            if ev.key == Key::Escape {
-                Some(Msg::CloseCalendar)
-            } else {
-                None
-            }
-        })
+        .on_key(|ev| (ev.key == Key::Escape).then_some(Msg::CloseCalendar))
         .child(card)
 }
 
@@ -87,40 +69,39 @@ fn calendar_cell(
     color: Color,
     bg: Option<Color>,
 ) -> Element<Msg> {
-    let mut cell = Group::new().size(Size::new(width.logical_px(), 16.logical_px()));
+    let mut cell = stack().size((width.logical_px(), 16.logical_px()));
     if let Some(fill) = bg {
-        cell = cell.child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(fill)
-                .corner_radius(3.logical_px()),
-        );
+        cell = cell.fill(fill).corner_radius(3.logical_px());
     }
     cell.child(
         Text::new(text)
             .font(font)
             .font_size(font_size.logical_px())
             .color(color)
-            .position(Position::relative_to_parent(
-                Percent::new(50.0),
-                Percent::new(50.0),
-            ))
+            .position(Position::relative_to_parent(50.percent(), 50.percent()))
             .anchor(ElementAnchor::Center),
     )
     .into()
 }
 
-fn build_single_month_widget(month: &CalendarMonth) -> Column<Msg> {
-    let mut col = Column::new().size(Size::auto()).gap(2.logical_px()).child(
-        Text::new(month.title.clone())
-            .font(font_ui_bold())
-            .font_size(11.logical_px())
-            .color(MAUVE),
-    );
+fn build_single_month_widget(month: &CalendarMonth) -> Container<Msg> {
+    let mut days_grid = Container::grid([
+        Track::Px(22.logical_px()),
+        Track::Px(22.logical_px()),
+        Track::Px(22.logical_px()),
+        Track::Px(22.logical_px()),
+        Track::Px(22.logical_px()),
+        Track::Px(22.logical_px()),
+        Track::Px(22.logical_px()),
+        Track::Px(26.logical_px()),
+    ])
+    .size(Size::auto())
+    .column_gap(4.logical_px())
+    .row_gap(2.logical_px())
+    .align(Align::Center);
 
-    let mut hdr = Row::new().size(Size::auto()).gap(4.logical_px());
     for wd in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] {
-        hdr = hdr.child(calendar_cell(
+        days_grid = days_grid.child(calendar_cell(
             22.0,
             String::from(wd),
             font_ui_bold(),
@@ -129,7 +110,7 @@ fn build_single_month_widget(month: &CalendarMonth) -> Column<Msg> {
             None,
         ));
     }
-    hdr = hdr.child(calendar_cell(
+    days_grid = days_grid.child(calendar_cell(
         26.0,
         String::from("Wk"),
         font_ui(),
@@ -137,31 +118,35 @@ fn build_single_month_widget(month: &CalendarMonth) -> Column<Msg> {
         OVERLAY0,
         None,
     ));
-    col = col.child(hdr);
 
-    for row in &month.rows {
-        let mut r = Row::new()
-            .size(Size::auto())
-            .gap(4.logical_px())
-            .align(Align::Center);
-        for cell in &row.days {
+    for week_row in &month.rows {
+        for cell in &week_row.days {
             let label = cell.day.map_or_else(String::new, |d| d.to_string());
             let cell_el = if cell.is_today {
                 calendar_cell(22.0, label, font_ui_bold(), 10.0, CRUST, Some(RED))
             } else {
                 calendar_cell(22.0, label, font_ui(), 10.0, TEXT, None)
             };
-            r = r.child(cell_el);
+            days_grid = days_grid.child(cell_el);
         }
-        r = r.child(calendar_cell(
+        days_grid = days_grid.child(calendar_cell(
             26.0,
-            format!("W{:02}", row.iso_week),
+            format!("W{:02}", week_row.iso_week),
             font_ui(),
             9.0,
             OVERLAY0,
             None,
         ));
-        col = col.child(r);
     }
-    col
+
+    column()
+        .size(Size::auto())
+        .gap(2.logical_px())
+        .child(
+            Text::new(month.title.clone())
+                .font(font_ui_bold())
+                .font_size(11.logical_px())
+                .color(MAUVE),
+        )
+        .child(days_grid)
 }

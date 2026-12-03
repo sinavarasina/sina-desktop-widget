@@ -187,10 +187,20 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
         ids.push(1);
     }
 
-    let mut strip = Row::new()
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-        .padding(Edges::symmetric(0.logical_px(), 2.logical_px()))
-        .align(Align::Center);
+    let mut strip = row()
+        .key("ws-strip")
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .fill(MANTLE)
+        .padding((0.logical_px(), 2.logical_px()))
+        .align(Align::Center)
+        .on_scroll(|sc| Some(Msg::WorkspaceScroll(sc)))
+        .on_pointer_down(|ev| {
+            (ev.button == Some(MouseButton::Middle)).then_some(Msg::SwitchWorkspacePrevious)
+        })
+        .on_pointer_move(|ev| {
+            let left = (ev.position.x.get() - ev.local_position.x.get()).max(8.0);
+            Some(Msg::HoverAnchorX(left))
+        });
 
     for id in ids {
         let ws = state
@@ -220,8 +230,8 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
             font_ui()
         };
 
-        let label = Row::new()
-            .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        let label = row()
+            .size((Length::Auto, BAR_HEIGHT.logical_px()))
             .padding(Edges::new(
                 0.logical_px(),
                 5.logical_px(),
@@ -237,9 +247,9 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
                     .color(fg),
             );
 
-        let mut item = Group::new()
+        let mut item = stack()
             .key(("ws-item", id))
-            .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+            .size((Length::Auto, BAR_HEIGHT.logical_px()))
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(target))
             .on_leave(Msg::Leave(target))
@@ -281,9 +291,9 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
         let display = marquee_slice(named_display_label(ws), 8, 0);
         let spec = ws.target_spec();
 
-        let mut item = Group::new()
+        let mut item = stack()
             .key(("ws-named", idx))
-            .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+            .size((Length::Auto, BAR_HEIGHT.logical_px()))
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(target))
             .on_leave(Msg::Leave(target))
@@ -293,8 +303,8 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
                 _ => None,
             })
             .child(
-                Row::new()
-                    .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+                row()
+                    .size((Length::Auto, BAR_HEIGHT.logical_px()))
                     .padding(Edges::new(
                         0.logical_px(),
                         5.logical_px(),
@@ -323,8 +333,8 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
     let specials = special_workspaces(state);
     if !specials.is_empty() {
         strip = strip.child(
-            Rect::new()
-                .size(Size::new(1.logical_px(), 10.logical_px()))
+            Container::new()
+                .size((1.logical_px(), 10.logical_px()))
                 .fill(SURFACE1),
         );
         for (idx, ws) in specials.iter().enumerate() {
@@ -341,9 +351,9 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
             };
             let special_name = ws.name.clone();
 
-            let mut item = Group::new()
+            let mut item = stack()
                 .key(("ws-special", idx))
-                .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+                .size((Length::Auto, BAR_HEIGHT.logical_px()))
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(target))
                 .on_leave(Msg::Leave(target))
@@ -353,8 +363,8 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
                     _ => None,
                 })
                 .child(
-                    Row::new()
-                        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+                    row()
+                        .size((Length::Auto, BAR_HEIGHT.logical_px()))
                         .padding(Edges::new(
                             0.logical_px(),
                             5.logical_px(),
@@ -381,43 +391,28 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
         }
     }
 
-    Group::new()
-        .key("ws-strip")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-        .on_scroll(|sc| Some(Msg::WorkspaceScroll(sc)))
-        .on_pointer_down(|ev| {
-            (ev.button == Some(MouseButton::Middle)).then_some(Msg::SwitchWorkspacePrevious)
-        })
-        .on_pointer_move(|ev| {
-            let left = (ev.position.x.get() - ev.local_position.x.get()).max(8.0);
-            Some(Msg::HoverAnchorX(left))
-        })
-        .child(Rect::new().size(Size::fill()).fill(MANTLE))
-        .child(strip)
-        .into()
+    strip.into()
 }
 
 fn fullscreen_dot(color: Color) -> Element<Msg> {
-    Rect::new()
-        .size(Size::new(
+    Container::new()
+        .size((
             FULLSCREEN_DOT_SIZE.logical_px(),
             FULLSCREEN_DOT_SIZE.logical_px(),
         ))
         .corner_radius((FULLSCREEN_DOT_SIZE * 0.5).logical_px())
         .fill(color)
-        .position(Position::RelativeToParent {
-            x: Percent::new(100.0),
-            y: Percent::new(0.0),
-            offset_x: (-2.5).logical_px(),
-            offset_y: 3.5.logical_px(),
-        })
+        .position(
+            Position::relative_to_parent(100.percent(), 0.percent())
+                .with_offset((-2.5).logical_px(), 3.5.logical_px()),
+        )
         .anchor(ElementAnchor::TopRight)
         .into()
 }
 
 fn active_triangle(key: (&'static str, i32), color: Color) -> Element<Msg> {
     Canvas::new(
-        Size::new(ACTIVE_TRI_W.logical_px(), ACTIVE_TRI_H.logical_px()),
+        (ACTIVE_TRI_W.logical_px(), ACTIVE_TRI_H.logical_px()),
         move |p| {
             let mut pb = PathBuilder::new();
             pb.move_to(0.0.logical_px(), ACTIVE_TRI_H.logical_px())
@@ -429,10 +424,7 @@ fn active_triangle(key: (&'static str, i32), color: Color) -> Element<Msg> {
     )
     .cache_key((key, color))
     .key(key)
-    .position(Position::relative_to_parent(
-        Percent::new(50.0),
-        Percent::new(100.0),
-    ))
+    .position(Position::relative_to_parent(50.percent(), 100.percent()))
     .anchor(ElementAnchor::BottomCenter)
     .into()
 }

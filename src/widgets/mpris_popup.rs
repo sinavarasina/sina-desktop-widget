@@ -28,34 +28,27 @@ pub fn build_mpris_popup_surface(state: &State) -> Surface<Msg> {
         fallback_left
     };
     let left_x = raw_left.clamp(8.0, (state.bar_width - MPRIS_POPUP_WIDTH - 8.0).max(8.0));
-    let animated_y = (BAR_HEIGHT - 8.0) + (NOTIF_CENTER_TOP_MARGIN - (BAR_HEIGHT - 8.0)) * ease;
+    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
     let animated_h = (POPUP_FULL_HEIGHT * ease).max(1.0);
 
-    let control_box = build_control_box(state);
-    let seek_box = build_seek_box(state);
-
-    let popup_col = Column::new()
-        .size(Size::new(
-            MPRIS_POPUP_WIDTH.logical_px(),
-            POPUP_FULL_HEIGHT.logical_px(),
-        ))
+    let popup_col = column()
+        .size((MPRIS_POPUP_WIDTH.logical_px(), POPUP_FULL_HEIGHT.logical_px()))
         .gap(6.logical_px())
-        .child(control_box)
-        .child(seek_box);
+        .child(build_control_box(state))
+        .child(build_seek_box(state));
 
-    let animated_popup = Clip::new(popup_col)
+    let animated_popup = stack()
         .key("mpris-popup-column")
         .position(Position::absolute(
             left_x.logical_px(),
             animated_y.logical_px(),
         ))
-        .size(Size::new(
-            MPRIS_POPUP_WIDTH.logical_px(),
-            animated_h.logical_px(),
-        ))
-        .on_pointer_down(|_| None);
+        .size((MPRIS_POPUP_WIDTH.logical_px(), animated_h.logical_px()))
+        .clip(true)
+        .on_pointer_down(|_| None)
+        .child(popup_col);
 
-    let backdrop = Group::new()
+    let backdrop = stack()
         .key("mpris-popup-backdrop")
         .size(Size::fill())
         .on_pointer_down(|_| Some(Msg::CloseMprisPopup))
@@ -70,12 +63,6 @@ pub fn build_mpris_popup_surface(state: &State) -> Surface<Msg> {
         .keyboard_interactivity(KeyboardInteractivity::OnDemand)
         .background(Color::TRANSPARENT)
         .on_close(Msg::CloseMprisPopup)
-        .on_key(|ev| {
-            if ev.key == Key::Escape {
-                Some(Msg::CloseMprisPopup)
-            } else {
-                None
-            }
-        })
+        .on_key(|ev| (ev.key == Key::Escape).then_some(Msg::CloseMprisPopup))
         .child(backdrop)
 }

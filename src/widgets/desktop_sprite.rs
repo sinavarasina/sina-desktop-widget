@@ -62,9 +62,9 @@ pub fn build_desktop_sprite_surface(state: &State) -> Option<Surface<Msg>> {
             .buffer_retention(retention)
             .background(Color::TRANSPARENT)
             .child(
-                Group::new()
+                stack()
                     .key(("desktop-yuki-pose", state.desktop_sprite.active_idx))
-                    .size(Size::new(sprite_w.logical_px(), sprite_h.logical_px()))
+                    .size((sprite_w.logical_px(), sprite_h.logical_px()))
                     .child(slice_el("yuki-d-top", assets.top_hair, geom.top_hair))
                     .child(slice_el("yuki-d-eyes", eye_asset, geom.eyes))
                     .child(slice_el("yuki-d-mouth", mouth_asset, geom.mouth))

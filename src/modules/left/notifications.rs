@@ -21,14 +21,20 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
         MANTLE
     };
 
-    let mut content = Row::new()
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-        .padding(Edges::symmetric(0.logical_px(), 6.logical_px()))
+    let mut pill = row()
+        .key("notifications-pill")
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .fill(pill_bg)
+        .padding((0.logical_px(), 6.logical_px()))
         .gap(4.logical_px())
-        .align(Align::Center);
+        .align(Align::Center)
+        .cursor(CursorShape::Pointer)
+        .on_hover(Msg::Hover(HoverTarget::Notifications))
+        .on_leave(Msg::Leave(HoverTarget::Notifications))
+        .on_pointer_down(|ev| Some(Msg::NotifBarPointerDown(ev)));
 
     if state.notifications.items.is_empty() {
-        content = content.child(build_notif_icon(
+        pill = pill.child(build_notif_icon(
             None,
             state.notifications.dnd,
             NOTIF_ICON_SIZE,
@@ -41,20 +47,17 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
             .take(layout.max_notif_icons)
             .enumerate()
         {
-            content = content.child(
-                Group::new()
+            pill = pill.child(
+                stack()
                     .key(("notif-bar-icon", idx))
-                    .size(Size::new(
-                        NOTIF_ICON_SIZE.logical_px(),
-                        NOTIF_ICON_SIZE.logical_px(),
-                    ))
+                    .size((NOTIF_ICON_SIZE.logical_px(), NOTIF_ICON_SIZE.logical_px()))
                     .child(build_notif_icon(item.icon, false, NOTIF_ICON_SIZE)),
             );
         }
     }
 
     let count_label = format!("{}+", state.notifications.total_count);
-    content = content.child(
+    pill = pill.child(
         Text::new(count_label)
             .font(font_ui_semibold())
             .font_size(11.logical_px())
@@ -67,7 +70,7 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
     );
 
     if state.notifications.dnd && !state.notifications.items.is_empty() {
-        content = content.child(
+        pill = pill.child(
             Text::new("\u{f009b}")
                 .font(font_ui())
                 .font_size(12.logical_px())
@@ -76,19 +79,9 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
         );
     }
 
-    let pill = Group::new()
-        .key("notifications-pill")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-        .cursor(CursorShape::Pointer)
-        .on_hover(Msg::Hover(HoverTarget::Notifications))
-        .on_leave(Msg::Leave(HoverTarget::Notifications))
-        .on_pointer_down(|ev| Some(Msg::NotifBarPointerDown(ev)))
-        .child(Rect::new().size(Size::fill()).fill(pill_bg))
-        .child(content);
-
-    let mut row = Row::new()
+    let mut seg = row()
         .key("notifications-segment")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
         .align(Align::Center)
         .child(separator(
             "sep-notif-l",
@@ -111,8 +104,8 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
         ));
 
     if let Some(ticker) = &state.notifications.active_ticker {
-        row = row.child(build_incoming_ticker(ticker, layout.notif_ticker_width));
+        seg = seg.child(build_incoming_ticker(ticker, layout.notif_ticker_width));
     }
 
-    row.into()
+    seg.into()
 }

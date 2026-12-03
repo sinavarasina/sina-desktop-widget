@@ -27,32 +27,29 @@ pub fn build_clock_group(state: &State) -> Element<Msg> {
         TEXT
     };
 
-    let mut row = Row::new()
+    let mut group = row()
         .key("mod-clock-group")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
         .align(Align::Center);
 
     if reveal_w > 0.5 {
-        let menu_body = Group::new()
+        let menu_body = stack()
             .key("mod-clock-menu-body")
-            .size(Size::new(MENU_BODY_W.logical_px(), BAR_HEIGHT.logical_px()))
-            .child(Rect::new().size(Size::fill()).fill(menu_bg))
+            .size((MENU_BODY_W.logical_px(), BAR_HEIGHT.logical_px()))
+            .fill(menu_bg)
             .child(
                 Text::new("\u{f0c9}")
                     .font(font_ui())
                     .font_size(11.logical_px())
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(menu_icon_col)
-                    .position(Position::relative_to_parent(
-                        Percent::new(50.0),
-                        Percent::new(50.0),
-                    ))
+                    .position(Position::relative_to_parent(50.percent(), 50.percent()))
                     .anchor(ElementAnchor::Center),
             );
 
-        let menu_pill = Row::new()
+        let menu_pill = row()
             .key("mod-clock-menu")
-            .size(Size::new(MENU_FULL_W.logical_px(), BAR_HEIGHT.logical_px()))
+            .size((MENU_FULL_W.logical_px(), BAR_HEIGHT.logical_px()))
             .align(Align::Center)
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(HoverTarget::ClockMenu))
@@ -66,18 +63,20 @@ pub fn build_clock_group(state: &State) -> Element<Msg> {
             ))
             .child(menu_body);
 
-        let clipped_menu = Clip::new(menu_pill)
+        let clipped_menu = stack()
             .key("mod-clock-menu-clip")
-            .size(Size::new(reveal_w.logical_px(), BAR_HEIGHT.logical_px()));
+            .size((reveal_w.logical_px(), BAR_HEIGHT.logical_px()))
+            .clip(true)
+            .child(menu_pill);
 
-        row = row.child(clipped_menu).child(separator(
+        group = group.child(clipped_menu).child(separator(
             "sep-r-4",
             SepShape::ArrowL,
             CRUST,
             menu_bg,
         ));
     } else {
-        row = row.child(separator(
+        group = group.child(separator(
             "sep-r-4",
             SepShape::ArrowL,
             CRUST,
@@ -85,32 +84,28 @@ pub fn build_clock_group(state: &State) -> Element<Msg> {
         ));
     }
 
-    row.child(build_clock(state)).into()
+    group.child(build_clock(state)).into()
 }
 
 pub fn build_clock(state: &State) -> Element<Msg> {
     let text = state.clock_display();
-    Group::new()
+    row()
         .key("mod-clock")
-        .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .fill(CRUST)
+        .padding((0.logical_px(), CLOCK_PAD_H.logical_px()))
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::Clock))
         .on_leave(Msg::Leave(HoverTarget::Clock))
         .on_pointer_down(|ev| Some(Msg::ClockPointerDown(ev)))
         .on_scroll(|sc| Some(Msg::ClockScroll(sc)))
-        .child(Rect::new().size(Size::fill()).fill(CRUST))
         .child(
-            Row::new()
-                .size(Size::new(Length::Auto, BAR_HEIGHT.logical_px()))
-                .padding(Edges::symmetric(0.logical_px(), CLOCK_PAD_H.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new(text)
-                        .font(font_ui_bold())
-                        .font_size(12.logical_px())
-                        .line_height(1.15)
-                        .color(TEXT),
-                ),
+            Text::new(text)
+                .font(font_ui_bold())
+                .font_size(12.logical_px())
+                .line_height(1.15)
+                .color(TEXT),
         )
         .into()
 }

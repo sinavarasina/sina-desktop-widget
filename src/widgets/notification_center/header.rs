@@ -19,70 +19,54 @@ pub fn build_header(state: &State) -> Element<Msg> {
         MANTLE
     };
 
-    let dnd_btn = Group::new()
+    let dnd_btn = row()
         .key("notif-center-dnd")
         .size(Size::auto())
+        .fill(dnd_bg)
+        .border(1.logical_px(), SURFACE0)
+        .padding((3.logical_px(), 8.logical_px()))
+        .gap(4.logical_px())
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::NotifCenterDnd))
         .on_leave(Msg::Leave(HoverTarget::NotifCenterDnd))
         .on_click(Msg::NotifCenterToggleDnd)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(dnd_bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE0),
-        )
-        .child(
-            Row::new()
-                .padding(Edges::symmetric(3.logical_px(), 8.logical_px()))
-                .gap(4.logical_px())
-                .align(Align::Center)
-                .child(
-                    Text::new(if state.notifications.dnd {
-                        "\u{f009b} DND"
-                    } else {
-                        "\u{f009a} DND"
-                    })
-                    .font(font_ui_semibold())
-                    .font_size(11.logical_px())
-                    .color(if state.notifications.dnd {
-                        RED
-                    } else {
-                        SUBTEXT1
-                    }),
-                ),
+            Text::new(if state.notifications.dnd {
+                "\u{f009b} DND"
+            } else {
+                "\u{f009a} DND"
+            })
+            .font(font_ui_semibold())
+            .font_size(11.logical_px())
+            .color(if state.notifications.dnd {
+                RED
+            } else {
+                SUBTEXT1
+            }),
         );
 
-    let clear_btn = Group::new()
+    let clear_btn = row()
         .key("notif-center-clear")
         .size(Size::auto())
+        .fill(clear_bg)
+        .border(1.logical_px(), SURFACE0)
+        .padding((3.logical_px(), 8.logical_px()))
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::NotifCenterClear))
         .on_leave(Msg::Leave(HoverTarget::NotifCenterClear))
         .on_click(Msg::NotifCenterClearAll)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(clear_bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE0),
-        )
-        .child(
-            Row::new()
-                .padding(Edges::symmetric(3.logical_px(), 8.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new("Clear")
-                        .font(font_ui_semibold())
-                        .font_size(11.logical_px())
-                        .color(SUBTEXT1),
-                ),
+            Text::new("Clear")
+                .font(font_ui_semibold())
+                .font_size(11.logical_px())
+                .color(SUBTEXT1),
         );
 
-    Row::new()
+    row()
         .size((Length::Fill, HEADER_HEIGHT.logical_px()))
-        .padding(Edges::symmetric(0.logical_px(), 10.logical_px()))
+        .padding((0.logical_px(), 10.logical_px()))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
         .child(
@@ -95,7 +79,7 @@ pub fn build_header(state: &State) -> Element<Msg> {
             .color(MAUVE),
         )
         .child(
-            Row::new()
+            row()
                 .size(Size::auto())
                 .gap(6.logical_px())
                 .align(Align::Center)

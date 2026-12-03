@@ -1,7 +1,7 @@
 //! Minimalist Bluetooth Management Popup overlay on the right side of the screen.
 
-use waywi::prelude::*;
 use waywi::dbus::BluetoothDevice;
+use waywi::prelude::*;
 
 use crate::app::bluetooth::BtDeviceMenuAction;
 use crate::app::state::{HoverTarget, Msg, State};
@@ -43,16 +43,26 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
         .take(visible_slots)
         .collect();
 
-    let mut list_col = Column::new()
-        .size(Size::new(Length::Fill, Length::Auto))
+    let body_height = if shown_devs.is_empty() {
+        48.0
+    } else {
+        let count = shown_devs.len();
+        let gaps = count.saturating_sub(1) as f32 * BT_ROW_GAP;
+        ((count as f32) * BT_ROW_HEIGHT + gaps + 14.0).min(max_body_height)
+    };
+
+    let mut list_col = column()
+        .size((Length::Fill, body_height.logical_px()))
         .gap(BT_ROW_GAP.logical_px())
-        .padding(Edges::all(6.logical_px()));
+        .padding(6.logical_px())
+        .clip(true)
+        .on_scroll(|sc| Some(Msg::BtPopupScroll(sc)));
 
     if shown_devs.is_empty() {
         list_col = list_col.child(
-            Row::new()
-                .size(Size::new(Length::Fill, 36.logical_px()))
-                .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
+            row()
+                .size((Length::Fill, 36.logical_px()))
+                .padding((0.logical_px(), 8.logical_px()))
                 .align(Align::Center)
                 .child(
                     Text::new("No devices")
@@ -72,14 +82,6 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
         }
     }
 
-    let body_height = if shown_devs.is_empty() {
-        48.0
-    } else {
-        let count = shown_devs.len();
-        let gaps = count.saturating_sub(1) as f32 * BT_ROW_GAP;
-        ((count as f32) * BT_ROW_HEIGHT + gaps + 14.0).min(max_body_height)
-    };
-
     let prompt_height = if state.bt_ui.pending_prompt.is_some() {
         34.0
     } else {
@@ -92,26 +94,28 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
     };
     let full_height = BT_HEADER_HEIGHT + 1.0 + prompt_height + err_height + body_height;
     let animated_h = (full_height * ease).max(1.0);
-    let animated_y = (BAR_HEIGHT - 8.0) + (NOTIF_CENTER_TOP_MARGIN - (BAR_HEIGHT - 8.0)) * ease;
+    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
 
-    let mut inner_col = Column::new()
-        .size(Size::new(Length::Fill, Length::Auto))
+    let mut box_col = column()
+        .size((BT_POPUP_WIDTH.logical_px(), full_height.logical_px()))
+        .fill(CRUST)
+        .border(1.logical_px(), SURFACE1)
         .child(build_header(state))
         .child(
-            Rect::new()
-                .size(Size::new(Length::Fill, 1.logical_px()))
+            Container::new()
+                .size((Length::Fill, 1.logical_px()))
                 .fill(SURFACE1),
         );
 
     if let Some(prompt) = &state.bt_ui.pending_prompt {
-        inner_col = inner_col.child(build_prompt_banner(prompt.request_id, &prompt.label));
+        box_col = box_col.child(build_prompt_banner(prompt.request_id, &prompt.label));
     }
     if let Some(err) = &state.bt_ui.last_error {
-        inner_col = inner_col.child(
-            Row::new()
+        box_col = box_col.child(
+            row()
                 .key("bt-err-banner")
-                .size(Size::new(Length::Fill, 22.logical_px()))
-                .padding(Edges::symmetric(0.logical_px(), 10.logical_px()))
+                .size((Length::Fill, 22.logical_px()))
+                .padding((0.logical_px(), 10.logical_px()))
                 .align(Align::Center)
                 .child(
                     Text::new(marquee_slice(err, 36, 0))
@@ -122,39 +126,20 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
         );
     }
 
-    inner_col = inner_col.child(
-        Clip::new(list_col)
-            .size(Size::new(Length::Fill, body_height.logical_px()))
-            .on_scroll(|sc| Some(Msg::BtPopupScroll(sc))),
-    );
+    box_col = box_col.child(list_col);
 
-    let box_group = Group::new()
-        .size(Size::new(
-            BT_POPUP_WIDTH.logical_px(),
-            full_height.logical_px(),
-        ))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        )
-        .child(inner_col);
-
-    let animated_box = Clip::new(box_group)
+    let animated_box = stack()
         .key("bluetooth-popup-box")
         .position(Position::absolute(
             left_x.logical_px(),
             animated_y.logical_px(),
         ))
-        .size(Size::new(
-            BT_POPUP_WIDTH.logical_px(),
-            animated_h.logical_px(),
-        ))
-        .on_pointer_down(|_| None);
+        .size((BT_POPUP_WIDTH.logical_px(), animated_h.logical_px()))
+        .clip(true)
+        .on_pointer_down(|_| None)
+        .child(box_col);
 
-    let backdrop = Group::new()
+    let backdrop = stack()
         .key("bluetooth-popup-backdrop")
         .size(Size::fill())
         .on_pointer_down(|_| Some(Msg::CloseBtPopup))
@@ -169,13 +154,7 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
         .keyboard_interactivity(KeyboardInteractivity::OnDemand)
         .background(Color::TRANSPARENT)
         .on_close(Msg::CloseBtPopup)
-        .on_key(|ev| {
-            if ev.key == Key::Escape {
-                Some(Msg::CloseBtPopup)
-            } else {
-                None
-            }
-        })
+        .on_key(|ev| (ev.key == Key::Escape).then_some(Msg::CloseBtPopup))
         .child(backdrop)
 }
 
@@ -213,9 +192,9 @@ fn build_header(state: &State) -> Element<Msg> {
         Msg::BtToggleDiscoverable,
     );
 
-    Row::new()
-        .size(Size::new(Length::Fill, BT_HEADER_HEIGHT.logical_px()))
-        .padding(Edges::symmetric(0.logical_px(), 10.logical_px()))
+    row()
+        .size((Length::Fill, BT_HEADER_HEIGHT.logical_px()))
+        .padding((0.logical_px(), 10.logical_px()))
         .gap(8.logical_px())
         .align(Align::Center)
         .child(
@@ -231,8 +210,6 @@ fn build_header(state: &State) -> Element<Msg> {
 }
 
 /// Compact pill button shared by the header toggles and the device context menu.
-/// Same geometry, fonts, and colors everywhere: hover paints `SURFACE0`, the active
-/// state uses the `accent` color for both border and text.
 fn header_btn(
     key: &'static str,
     label: &'static str,
@@ -244,36 +221,27 @@ fn header_btn(
 ) -> Element<Msg> {
     let bg = if hovered { SURFACE0 } else { MANTLE };
     let fg = if active { accent } else { SUBTEXT1 };
-    Group::new()
+    row()
         .key(key)
         .size(Size::auto())
+        .fill(bg)
+        .border(1.logical_px(), if active { accent } else { SURFACE0 })
+        .padding((3.logical_px(), 8.logical_px()))
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(msg)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), if active { accent } else { SURFACE0 }),
-        )
-        .child(
-            Row::new()
-                .padding(Edges::symmetric(3.logical_px(), 8.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new(label)
-                        .font(font_ui_semibold())
-                        .font_size(10.5.logical_px())
-                        .color(fg),
-                ),
+            Text::new(label)
+                .font(font_ui_semibold())
+                .font_size(10.5.logical_px())
+                .color(fg),
         )
         .into()
 }
 
-/// Context-menu pill button. Same geometry, fonts, and hover behavior as `header_btn`,
-/// but always framed in the caller's accent color (Connect green / Trust mauve / Forget red).
+/// Context-menu pill button framed in the caller's accent color.
 fn menu_btn(
     key: &'static str,
     label: &'static str,
@@ -283,40 +251,32 @@ fn menu_btn(
     msg: Msg,
 ) -> Element<Msg> {
     let bg = if hovered { SURFACE0 } else { MANTLE };
-    Group::new()
+    row()
         .key(key)
         .size(Size::auto())
+        .fill(bg)
+        .border(1.logical_px(), accent)
+        .padding((2.logical_px(), 6.logical_px()))
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(msg)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), accent),
-        )
-        .child(
-            Row::new()
-                .padding(Edges::symmetric(2.logical_px(), 6.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new(label)
-                        .font(font_ui_semibold())
-                        .font_size(10.logical_px())
-                        .color(accent),
-                ),
+            Text::new(label)
+                .font(font_ui_semibold())
+                .font_size(10.logical_px())
+                .color(accent),
         )
         .into()
 }
 
 fn build_prompt_banner(request_id: u64, label: &str) -> Element<Msg> {
     let text = marquee_slice(label, 24, 0);
-    Row::new()
+    row()
         .key(("bt-prompt", request_id))
-        .size(Size::new(Length::Fill, 34.logical_px()))
-        .padding(Edges::symmetric(4.logical_px(), 10.logical_px()))
+        .size((Length::Fill, 34.logical_px()))
+        .padding((4.logical_px(), 10.logical_px()))
         .gap(6.logical_px())
         .align(Align::Center)
         .child(
@@ -347,28 +307,20 @@ fn build_prompt_banner(request_id: u64, label: &str) -> Element<Msg> {
 }
 
 fn prompt_btn(key: &'static str, label: &'static str, col: Color, msg: Msg) -> Element<Msg> {
-    Group::new()
+    row()
         .key(key)
         .size(Size::auto())
+        .fill(MANTLE)
+        .border(1.logical_px(), col)
+        .padding((2.logical_px(), 6.logical_px()))
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_click(msg)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(MANTLE)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), col),
-        )
-        .child(
-            Row::new()
-                .padding(Edges::symmetric(2.logical_px(), 6.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new(label)
-                        .font(font_ui_semibold())
-                        .font_size(10.logical_px())
-                        .color(col),
-                ),
+            Text::new(label)
+                .font(font_ui_semibold())
+                .font_size(10.logical_px())
+                .color(col),
         )
         .into()
 }
@@ -413,9 +365,14 @@ fn build_device_row(state: &State, dev: &BluetoothDevice, idx: usize) -> Element
     };
 
     let path = dev.object_path.clone();
-    Group::new()
+    row()
         .key(("bt-dev", idx))
-        .size(Size::new(Length::Fill, BT_ROW_HEIGHT.logical_px()))
+        .size((Length::Fill, BT_ROW_HEIGHT.logical_px()))
+        .fill(bg)
+        .border(1.logical_px(), border_col)
+        .padding((0.logical_px(), 10.logical_px()))
+        .gap(8.logical_px())
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::BtDevice(idx)))
         .on_leave(Msg::Leave(HoverTarget::BtDevice(idx)))
@@ -425,63 +382,47 @@ fn build_device_row(state: &State, dev: &BluetoothDevice, idx: usize) -> Element
                 ev,
             })
         })
-        // Same WayWi scroll routing as the notification cards: the topmost hit-test node
-        // captures scroll without bubbling, so each row must carry the handler itself.
         .on_scroll(|sc| Some(Msg::BtPopupScroll(sc)))
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border_col),
+            Text::new(if dev.connected {
+                "\u{f00b1}"
+            } else {
+                "\u{f294}"
+            })
+            .font(font_ui())
+            .font_size(12.logical_px())
+            .bounds_mode(TextBoundsMode::Optical)
+            .color(if dev.connected { MAUVE } else { OVERLAY0 }),
         )
         .child(
-            Row::new()
-                .size(Size::fill())
-                .padding(Edges::symmetric(0.logical_px(), 10.logical_px()))
-                .gap(8.logical_px())
-                .align(Align::Center)
+            stack()
+                .size((168.logical_px(), 16.logical_px()))
+                .clip(true)
                 .child(
-                    Text::new(if dev.connected {
-                        "\u{f00b1}"
-                    } else {
-                        "\u{f294}"
-                    })
-                    .font(font_ui())
-                    .font_size(12.logical_px())
-                    .bounds_mode(TextBoundsMode::Optical)
-                    .color(if dev.connected { MAUVE } else { OVERLAY0 }),
-                )
-                .child(
-                    Clip::new(
-                        Text::new(name_text)
-                            .font(font_ui_semibold())
-                            .font_size(11.logical_px())
-                            .color(TEXT),
-                    )
-                    .size(Size::new(168.logical_px(), 16.logical_px())),
-                )
-                .child(
-                    Text::new(status_text)
+                    Text::new(name_text)
                         .font(font_ui_semibold())
-                        .font_size(10.logical_px())
-                        .color(status_col),
-                )
-                .child(
-                    Text::new("\u{f00c}")
-                        .font(font_ui())
-                        .font_size(9.logical_px())
-                        .bounds_mode(TextBoundsMode::Optical)
-                        .color(MAUVE)
-                        .visible(dev.trusted),
+                        .font_size(11.logical_px())
+                        .color(TEXT),
                 ),
+        )
+        .child(
+            Text::new(status_text)
+                .font(font_ui_semibold())
+                .font_size(10.logical_px())
+                .color(status_col),
+        )
+        .child(
+            Text::new("\u{f00c}")
+                .font(font_ui())
+                .font_size(9.logical_px())
+                .bounds_mode(TextBoundsMode::Optical)
+                .color(MAUVE)
+                .visible(dev.trusted),
         )
         .into()
 }
 
-/// Device context menu shown in place of the row (right-click): name stays visible with its
-/// marquee so the device is identifiable, plus Connect / Trust / Forget pill buttons using the
-/// same geometry and hover behavior as the header toggles, each with its own accent color.
+/// Device context menu shown in place of the row (right-click).
 fn build_device_menu(state: &State, dev: &BluetoothDevice, idx: usize) -> Element<Msg> {
     let pending_op = state.bt_ui.pending_ops.get(&dev.object_path).copied();
     let connect_label: &'static str = if let Some(op) = pending_op {
@@ -509,13 +450,16 @@ fn build_device_menu(state: &State, dev: &BluetoothDevice, idx: usize) -> Elemen
     let toggle_path = dev.object_path.clone();
     let border_col = if dev.connected { BLUE } else { SURFACE1 };
 
-    Group::new()
+    row()
         .key(("bt-dev-menu", idx))
-        .size(Size::new(Length::Fill, BT_ROW_HEIGHT.logical_px()))
+        .size((Length::Fill, BT_ROW_HEIGHT.logical_px()))
+        .fill(MANTLE)
+        .border(1.logical_px(), border_col)
+        .padding((0.logical_px(), 10.logical_px()))
+        .gap(4.logical_px())
+        .align(Align::Center)
         .on_hover(Msg::Hover(HoverTarget::BtDevice(idx)))
         .on_leave(Msg::Leave(HoverTarget::BtDevice(idx)))
-        // Forward right-click so a second right-click collapses the menu back to the
-        // device row (left-click on the card background does nothing).
         .on_pointer_down(move |ev| {
             (ev.button == Some(MouseButton::Right)).then(|| Msg::BtDevicePointerDown {
                 path: toggle_path.clone(),
@@ -524,71 +468,59 @@ fn build_device_menu(state: &State, dev: &BluetoothDevice, idx: usize) -> Elemen
         })
         .on_scroll(|sc| Some(Msg::BtPopupScroll(sc)))
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(MANTLE)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border_col),
+            Text::new(if dev.connected {
+                "\u{f00b1}"
+            } else {
+                "\u{f294}"
+            })
+            .font(font_ui())
+            .font_size(12.logical_px())
+            .bounds_mode(TextBoundsMode::Optical)
+            .color(if dev.connected { MAUVE } else { OVERLAY0 }),
         )
         .child(
-            Row::new()
-                .size(Size::fill())
-                .padding(Edges::symmetric(0.logical_px(), 10.logical_px()))
-                .gap(4.logical_px())
-                .align(Align::Center)
+            stack()
+                .size((72.logical_px(), 16.logical_px()))
+                .clip(true)
                 .child(
-                    Text::new(if dev.connected {
-                        "\u{f00b1}"
-                    } else {
-                        "\u{f294}"
-                    })
-                    .font(font_ui())
-                    .font_size(12.logical_px())
-                    .bounds_mode(TextBoundsMode::Optical)
-                    .color(if dev.connected { MAUVE } else { OVERLAY0 }),
-                )
-                .child(
-                    Clip::new(
-                        Text::new(name_text)
-                            .font(font_ui_semibold())
-                            .font_size(11.logical_px())
-                            .color(TEXT),
-                    )
-                    .size(Size::new(72.logical_px(), 16.logical_px())),
-                )
-                .child(menu_btn(
-                    "bt-menu-connect",
-                    connect_label,
-                    HoverTarget::BtMenuConnect,
-                    state.hovered == HoverTarget::BtMenuConnect,
-                    GREEN,
-                    Msg::BtDeviceMenuAction {
-                        path,
-                        action: BtDeviceMenuAction::ToggleConnect,
-                    },
-                ))
-                .child(menu_btn(
-                    "bt-menu-trust",
-                    trust_label,
-                    HoverTarget::BtMenuTrust,
-                    state.hovered == HoverTarget::BtMenuTrust,
-                    MAUVE,
-                    Msg::BtDeviceMenuAction {
-                        path: trust_path,
-                        action: BtDeviceMenuAction::ToggleTrust,
-                    },
-                ))
-                .child(menu_btn(
-                    "bt-menu-forget",
-                    "Forget",
-                    HoverTarget::BtMenuForget,
-                    state.hovered == HoverTarget::BtMenuForget,
-                    RED,
-                    Msg::BtDeviceMenuAction {
-                        path: forget_path,
-                        action: BtDeviceMenuAction::Forget,
-                    },
-                )),
+                    Text::new(name_text)
+                        .font(font_ui_semibold())
+                        .font_size(11.logical_px())
+                        .color(TEXT),
+                ),
         )
+        .child(menu_btn(
+            "bt-menu-connect",
+            connect_label,
+            HoverTarget::BtMenuConnect,
+            state.hovered == HoverTarget::BtMenuConnect,
+            GREEN,
+            Msg::BtDeviceMenuAction {
+                path,
+                action: BtDeviceMenuAction::ToggleConnect,
+            },
+        ))
+        .child(menu_btn(
+            "bt-menu-trust",
+            trust_label,
+            HoverTarget::BtMenuTrust,
+            state.hovered == HoverTarget::BtMenuTrust,
+            MAUVE,
+            Msg::BtDeviceMenuAction {
+                path: trust_path,
+                action: BtDeviceMenuAction::ToggleTrust,
+            },
+        ))
+        .child(menu_btn(
+            "bt-menu-forget",
+            "Forget",
+            HoverTarget::BtMenuForget,
+            state.hovered == HoverTarget::BtMenuForget,
+            RED,
+            Msg::BtDeviceMenuAction {
+                path: forget_path,
+                action: BtDeviceMenuAction::Forget,
+            },
+        ))
         .into()
 }

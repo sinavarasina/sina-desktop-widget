@@ -2,8 +2,8 @@
 //! Power Off, and Polkit-backed error feedback). Core OS system partitions (`/`, `/boot`, EFI)
 //! are hidden by default and rendered in a separate card when toggled on.
 
-use waywi::prelude::*;
 use waywi::dbus::{UDisksBlockDevice, UDisksDrive};
+use waywi::prelude::*;
 
 use crate::app::disk::{DiskMenuAction, DiskUiState};
 use crate::app::state::{HoverTarget, Msg, State};
@@ -50,11 +50,8 @@ pub fn build_disk_popup_surface(state: &State) -> Surface<Msg> {
     let max_left = (state.bar_width - DISK_POPUP_WIDTH - 8.0).max(8.0);
     let left_x = state.disk_ui.popup_left_x.clamp(8.0, max_left);
 
-    let mut popup_col = Column::new()
-        .size(Size::new(
-            DISK_POPUP_WIDTH.logical_px(),
-            full_height.logical_px(),
-        ))
+    let mut popup_col = column()
+        .size((DISK_POPUP_WIDTH.logical_px(), full_height.logical_px()))
         .gap(DISK_CARD_GAP.logical_px())
         .child(main_card);
 
@@ -62,19 +59,18 @@ pub fn build_disk_popup_surface(state: &State) -> Surface<Msg> {
         popup_col = popup_col.child(card);
     }
 
-    let animated_box = Clip::new(popup_col)
+    let animated_box = stack()
         .key("disk-popup-box")
         .position(Position::absolute(
             left_x.logical_px(),
             animated_y.logical_px(),
         ))
-        .size(Size::new(
-            DISK_POPUP_WIDTH.logical_px(),
-            animated_h.logical_px(),
-        ))
-        .on_pointer_down(|_| None);
+        .size((DISK_POPUP_WIDTH.logical_px(), animated_h.logical_px()))
+        .clip(true)
+        .on_pointer_down(|_| None)
+        .child(popup_col);
 
-    let backdrop = Group::new()
+    let backdrop = stack()
         .key("disk-popup-backdrop")
         .size(Size::fill())
         .on_pointer_down(|_| Some(Msg::CloseDiskPopup))
@@ -136,18 +132,18 @@ fn build_main_card(
     };
     let card_h = DISK_PAD * 2.0 + DISK_HEADER_HEIGHT + 6.0 + unlock_extra + err_extra + body_height;
 
-    let header = build_header(state, user_blocks, sys_count);
-
-    let mut list_col = Column::new()
-        .size(Size::new(Length::Fill, body_height.logical_px()))
-        .gap(DISK_ROW_GAP.logical_px());
+    let mut list_col = column()
+        .size((Length::Fill, body_height.logical_px()))
+        .gap(DISK_ROW_GAP.logical_px())
+        .clip(true)
+        .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc)));
 
     if user_blocks.is_empty() {
         list_col = list_col.child(
-            Row::new()
+            row()
                 .key("disk-empty")
-                .size(Size::new(Length::Fill, 36.logical_px()))
-                .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
+                .size((Length::Fill, 36.logical_px()))
+                .padding((0.logical_px(), 8.logical_px()))
                 .align(Align::Center)
                 .child(
                     Text::new("No removable or data drives")
@@ -175,21 +171,24 @@ fn build_main_card(
         }
     }
 
-    let mut inner_col = Column::new()
-        .size(Size::fill())
-        .padding(Edges::all(DISK_PAD.logical_px()))
+    let mut card = column()
+        .key("disk-main-card")
+        .size((DISK_POPUP_WIDTH.logical_px(), card_h.logical_px()))
+        .fill(CRUST)
+        .border(1.logical_px(), SURFACE1)
+        .padding(DISK_PAD.logical_px())
         .gap(6.logical_px())
-        .child(header);
+        .child(build_header(state, user_blocks, sys_count));
 
     if state.disk_ui.unlock_target.is_some() {
-        inner_col = inner_col.child(build_unlock_bar(state));
+        card = card.child(build_unlock_bar(state));
     }
 
     if let Some(ref err) = state.disk_ui.last_error {
-        inner_col = inner_col.child(
-            Row::new()
+        card = card.child(
+            row()
                 .key("disk-err-banner")
-                .size(Size::new(Length::Fill, 18.logical_px()))
+                .size((Length::Fill, 18.logical_px()))
                 .align(Align::Center)
                 .child(
                     Text::new(marquee_slice(err, 42, state.disk_ui.marquee_tick))
@@ -200,40 +199,17 @@ fn build_main_card(
         );
     }
 
-    inner_col = inner_col.child(
-        Clip::new(list_col)
-            .size(Size::new(Length::Fill, body_height.logical_px()))
-            .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc))),
-    );
-
-    let card = Group::new()
-        .key("disk-main-card")
-        .size(Size::new(
-            DISK_POPUP_WIDTH.logical_px(),
-            card_h.logical_px(),
-        ))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        )
-        .child(inner_col)
-        .into();
-
-    (card, card_h)
+    (card.child(list_col).into(), card_h)
 }
 
-/// Separate card for core OS system partitions (`/`, `/boot`, EFI) so they stay visually isolated
-/// from user/removable drives, matching the two-card layout of the volume mixer popup.
+/// Separate card for core OS system partitions (`/`, `/boot`, EFI).
 fn build_system_card(state: &State, sys_blocks: &[&UDisksBlockDevice]) -> (Element<Msg>, f32) {
     let count = sys_blocks.len();
     let list_h = (count as f32) * DISK_ROW_HEIGHT + (count.saturating_sub(1) as f32) * DISK_ROW_GAP;
     let card_h = DISK_PAD * 2.0 + DISK_SYS_HEADER_HEIGHT + 6.0 + list_h;
 
-    let mut list_col = Column::new()
-        .size(Size::new(Length::Fill, list_h.logical_px()))
+    let mut list_col = column()
+        .size((Length::Fill, list_h.logical_px()))
         .gap(DISK_ROW_GAP.logical_px());
 
     for (i, block) in sys_blocks.iter().enumerate() {
@@ -246,13 +222,16 @@ fn build_system_card(state: &State, sys_blocks: &[&UDisksBlockDevice]) -> (Eleme
         list_col = list_col.child(row_el);
     }
 
-    let inner = Column::new()
-        .size(Size::fill())
-        .padding(Edges::all(DISK_PAD.logical_px()))
+    let card = column()
+        .key("disk-system-card")
+        .size((DISK_POPUP_WIDTH.logical_px(), card_h.logical_px()))
+        .fill(CRUST)
+        .border(1.logical_px(), SURFACE1)
+        .padding(DISK_PAD.logical_px())
         .gap(6.logical_px())
         .child(
-            Row::new()
-                .size(Size::new(Length::Fill, DISK_SYS_HEADER_HEIGHT.logical_px()))
+            row()
+                .size((Length::Fill, DISK_SYS_HEADER_HEIGHT.logical_px()))
                 .gap(6.logical_px())
                 .align(Align::Center)
                 .child(
@@ -269,22 +248,7 @@ fn build_system_card(state: &State, sys_blocks: &[&UDisksBlockDevice]) -> (Eleme
                         .color(SUBTEXT1),
                 ),
         )
-        .child(list_col);
-
-    let card = Group::new()
-        .key("disk-system-card")
-        .size(Size::new(
-            DISK_POPUP_WIDTH.logical_px(),
-            card_h.logical_px(),
-        ))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        )
-        .child(inner)
+        .child(list_col)
         .into();
 
     (card, card_h)
@@ -298,50 +262,32 @@ fn build_header(
     let mounted_cnt = user_blocks.iter().filter(|b| b.is_mounted()).count();
 
     let refresh_hovered = state.hovered == HoverTarget::DiskRefresh;
-    let refresh_btn = Group::new()
+    let refresh_btn = stack()
         .key("disk-refresh-btn")
-        .size(Size::new(24.logical_px(), 24.logical_px()))
-        .position(Position::relative_to_parent(
-            Percent::new(100.0),
-            Percent::new(50.0),
-        ))
-        .anchor(ElementAnchor::CenterRight)
+        .size((24.logical_px(), 24.logical_px()))
+        .fill(if refresh_hovered { SURFACE0 } else { MANTLE })
+        .border(
+            1.logical_px(),
+            if refresh_hovered { MAUVE } else { SURFACE1 },
+        )
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::DiskRefresh))
         .on_leave(Msg::Leave(HoverTarget::DiskRefresh))
         .on_click(Msg::DiskRefresh)
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(if refresh_hovered { SURFACE0 } else { MANTLE })
-                .corner_radius(0.logical_px())
-                .border(
-                    1.logical_px(),
-                    if refresh_hovered { MAUVE } else { SURFACE1 },
-                ),
-        )
         .child(
             Text::new("\u{f021}")
                 .font(font_ui())
                 .font_size(11.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if refresh_hovered { MAUVE } else { SUBTEXT1 })
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
+                .position(Position::relative_to_parent(50.percent(), 50.percent()))
                 .anchor(ElementAnchor::Center),
         );
 
-    let mut left_row = Row::new()
-        .size(Size::new(Length::Auto, DISK_HEADER_HEIGHT.logical_px()))
+    let mut left_row = row()
+        .size((Length::Auto, DISK_HEADER_HEIGHT.logical_px()))
         .gap(8.logical_px())
         .align(Align::Center)
-        .position(Position::relative_to_parent(
-            Percent::new(0.0),
-            Percent::new(50.0),
-        ))
-        .anchor(ElementAnchor::CenterLeft)
         .child(
             Text::new(format!(
                 "\u{f0a0} Disks ({mounted_cnt}/{})",
@@ -364,8 +310,10 @@ fn build_header(
         ));
     }
 
-    Group::new()
-        .size(Size::new(Length::Fill, DISK_HEADER_HEIGHT.logical_px()))
+    row()
+        .size((Length::Fill, DISK_HEADER_HEIGHT.logical_px()))
+        .align(Align::Center)
+        .justify(Justify::SpaceBetween)
         .child(left_row)
         .child(refresh_btn)
         .into()
@@ -393,61 +341,50 @@ fn build_unlock_bar(state: &State) -> Element<Msg> {
         Msg::DiskUnlockCancel,
     );
 
-    Group::new()
+    row()
         .key("disk-unlock-bar")
-        .size(Size::new(Length::Fill, DISK_UNLOCK_BAR_HEIGHT.logical_px()))
+        .size((Length::Fill, DISK_UNLOCK_BAR_HEIGHT.logical_px()))
+        .fill(MANTLE)
+        .border(1.logical_px(), MAUVE)
+        .padding((0.logical_px(), 8.logical_px()))
+        .gap(6.logical_px())
+        .align(Align::Center)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(MANTLE)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), MAUVE),
+            Text::new("\u{f023}")
+                .font(font_ui())
+                .font_size(11.logical_px())
+                .bounds_mode(TextBoundsMode::Optical)
+                .color(MAUVE),
         )
         .child(
-            Row::new()
-                .size(Size::fill())
-                .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
-                .gap(6.logical_px())
-                .align(Align::Center)
+            stack()
+                .size((Length::Fill, 18.logical_px()))
+                .flex(1.0)
+                .cursor(CursorShape::Text)
                 .child(
-                    Text::new("\u{f023}")
-                        .font(font_ui())
-                        .font_size(11.logical_px())
-                        .bounds_mode(TextBoundsMode::Optical)
-                        .color(MAUVE),
+                    Text::new(if is_empty {
+                        marquee_slice(&placeholder, 24, state.disk_ui.marquee_tick)
+                    } else {
+                        masked
+                    })
+                    .font(font_ui())
+                    .font_size(10.5.logical_px())
+                    .color(if is_empty { OVERLAY0 } else { TEXT })
+                    .position(Position::relative_to_parent(0.percent(), 50.percent()))
+                    .anchor(ElementAnchor::CenterLeft),
                 )
                 .child(
-                    Group::new()
-                        .size(Size::new(Length::Fill, 18.logical_px()))
-                        .cursor(CursorShape::Text)
-                        .child(
-                            Text::new(if is_empty {
-                                marquee_slice(&placeholder, 24, state.disk_ui.marquee_tick)
-                            } else {
-                                masked
-                            })
-                            .font(font_ui())
-                            .font_size(10.5.logical_px())
-                            .color(if is_empty { OVERLAY0 } else { TEXT })
-                            .position(Position::relative_to_parent(
-                                Percent::new(0.0),
-                                Percent::new(50.0),
-                            ))
-                            .anchor(ElementAnchor::CenterLeft),
-                        )
-                        .child(
-                            Rect::new()
-                                .position(Position::absolute(
-                                    state.disk_ui.unlock_cursor_x.logical_px(),
-                                    3.logical_px(),
-                                ))
-                                .size(Size::new(1.5.logical_px(), 12.logical_px()))
-                                .fill(MAUVE),
-                        ),
-                )
-                .child(unlock_btn)
-                .child(cancel_btn),
+                    Container::new()
+                        .position(Position::absolute(
+                            state.disk_ui.unlock_cursor_x.logical_px(),
+                            3.logical_px(),
+                        ))
+                        .size((1.5.logical_px(), 12.logical_px()))
+                        .fill(MAUVE),
+                ),
         )
+        .child(unlock_btn)
+        .child(cancel_btn)
         .into()
 }
 
@@ -470,30 +407,22 @@ fn header_btn(
     let fg = if active { active_col } else { SUBTEXT1 };
     let border_col = if active { active_col } else { SURFACE1 };
 
-    Group::new()
+    row()
         .key(key)
         .size(Size::auto())
+        .fill(bg)
+        .border(1.logical_px(), border_col)
+        .padding((3.logical_px(), 8.logical_px()))
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(on_click)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border_col),
-        )
-        .child(
-            Row::new()
-                .padding(Edges::symmetric(3.logical_px(), 8.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new(label)
-                        .font(font_ui_semibold())
-                        .font_size(10.5.logical_px())
-                        .color(fg),
-                ),
+            Text::new(label)
+                .font(font_ui_semibold())
+                .font_size(10.5.logical_px())
+                .color(fg),
         )
         .into()
 }
@@ -508,31 +437,23 @@ fn menu_btn(
 ) -> Element<Msg> {
     let bg = if hovered { SURFACE0 } else { MANTLE };
 
-    Group::new()
+    row()
         .key(key)
         .size(Size::auto())
+        .fill(bg)
+        .border(1.logical_px(), accent)
+        .padding((2.logical_px(), 6.logical_px()))
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(on_click)
         .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc)))
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), accent),
-        )
-        .child(
-            Row::new()
-                .padding(Edges::symmetric(2.logical_px(), 6.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new(label)
-                        .font(font_ui_semibold())
-                        .font_size(10.logical_px())
-                        .color(accent),
-                ),
+            Text::new(label)
+                .font(font_ui_semibold())
+                .font_size(10.logical_px())
+                .color(accent),
         )
         .into()
 }
@@ -616,9 +537,14 @@ fn build_device_row(state: &State, block: &UDisksBlockDevice, idx: usize) -> Ele
     };
 
     let path = block.object_path.clone();
-    Group::new()
+    row()
         .key(("disk-dev", idx))
-        .size(Size::new(Length::Fill, DISK_ROW_HEIGHT.logical_px()))
+        .size((Length::Fill, DISK_ROW_HEIGHT.logical_px()))
+        .fill(bg)
+        .border(1.logical_px(), border_col)
+        .padding((0.logical_px(), 10.logical_px()))
+        .gap(8.logical_px())
+        .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::DiskDevice(idx)))
         .on_leave(Msg::Leave(HoverTarget::DiskDevice(idx)))
@@ -630,44 +556,32 @@ fn build_device_row(state: &State, block: &UDisksBlockDevice, idx: usize) -> Ele
         })
         .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc)))
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border_col),
+            Text::new(icon)
+                .font(font_ui())
+                .font_size(12.logical_px())
+                .bounds_mode(TextBoundsMode::Optical)
+                .color(if block.is_mounted() || is_removable {
+                    MAUVE
+                } else {
+                    OVERLAY0
+                }),
         )
         .child(
-            Row::new()
-                .size(Size::fill())
-                .padding(Edges::symmetric(0.logical_px(), 10.logical_px()))
-                .gap(8.logical_px())
-                .align(Align::Center)
+            stack()
+                .size((184.logical_px(), 16.logical_px()))
+                .clip(true)
                 .child(
-                    Text::new(icon)
-                        .font(font_ui())
-                        .font_size(12.logical_px())
-                        .bounds_mode(TextBoundsMode::Optical)
-                        .color(if block.is_mounted() || is_removable {
-                            MAUVE
-                        } else {
-                            OVERLAY0
-                        }),
-                )
-                .child(
-                    Clip::new(
-                        Text::new(name_text)
-                            .font(font_ui_semibold())
-                            .font_size(11.logical_px())
-                            .color(TEXT),
-                    )
-                    .size(Size::new(184.logical_px(), 16.logical_px())),
-                )
-                .child(
-                    Text::new(status_text)
+                    Text::new(name_text)
                         .font(font_ui_semibold())
-                        .font_size(10.logical_px())
-                        .color(status_col),
+                        .font_size(11.logical_px())
+                        .color(TEXT),
                 ),
+        )
+        .child(
+            Text::new(status_text)
+                .font(font_ui_semibold())
+                .font_size(10.logical_px())
+                .color(status_col),
         )
         .into()
 }
@@ -687,19 +601,33 @@ fn build_device_menu(state: &State, block: &UDisksBlockDevice, idx: usize) -> El
     let toggle_path = block.object_path.clone();
     let border_col = if block.is_mounted() { BLUE } else { SURFACE1 };
 
-    let mut row = Row::new()
-        .size(Size::fill())
-        .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
+    let mut menu_row = row()
+        .key(("disk-dev-menu", idx))
+        .size((Length::Fill, DISK_ROW_HEIGHT.logical_px()))
+        .fill(MANTLE)
+        .border(1.logical_px(), border_col)
+        .padding((0.logical_px(), 8.logical_px()))
         .gap(4.logical_px())
         .align(Align::Center)
+        .on_hover(Msg::Hover(HoverTarget::DiskDevice(idx)))
+        .on_leave(Msg::Leave(HoverTarget::DiskDevice(idx)))
+        .on_pointer_down(move |ev| {
+            (ev.button == Some(MouseButton::Right)).then(|| Msg::DiskDevicePointerDown {
+                path: toggle_path.clone(),
+                ev,
+            })
+        })
+        .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc)))
         .child(
-            Clip::new(
-                Text::new(name_text)
-                    .font(font_ui_semibold())
-                    .font_size(10.5.logical_px())
-                    .color(TEXT),
-            )
-            .size(Size::new(58.logical_px(), 16.logical_px())),
+            stack()
+                .size((58.logical_px(), 16.logical_px()))
+                .clip(true)
+                .child(
+                    Text::new(name_text)
+                        .font(font_ui_semibold())
+                        .font_size(10.5.logical_px())
+                        .color(TEXT),
+                ),
         );
 
     if block.has_filesystem {
@@ -708,7 +636,7 @@ fn build_device_menu(state: &State, block: &UDisksBlockDevice, idx: usize) -> El
         } else {
             ("Mount", GREEN, DiskMenuAction::Mount)
         };
-        row = row.child(menu_btn(
+        menu_row = menu_row.child(menu_btn(
             "disk-menu-mount",
             label,
             HoverTarget::DiskMenuMount,
@@ -720,7 +648,7 @@ fn build_device_menu(state: &State, block: &UDisksBlockDevice, idx: usize) -> El
             },
         ));
         if block.is_mounted() {
-            row = row.child(menu_btn(
+            menu_row = menu_row.child(menu_btn(
                 "disk-menu-force-unmount",
                 "Force",
                 HoverTarget::DiskMenuForceUnmount,
@@ -742,7 +670,7 @@ fn build_device_menu(state: &State, block: &UDisksBlockDevice, idx: usize) -> El
             ("Lock", DiskMenuAction::Lock)
         };
         if !block.is_mounted() {
-            row = row.child(menu_btn(
+            menu_row = menu_row.child(menu_btn(
                 "disk-menu-crypt",
                 label,
                 HoverTarget::DiskMenuCrypt,
@@ -757,7 +685,7 @@ fn build_device_menu(state: &State, block: &UDisksBlockDevice, idx: usize) -> El
     }
 
     if can_eject {
-        row = row.child(menu_btn(
+        menu_row = menu_row.child(menu_btn(
             "disk-menu-eject",
             "Eject",
             HoverTarget::DiskMenuEject,
@@ -771,7 +699,7 @@ fn build_device_menu(state: &State, block: &UDisksBlockDevice, idx: usize) -> El
     }
 
     if can_power_off {
-        row = row.child(menu_btn(
+        menu_row = menu_row.child(menu_btn(
             "disk-menu-poweroff",
             "PowerOff",
             HoverTarget::DiskMenuPowerOff,
@@ -784,25 +712,5 @@ fn build_device_menu(state: &State, block: &UDisksBlockDevice, idx: usize) -> El
         ));
     }
 
-    Group::new()
-        .key(("disk-dev-menu", idx))
-        .size(Size::new(Length::Fill, DISK_ROW_HEIGHT.logical_px()))
-        .on_hover(Msg::Hover(HoverTarget::DiskDevice(idx)))
-        .on_leave(Msg::Leave(HoverTarget::DiskDevice(idx)))
-        .on_pointer_down(move |ev| {
-            (ev.button == Some(MouseButton::Right)).then(|| Msg::DiskDevicePointerDown {
-                path: toggle_path.clone(),
-                ev,
-            })
-        })
-        .on_scroll(|sc| Some(Msg::DiskPopupScroll(sc)))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(MANTLE)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border_col),
-        )
-        .child(row)
-        .into()
+    menu_row.into()
 }

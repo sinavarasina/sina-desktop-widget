@@ -1,6 +1,5 @@
 //! Crisp vector Powerline, curve-notch, and slant separators matching `MesloLGS Nerd Font`.
 
-use waywi::geometry::Bounds as GeoRect;
 use waywi::prelude::*;
 
 use crate::theme::{BAR_HEIGHT, SEP_WIDTH};
@@ -89,7 +88,7 @@ fn draw_separator(p: &mut Painter<'_>, shape: SepShape, fg: Color, bg: Color, h:
 
     if bg.a > 0 {
         p.fill_rect(
-            GeoRect::new(
+            Bounds::new(
                 0.logical_px(),
                 0.logical_px(),
                 w.logical_px(),

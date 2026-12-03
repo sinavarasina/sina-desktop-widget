@@ -26,7 +26,7 @@ pub fn build_zoom_surface(state: &State) -> Option<Surface<Msg>> {
     if is_live {
         // Live Hyprland compositor zoom: mount ONLY the click-through bottom HUD pill so all
         // desktop windows remain 100% live and interactive underneath.
-        let mut root = Group::new().key("zoom-live-root").size(Size::fill());
+        let mut root = stack().key("zoom-live-root").size(Size::fill());
         if state.zoom.hud_progress > 0.02 {
             root = root.child(build_zoom_hud(state, w, h, true));
         }
@@ -47,21 +47,17 @@ pub fn build_zoom_surface(state: &State) -> Option<Surface<Msg>> {
     let snapshot = state.zoom.snapshot?;
     let zoomed_image = Image::new(snapshot)
         .key("zoom-snapshot-image")
-        .size(Size::new(w.logical_px(), h.logical_px()))
+        .size((w.logical_px(), h.logical_px()))
         .fit(ImageFit::Fill)
         .filter(state.zoom.image_filter())
         .transform(state.zoom.image_transform())
         .input_enabled(false);
 
-    let clipped_view = Clip::new(zoomed_image)
-        .key("zoom-snapshot-clip")
-        .size(Size::fill())
-        .input_enabled(false);
-
-    let mut stage = Group::new()
+    let mut stage = stack()
         .key("zoom-stage")
         .size(Size::fill())
-        .child(clipped_view);
+        .clip(true)
+        .child(zoomed_image);
 
     if active {
         let cursor = if state.zoom.drag_last.is_some() {
@@ -77,10 +73,7 @@ pub fn build_zoom_surface(state: &State) -> Option<Surface<Msg>> {
             .on_scroll(|sc| Some(Msg::ZoomScroll(sc)));
     }
 
-    let mut root = Group::new()
-        .key("zoom-root")
-        .size(Size::fill())
-        .child(stage);
+    let mut root = stack().key("zoom-root").size(Size::fill()).child(stage);
 
     if state.zoom.hud_progress > 0.02 {
         root = root.child(build_zoom_hud(state, w, h, false));
@@ -114,14 +107,27 @@ fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool
     let zoom_label = format!("{:.1}x", state.zoom.zoom);
     let filter_active = state.zoom.crisp_pixels;
 
-    let mut row = Row::new()
-        .size(Size::new(Length::Auto, HUD_HEIGHT.logical_px()))
-        .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
+    let mut bar = row()
+        .key("zoom-hud-bar")
+        .position(Position::absolute(
+            (viewport_w * 0.5).logical_px(),
+            y.logical_px(),
+        ))
+        .anchor(ElementAnchor::TopCenter)
+        .size((Length::Auto, HUD_HEIGHT.logical_px()))
+        .padding((0.logical_px(), 8.logical_px()))
         .gap(5.logical_px())
-        .align(Align::Center);
+        .align(Align::Center)
+        .fill(CRUST.with_opacity(0.92))
+        .border(1.logical_px(), SURFACE1)
+        .opacity(ease)
+        .on_hover(Msg::ZoomHudHover(true))
+        .on_leave(Msg::ZoomHudHover(false))
+        .on_pointer_down(|_| None)
+        .on_scroll(|sc| Some(Msg::ZoomScroll(sc)));
 
     if is_live {
-        row = row
+        bar = bar
             .child(
                 Text::new("\u{f111}")
                     .font(font_ui())
@@ -137,7 +143,7 @@ fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool
             );
     }
 
-    row = row
+    bar = bar
         .child(
             Text::new(zoom_label)
                 .font(font_ui_semibold())
@@ -193,7 +199,7 @@ fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool
         ));
 
     if !is_live {
-        row = row.child(hud_icon_btn(
+        bar = bar.child(hud_icon_btn(
             "zoom-hud-recapture",
             "\u{f021}",
             false,
@@ -204,8 +210,7 @@ fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool
         ));
     }
 
-    row = row
-        .child(hud_divider())
+    bar.child(hud_divider())
         .child(
             Text::new(if filter_active { "px" } else { "aa" })
                 .font(font_ui())
@@ -220,35 +225,13 @@ fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool
             RED,
             HoverTarget::ZoomHudClose,
             Msg::CloseZoom,
-        ));
-
-    Group::new()
-        .key("zoom-hud-bar")
-        .position(Position::absolute(
-            (viewport_w * 0.5).logical_px(),
-            y.logical_px(),
         ))
-        .anchor(ElementAnchor::TopCenter)
-        .size(Size::new(Length::Auto, HUD_HEIGHT.logical_px()))
-        .opacity(ease)
-        .on_hover(Msg::ZoomHudHover(true))
-        .on_leave(Msg::ZoomHudHover(false))
-        .on_pointer_down(|_| None)
-        .on_scroll(|sc| Some(Msg::ZoomScroll(sc)))
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST.with_opacity(0.92))
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), SURFACE1),
-        )
-        .child(row)
         .into()
 }
 
 fn hud_divider() -> Element<Msg> {
-    Rect::new()
-        .size(Size::new(1.logical_px(), 14.logical_px()))
+    Container::new()
+        .size((1.logical_px(), 14.logical_px()))
         .fill(SURFACE1)
         .into()
 }
@@ -272,31 +255,23 @@ fn hud_icon_btn(
     let border = if active || hovered { accent } else { SURFACE1 };
     let fg = if active || hovered { accent } else { SUBTEXT1 };
 
-    Group::new()
+    row()
         .key(key)
-        .size(Size::new(HUD_BTN_SIZE.logical_px(), HUD_BTN_SIZE.logical_px()))
+        .size((HUD_BTN_SIZE.logical_px(), HUD_BTN_SIZE.logical_px()))
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fill(bg)
+        .border(1.logical_px(), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(hover_target))
         .on_leave(Msg::Leave(hover_target))
         .on_click(on_click)
         .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(bg)
-                .corner_radius(0.logical_px())
-                .border(1.logical_px(), border),
-        )
-        .child(
             Text::new(icon)
                 .font(font_ui())
                 .font_size(10.5.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
-                .color(if active || hovered { fg } else { TEXT })
-                .position(Position::relative_to_parent(
-                    Percent::new(50.0),
-                    Percent::new(50.0),
-                ))
-                .anchor(ElementAnchor::Center),
+                .color(if active || hovered { fg } else { TEXT }),
         )
         .into()
 }

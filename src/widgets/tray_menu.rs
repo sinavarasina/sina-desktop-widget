@@ -1,7 +1,7 @@
 //! Icon-anchored DBusMenu tray popup with Catppuccin hover highlighting.
 
-use waywi::prelude::*;
 use waywi::dbus::TrayMenuItem;
+use waywi::prelude::*;
 
 use crate::app::state::{HoverTarget, Msg, State, TrayMenuPopup};
 use crate::theme::{
@@ -48,16 +48,19 @@ pub fn build_tray_menu_surface(state: &State, menu: &TrayMenuPopup) -> Surface<M
     let (left_margin, w) = tray_menu_left_and_width(menu, state.bar_width);
     let row_w = w - 12.0;
 
-    let mut col = Column::new()
+    let mut card = column()
         .size(Size::auto())
-        .padding(Edges::symmetric(4.logical_px(), 6.logical_px()))
+        .fill(CRUST)
+        .corner_radius(6.logical_px())
+        .border(1.logical_px(), OVERLAY0)
+        .padding((4.logical_px(), 6.logical_px()))
         .gap(2.logical_px());
 
     for item in visible_items {
         if item.is_separator {
-            col = col.child(
-                Rect::new()
-                    .size(Size::new(row_w.logical_px(), 1.logical_px()))
+            card = card.child(
+                Container::new()
+                    .size((row_w.logical_px(), 1.logical_px()))
                     .fill(SURFACE0),
             );
             continue;
@@ -78,88 +81,61 @@ pub fn build_tray_menu_surface(state: &State, menu: &TrayMenuPopup) -> Surface<M
             TEXT
         };
 
-        let mut row_group = Group::new()
+        let mut item_row = row()
             .key(("tray-menu-item", item_id))
-            .size(Size::new(row_w.logical_px(), 22.logical_px()))
+            .size((row_w.logical_px(), 22.logical_px()))
+            .fill(row_bg)
+            .corner_radius(4.logical_px())
+            .padding((0.logical_px(), 8.logical_px()))
+            .align(Align::Center)
             .child(
-                Rect::new()
-                    .size(Size::fill())
-                    .fill(row_bg)
-                    .corner_radius(4.logical_px()),
-            )
-            .child(
-                Row::new()
-                    .size(Size::fill())
-                    .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
-                    .align(Align::Center)
-                    .child(
-                        Text::new(label)
-                            .font(if hovered {
-                                font_ui_semibold()
-                            } else {
-                                font_ui()
-                            })
-                            .font_size(11.logical_px())
-                            .color(fg),
-                    ),
+                Text::new(label)
+                    .font(if hovered {
+                        font_ui_semibold()
+                    } else {
+                        font_ui()
+                    })
+                    .font_size(11.logical_px())
+                    .color(fg),
             );
 
         if item.enabled {
-            row_group = row_group
+            item_row = item_row
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(HoverTarget::TrayMenuItem(item_id)))
                 .on_leave(Msg::Leave(HoverTarget::TrayMenuItem(item_id)))
                 .on_click(Msg::TrayMenuClick { item_id });
         } else {
-            row_group = row_group.on_click(Msg::CloseTrayMenu);
+            item_row = item_row.on_click(Msg::CloseTrayMenu);
         }
 
-        col = col.child(row_group);
+        card = card.child(item_row);
     }
 
     let close_hovered = state.hovered == HoverTarget::TrayMenuClose;
-    col = col.child(
-        Group::new()
+    card = card.child(
+        row()
             .key("tray-menu-close")
-            .size(Size::new(row_w.logical_px(), 20.logical_px()))
+            .size((row_w.logical_px(), 20.logical_px()))
+            .fill(if close_hovered {
+                SURFACE0
+            } else {
+                Color::TRANSPARENT
+            })
+            .corner_radius(4.logical_px())
+            .padding((0.logical_px(), 8.logical_px()))
+            .align(Align::Center)
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(HoverTarget::TrayMenuClose))
             .on_leave(Msg::Leave(HoverTarget::TrayMenuClose))
             .on_click(Msg::CloseTrayMenu)
             .child(
-                Rect::new()
-                    .size(Size::fill())
-                    .fill(if close_hovered {
-                        SURFACE0
-                    } else {
-                        Color::TRANSPARENT
-                    })
-                    .corner_radius(4.logical_px()),
-            )
-            .child(
-                Row::new()
-                    .size(Size::fill())
-                    .padding(Edges::symmetric(0.logical_px(), 8.logical_px()))
-                    .align(Align::Center)
-                    .child(
-                        Text::new("Close Menu")
-                            .font(font_ui())
-                            .font_size(10.logical_px())
-                            .color(if close_hovered { TEXT } else { SUBTEXT0 }),
-                    ),
+                Text::new("Close Menu")
+                    .font(font_ui())
+                    .font_size(10.logical_px())
+                    .color(if close_hovered { TEXT } else { SUBTEXT0 }),
             ),
     );
-
-    let card = Group::new()
-        .size(Size::auto())
-        .child(
-            Rect::new()
-                .size(Size::fill())
-                .fill(CRUST)
-                .corner_radius(6.logical_px())
-                .border(1.logical_px(), OVERLAY0),
-        )
-        .child(col);
 
     Surface::floating("bar-tray-menu", Output::Primary)
         .layer(Layer::Overlay)
