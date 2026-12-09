@@ -212,19 +212,20 @@ pub fn handle_close_color_picker(state: &mut State, ctx: &mut EffectCtx<'_, Msg>
 // Screenshot (Area / Window / Full)
 // ============================================================================
 
-/// Queries mapped, visible windows on the active workspace in front-to-back focus order.
-fn query_active_workspace_windows(state: &State, ctx: &EffectCtx<'_, Msg>) -> Vec<WindowTarget> {
-    let Ok(hc) = ctx.hyprland() else {
-        return Vec::new();
-    };
+/// Queries mapped, visible windows on the active workspace in front-to-back focus order
+/// (intended to run off the UI thread via `ctx.spawn_blocking`).
+fn query_workspace_windows_blocking(
+    hc: &waywi::compositor::hyprland::HyprlandClient,
+    ox: f32,
+    oy: f32,
+    w: f32,
+    h: f32,
+    active_ws_id: i32,
+    active_special: Option<&str>,
+) -> Vec<WindowTarget> {
     let Ok(mut clients) = hc.clients() else {
         return Vec::new();
     };
-    let (ox, oy) = ctx.outputs().first().map_or((0.0, 0.0), |o| {
-        (o.logical_position.x.get(), o.logical_position.y.get())
-    });
-    let w = state.bar_width.max(320.0);
-    let h = state.screen_height.max(240.0);
 
     clients.sort_by_key(|c| c.focus_history_id);
 
@@ -233,10 +234,10 @@ fn query_active_workspace_windows(state: &State, ctx: &EffectCtx<'_, Msg>) -> Ve
         if !c.mapped || c.hidden || c.size.0 <= 2 || c.size.1 <= 2 {
             continue;
         }
-        let on_active = if let Some(ref sp) = state.active_special {
-            c.workspace.name == *sp
+        let on_active = if let Some(sp) = active_special {
+            c.workspace.name == sp
         } else {
-            c.workspace.id == state.active_ws_id
+            c.workspace.id == active_ws_id
         };
         if !on_active {
             continue;
@@ -278,7 +279,6 @@ pub fn open_screenshot(
     }
 
     let (fx, fy) = resolve_initial_cursor_focus(state, ctx);
-    let windows = query_active_workspace_windows(state, ctx);
     let seq = state.screenshot.begin_capture(ScreenshotStart {
         viewport_w: state.bar_width,
         viewport_h: state.screen_height,
@@ -286,13 +286,54 @@ pub fn open_screenshot(
         cursor_y: fy,
         mode,
         auto_commit_full,
-        windows,
+        windows: Vec::new(),
     });
+
+    // Query Hyprland window geometry asynchronously so opening Screenshot never blocks the UI loop.
+    if !auto_commit_full
+        && let Ok(hc) = ctx.hyprland()
+    {
+        let hc = hc.clone();
+        let (ox, oy) = ctx.outputs().first().map_or((0.0, 0.0), |o| {
+            (o.logical_position.x.get(), o.logical_position.y.get())
+        });
+        let w = state.bar_width.max(320.0);
+        let h = state.screen_height.max(240.0);
+        let active_ws_id = state.active_ws_id;
+        let active_special = state.active_special.clone();
+        ctx.spawn_blocking(
+            move || {
+                query_workspace_windows_blocking(
+                    &hc,
+                    ox,
+                    oy,
+                    w,
+                    h,
+                    active_ws_id,
+                    active_special.as_deref(),
+                )
+            },
+            move |windows| Msg::ScreenshotWindowsLoaded {
+                seq,
+                windows: Arc::new(windows),
+            },
+        );
+    }
 
     if wait_for_compositor_settle {
         ctx.after(CAPTURE_SETTLE_DELAY, Msg::ScreenshotCaptureNow { seq });
     } else {
         dispatch_screenshot_screencopy(seq, ctx);
+    }
+}
+
+pub fn handle_screenshot_windows_loaded(
+    state: &mut State,
+    seq: u64,
+    windows: &Arc<Vec<WindowTarget>>,
+) {
+    if state.screenshot.capture_seq == seq && state.screenshot.is_open_or_capturing() {
+        state.screenshot.windows = (**windows).clone();
     }
 }
 
@@ -419,6 +460,9 @@ pub fn handle_screenshot_pointer_down(
 
 pub fn handle_screenshot_pointer_move(state: &mut State, ev: PointerEvent) {
     if !state.screenshot.is_active() {
+        return;
+    }
+    if state.screenshot.mode == ScreenshotMode::Area && state.screenshot.drag_start.is_none() {
         return;
     }
     let x = ev.position.x.get().clamp(0.0, state.screenshot.viewport_w);

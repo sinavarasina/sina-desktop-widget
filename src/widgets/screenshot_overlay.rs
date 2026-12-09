@@ -27,74 +27,6 @@ pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
         .filter(ImageFilter::Nearest)
         .input_enabled(false);
 
-    // Dim everything outside the active selection rect so the target area/window pops cleanly.
-    let scrim_canvas = Canvas::new(Size::new(w.logical_px(), h.logical_px()), move |p| {
-        let dim = CRUST.with_opacity(0.46);
-        match selection {
-            Some((rx, ry, rw, rh)) => {
-                // Top band
-                if ry > 0.0 {
-                    p.fill_rect(
-                        Bounds::new(0.logical_px(), 0.logical_px(), w.logical_px(), ry.logical_px()),
-                        dim,
-                    );
-                }
-                // Bottom band
-                let bottom_y = ry + rh;
-                if bottom_y < h {
-                    p.fill_rect(
-                        Bounds::new(
-                            0.logical_px(),
-                            bottom_y.logical_px(),
-                            w.logical_px(),
-                            (h - bottom_y).logical_px(),
-                        ),
-                        dim,
-                    );
-                }
-                // Left band
-                if rx > 0.0 {
-                    p.fill_rect(
-                        Bounds::new(0.logical_px(), ry.logical_px(), rx.logical_px(), rh.logical_px()),
-                        dim,
-                    );
-                }
-                // Right band
-                let right_x = rx + rw;
-                if right_x < w {
-                    p.fill_rect(
-                        Bounds::new(
-                            right_x.logical_px(),
-                            ry.logical_px(),
-                            (w - right_x).logical_px(),
-                            rh.logical_px(),
-                        ),
-                        dim,
-                    );
-                }
-                // Crisp selection outline
-                let accent = match mode {
-                    ScreenshotMode::Area => MAUVE,
-                    ScreenshotMode::Window => BLUE,
-                    ScreenshotMode::Full => GREEN,
-                };
-                p.stroke_rect(
-                    Bounds::new(rx.logical_px(), ry.logical_px(), rw.logical_px(), rh.logical_px()),
-                    1.5.logical_px(),
-                    accent,
-                );
-            }
-            None => {
-                p.fill_rect(
-                    Bounds::new(0.logical_px(), 0.logical_px(), w.logical_px(), h.logical_px()),
-                    dim,
-                );
-            }
-        }
-    })
-    .key("screenshot-scrim")
-    .input_enabled(false);
-
     let mut stage = stack()
         .key("screenshot-stage")
         .size(Size::fill())
@@ -104,10 +36,91 @@ pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
             CursorShape::Crosshair
         })
         .on_pointer_down(|ev| Some(Msg::ScreenshotPointerDown(ev)))
-        .on_pointer_move(|ev| Some(Msg::ScreenshotPointerMove(ev)))
         .on_pointer_up(|ev| Some(Msg::ScreenshotPointerUp(ev)))
-        .child(bg_img)
-        .child(scrim_canvas);
+        .child(bg_img);
+
+    // Only subscribe to pointer motion when dragging an Area selection or snapping Windows,
+    // avoiding unnecessary full view syncs while hovering the crosshair before drag starts.
+    if mode == ScreenshotMode::Window || state.screenshot.drag_start.is_some() {
+        stage = stage.on_pointer_move(|ev| Some(Msg::ScreenshotPointerMove(ev)));
+    }
+
+    // Dim everything outside the active selection rect using axis-aligned Container bands so
+    // WayWi uses partial dirty rects and fast-path fills instead of re-rasterizing a fullscreen Canvas.
+    let dim = CRUST.with_opacity(0.46);
+    match selection {
+        Some((rx, ry, rw, rh)) => {
+            let rx = rx.clamp(0.0, w);
+            let ry = ry.clamp(0.0, h);
+            let rw = rw.clamp(0.0, (w - rx).max(0.0));
+            let rh = rh.clamp(0.0, (h - ry).max(0.0));
+
+            if ry > 0.0 {
+                stage = stage.child(
+                    Container::new()
+                        .key("screenshot-scrim-top")
+                        .position(Position::absolute(0.logical_px(), 0.logical_px()))
+                        .size((w.logical_px(), ry.logical_px()))
+                        .fill(dim)
+                        .input_enabled(false),
+                );
+            }
+            let bottom_y = ry + rh;
+            if bottom_y < h {
+                stage = stage.child(
+                    Container::new()
+                        .key("screenshot-scrim-bottom")
+                        .position(Position::absolute(0.logical_px(), bottom_y.logical_px()))
+                        .size((w.logical_px(), (h - bottom_y).logical_px()))
+                        .fill(dim)
+                        .input_enabled(false),
+                );
+            }
+            if rx > 0.0 && rh > 0.0 {
+                stage = stage.child(
+                    Container::new()
+                        .key("screenshot-scrim-left")
+                        .position(Position::absolute(0.logical_px(), ry.logical_px()))
+                        .size((rx.logical_px(), rh.logical_px()))
+                        .fill(dim)
+                        .input_enabled(false),
+                );
+            }
+            let right_x = rx + rw;
+            if right_x < w && rh > 0.0 {
+                stage = stage.child(
+                    Container::new()
+                        .key("screenshot-scrim-right")
+                        .position(Position::absolute(right_x.logical_px(), ry.logical_px()))
+                        .size(((w - right_x).logical_px(), rh.logical_px()))
+                        .fill(dim)
+                        .input_enabled(false),
+                );
+            }
+            let accent = match mode {
+                ScreenshotMode::Area => MAUVE,
+                ScreenshotMode::Window => BLUE,
+                ScreenshotMode::Full => GREEN,
+            };
+            stage = stage.child(
+                Container::new()
+                    .key("screenshot-sel-outline")
+                    .position(Position::absolute(rx.logical_px(), ry.logical_px()))
+                    .size((rw.logical_px(), rh.logical_px()))
+                    .border(1.5.logical_px(), accent)
+                    .input_enabled(false),
+            );
+        }
+        None => {
+            stage = stage.child(
+                Container::new()
+                    .key("screenshot-scrim-full")
+                    .size(Size::fill())
+                    .fill(dim)
+                    .input_enabled(false),
+            );
+        }
+    }
 
     // Live dimension / window badge anchored near the selection rectangle.
     if let Some((rx, ry, rw, rh)) = selection {

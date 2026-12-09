@@ -1,5 +1,7 @@
 //! Message dispatch and state transitions.
 
+use std::sync::Arc;
+
 use waywi::prelude::*;
 
 use crate::app::audio::AudioSnapshotExt;
@@ -78,6 +80,7 @@ use super::tools::{
     handle_screenshot_preview_copy, handle_screenshot_preview_delete,
     handle_screenshot_preview_dismiss, handle_screenshot_preview_folder,
     handle_screenshot_preview_open, handle_screenshot_preview_timeout, handle_screenshot_set_mode,
+    handle_screenshot_windows_loaded,
 };
 use super::zoom::{
     handle_close_zoom, handle_toolbox_launch, handle_zoom_capture_now, handle_zoom_captured,
@@ -103,6 +106,13 @@ fn sync_primary_output_size(state: &mut State, ctx: &EffectCtx<'_, crate::app::m
 
 pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<()> {
     sync_primary_output_size(state, ctx);
+    let skip_bar_bump = matches!(
+        msg,
+        Msg::AnnotatePointerMove(_)
+            | Msg::ScreenshotPointerMove(_)
+            | Msg::ColorPickerPointerMove(_)
+            | Msg::ZoomPointerMove(_)
+    );
     match msg {
         Msg::AnimationFrame(now) => state.advance_ui_animations(now, ctx),
         Msg::SwitchWorkspace(id) => {
@@ -312,6 +322,9 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
         Msg::ScreenshotCaptureNow { seq } => handle_screenshot_capture_now(state, seq, ctx),
         Msg::ScreenshotCaptured { seq, frame } => {
             handle_screenshot_captured(state, seq, &frame, ctx);
+        }
+        Msg::ScreenshotWindowsLoaded { seq, windows } => {
+            handle_screenshot_windows_loaded(state, seq, &windows);
         }
         Msg::ScreenshotCommitted { seq, copy, outcome } => {
             handle_screenshot_committed(state, seq, copy, &outcome, ctx);
@@ -772,7 +785,18 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
             let now = snap.timestamp;
             state.telemetry_graph.record_cpu(&snap);
             state.cpu = Some(snap);
-            if let Some(watts) = state.cpu_power_tracker.sample_now(now) {
+            if let Some(domains) = state.cpu_power_tracker.begin_async_sample() {
+                ctx.spawn_blocking(
+                    move || crate::app::telemetry::read_rapl_reading(domains),
+                    move |reading| Msg::CpuPowerSampled {
+                        now,
+                        reading: Arc::new(reading),
+                    },
+                );
+            }
+        }
+        Msg::CpuPowerSampled { now, reading } => {
+            if let Some(watts) = state.cpu_power_tracker.ingest_reading(now, &reading) {
                 state.cpu_power_watts = Some(watts);
             }
         }
@@ -1027,6 +1051,9 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
         Msg::TestSetActiveClient(client) => {
             state.window_info.set_client(Some(client), &[]);
         }
+    }
+    if !state.has_opaque_fullscreen_overlay() && !skip_bar_bump {
+        state.bar_view_epoch = state.bar_view_epoch.wrapping_add(1);
     }
     Ok(())
 }

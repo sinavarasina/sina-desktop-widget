@@ -14,6 +14,12 @@ const CAP_SEGMENTS: usize = 6;
 
 /// Draws a single vector stroke onto `painter` using a closed variable-width ribbon polygon.
 pub fn draw_stroke(painter: &mut Painter<'_>, stroke: &Stroke) {
+    draw_stroke_offset(painter, stroke, 0.0, 0.0);
+}
+
+/// Draws a single vector stroke translated by `(-ox, -oy)` so live strokes can rasterize into a
+/// tight bounding-box `Canvas` instead of a fullscreen buffer.
+pub fn draw_stroke_offset(painter: &mut Painter<'_>, stroke: &Stroke, ox: f32, oy: f32) {
     let pts = &stroke.points;
     if pts.is_empty() {
         return;
@@ -23,8 +29,8 @@ pub fn draw_stroke(painter: &mut Painter<'_>, stroke: &Stroke) {
         let pt = pts[0];
         let r = stroke.radius_at(pt.pressure);
         painter.fill_circle(
-            pt.x.logical_px(),
-            pt.y.logical_px(),
+            (pt.x - ox).logical_px(),
+            (pt.y - oy).logical_px(),
             r.logical_px(),
             stroke.color,
         );
@@ -84,8 +90,8 @@ pub fn draw_stroke(painter: &mut Painter<'_>, stroke: &Stroke) {
         let ny = tx;
         let r = stroke.radius_at(cur.pressure);
 
-        left_edge.push((cur.x + nx * r, cur.y + ny * r));
-        right_edge.push((cur.x - nx * r, cur.y - ny * r));
+        left_edge.push((cur.x - ox + nx * r, cur.y - oy + ny * r));
+        right_edge.push((cur.x - ox - nx * r, cur.y - oy - ny * r));
     }
 
     let mut pb = PathBuilder::new();
@@ -98,12 +104,14 @@ pub fn draw_stroke(painter: &mut Painter<'_>, stroke: &Stroke) {
     // Rounded end-cap around the final point from left edge to right edge.
     let end_pt = pts[n - 1];
     let end_r = stroke.radius_at(end_pt.pressure);
-    let end_start_angle = (left_edge[n - 1].1 - end_pt.y).atan2(left_edge[n - 1].0 - end_pt.x);
+    let end_x = end_pt.x - ox;
+    let end_y = end_pt.y - oy;
+    let end_start_angle = (left_edge[n - 1].1 - end_y).atan2(left_edge[n - 1].0 - end_x);
     for step in 1..CAP_SEGMENTS {
         let frac = (step as f32) / (CAP_SEGMENTS as f32);
         let angle = end_start_angle - PI * frac;
-        let cx = end_pt.x + angle.cos() * end_r;
-        let cy = end_pt.y + angle.sin() * end_r;
+        let cx = end_x + angle.cos() * end_r;
+        let cy = end_y + angle.sin() * end_r;
         pb.line_to(cx.logical_px(), cy.logical_px());
     }
 
@@ -114,26 +122,17 @@ pub fn draw_stroke(painter: &mut Painter<'_>, stroke: &Stroke) {
     // Rounded start-cap around the initial point from right edge back to left edge.
     let start_pt = pts[0];
     let start_r = stroke.radius_at(start_pt.pressure);
-    let start_angle = (right_edge[0].1 - start_pt.y).atan2(right_edge[0].0 - start_pt.x);
+    let start_x = start_pt.x - ox;
+    let start_y = start_pt.y - oy;
+    let start_angle = (right_edge[0].1 - start_y).atan2(right_edge[0].0 - start_x);
     for step in 1..CAP_SEGMENTS {
         let frac = (step as f32) / (CAP_SEGMENTS as f32);
         let angle = start_angle - PI * frac;
-        let cx = start_pt.x + angle.cos() * start_r;
-        let cy = start_pt.y + angle.sin() * start_r;
+        let cx = start_x + angle.cos() * start_r;
+        let cy = start_y + angle.sin() * start_r;
         pb.line_to(cx.logical_px(), cy.logical_px());
     }
 
     pb.close();
     painter.fill_path(&pb, stroke.color);
-}
-
-/// Draws a crisp thin preview ring indicating the active vector eraser radius.
-pub fn draw_eraser_cursor(painter: &mut Painter<'_>, x: f32, y: f32, radius: f32, color: Color) {
-    painter.stroke_circle(
-        x.logical_px(),
-        y.logical_px(),
-        radius.logical_px(),
-        1.25.logical_px(),
-        color,
-    );
 }

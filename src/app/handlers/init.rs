@@ -196,6 +196,7 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
         hovered: HoverTarget::None,
         hover_anchor_x: None,
         startup_hydrated: false,
+        bar_view_epoch: 0,
         drawer_anim: RevealAnim::new(TransitionSpec::tween(
             DRAWER_ANIM_DURATION,
             Easing::CubicOut,

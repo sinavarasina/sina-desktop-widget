@@ -71,13 +71,15 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
         Msg::ConfigFileChanged,
     ));
 
+    let bar_occluded = state.has_opaque_fullscreen_overlay();
+
     // Single monitor-synchronized VSync subscription for all UI animations (0% idle CPU/GPU
     // once settled, automatic 60/120/144/240Hz adaptation, zero wakeups during DPMS off).
     if state.is_animating_ui() {
         subs.push(Animation::frames("ui-anim", Msg::AnimationFrame));
     }
 
-    if state.scroller.needs_scroll() {
+    if !bar_occluded && state.scroller.needs_scroll() {
         subs.push(Timer::every(
             "window-scroll-tick",
             Duration::from_millis(180),
@@ -112,7 +114,7 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
             Msg::ScreenshotPreviewTimeout(seq),
         ));
     }
-    if !state.desktop_sprite.is_fading() && state.desktop_sprite.is_visible() {
+    if !bar_occluded && !state.desktop_sprite.is_fading() && state.desktop_sprite.is_visible() {
         subs.push(Timer::once(
             ("desktop-sprite-blink", state.desktop_sprite.blink as u8),
             state.desktop_sprite.blink.duration(),
@@ -126,28 +128,28 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
             ));
         }
     }
-    if state.has_attention_tray() {
+    if !bar_occluded && state.has_attention_tray() {
         subs.push(Timer::every(
             "tray-blink",
             Duration::from_millis(500),
             Msg::TrayBlinkTick,
         ));
     }
-    if state.notifications.active_ticker.is_some() {
+    if !bar_occluded && state.notifications.active_ticker.is_some() {
         subs.push(Timer::every(
             "notif-ticker-tick",
             Duration::from_millis(28),
             Msg::NotifTickerTick,
         ));
     }
-    if state.notifications.is_center_open() && !state.notifications.items.is_empty() {
+    if !bar_occluded && state.notifications.is_center_open() && !state.notifications.items.is_empty() {
         subs.push(Timer::every(
             "notif-center-marquee",
             Duration::from_millis(200),
             Msg::NotifCenterMarqueeTick,
         ));
     }
-    if state.mpris.has_active_session() || state.mpris.is_popup_open() {
+    if !bar_occluded && (state.mpris.has_active_session() || state.mpris.is_popup_open()) {
         subs.push(Timer::every(
             "mpris-tick",
             Duration::from_millis(200),

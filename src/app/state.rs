@@ -125,6 +125,10 @@ pub struct State {
     pub hovered: HoverTarget,
     pub hover_anchor_x: Option<f32>,
     pub startup_hydrated: bool,
+    /// Monotonic epoch keyed on `Surface::memo("bar", ...)`; frozen while an opaque fullscreen
+    /// overlay covers the bar (or during pure overlay pointer motion) to prevent occluded `bar`
+    /// GPU swapchain commits from stalling interactive fullscreen tools.
+    pub bar_view_epoch: u64,
     pub drawer_anim: RevealAnim,
     pub drawer_leave_deadline: Option<Instant>,
 }
@@ -182,10 +186,20 @@ impl State {
             })
     }
 
+    /// True when an opaque fullscreen tool (`screenshot`, `color_picker`, or Snapshot `zoom`)
+    /// completely covers the bar and desktop wallpaper/sprite underneath.
+    #[must_use]
+    pub const fn has_opaque_fullscreen_overlay(&self) -> bool {
+        self.screenshot.should_mount_surface()
+            || self.color_picker.should_mount_surface()
+            || (self.zoom.should_mount_surface() && !self.zoom.is_live())
+    }
+
     /// True when `Audio::capture` should be subscribed for the right-bar visualizer.
     #[must_use]
     pub fn should_capture_visualizer(&self) -> bool {
-        self.config.widgets.show_visualizer
+        !self.has_opaque_fullscreen_overlay()
+            && self.config.widgets.show_visualizer
             && self.layout().show_visualizer
             && self.has_active_audio_output()
     }
@@ -193,6 +207,9 @@ impl State {
     /// True whenever any VSync UI animation is active and needs `Animation::frames`.
     #[must_use]
     pub fn is_animating_ui(&self) -> bool {
+        if self.has_opaque_fullscreen_overlay() {
+            return self.zoom.is_animating() || self.screenshot.is_animating_preview();
+        }
         self.is_animating_drawer()
             || self.is_animating_clock_menu()
             || self.is_animating_reels()

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use waywi::system::hardware::ThermalSensor;
@@ -47,41 +48,81 @@ pub fn pick_cpu_temperature(sensors: &[ThermalSensor]) -> Option<f32> {
 }
 
 #[derive(Debug, Clone)]
-struct RaplDomain {
+pub struct RaplDomain {
     key: String,
     energy_path: PathBuf,
     max_range_uj: Option<u64>,
 }
 
+/// Off-thread sysfs reading returned to [`CpuPowerTracker::ingest_reading`] on the UI thread.
+#[derive(Debug, Clone)]
+pub struct RaplReading {
+    pub domains: Arc<Vec<RaplDomain>>,
+    pub energies_uj: Vec<(String, u64)>,
+}
+
+/// Reads Linux RAPL package energy counters from sysfs (intended to run on a background thread).
+#[must_use]
+pub fn read_rapl_reading(cached_domains: Option<Arc<Vec<RaplDomain>>>) -> RaplReading {
+    read_rapl_reading_from(Path::new("/sys/class/powercap"), cached_domains)
+}
+
+#[must_use]
+fn read_rapl_reading_from(
+    powercap_dir: &Path,
+    cached_domains: Option<Arc<Vec<RaplDomain>>>,
+) -> RaplReading {
+    let domains = cached_domains.unwrap_or_else(|| Arc::new(discover_rapl_packages(powercap_dir)));
+    let mut energies_uj = Vec::with_capacity(domains.len());
+    for d in domains.iter() {
+        if let Some(uj) = read_u64(&d.energy_path) {
+            energies_uj.push((d.key.clone(), uj));
+        }
+    }
+    RaplReading {
+        domains,
+        energies_uj,
+    }
+}
+
 /// Computes aggregate CPU package power (watts) from `/sys/class/powercap/intel-rapl:*` counters.
 #[derive(Debug, Default)]
 pub struct CpuPowerTracker {
-    domains: Option<Vec<RaplDomain>>,
+    domains: Option<Arc<Vec<RaplDomain>>>,
     prev_sample: Option<(Instant, HashMap<String, u64>)>,
+    in_flight: bool,
 }
 
 impl CpuPowerTracker {
-    /// Samples package energy counters and returns instantaneous average watts since the prior read.
-    pub fn sample_now(&mut self, now: Instant) -> Option<f32> {
-        self.sample_from_dir(Path::new("/sys/class/powercap"), now)
+    /// Returns cached RAPL domain metadata (if already discovered) and marks a background read
+    /// in-flight, or `None` if a read is already running or no RAPL domains exist on this host.
+    pub fn begin_async_sample(&mut self) -> Option<Option<Arc<Vec<RaplDomain>>>> {
+        if self.in_flight {
+            return None;
+        }
+        if let Some(ref domains) = self.domains
+            && domains.is_empty()
+        {
+            return None;
+        }
+        self.in_flight = true;
+        Some(self.domains.clone())
     }
 
-    pub fn sample_from_dir(&mut self, powercap_dir: &Path, now: Instant) -> Option<f32> {
-        let domains = self
-            .domains
-            .get_or_insert_with(|| discover_rapl_packages(powercap_dir));
-        if domains.is_empty() {
+    /// Ingests an off-thread [`RaplReading`] and computes instantaneous average watts since the
+    /// prior sample.
+    pub fn ingest_reading(&mut self, now: Instant, reading: &RaplReading) -> Option<f32> {
+        self.in_flight = false;
+        if self.domains.is_none() {
+            self.domains = Some(Arc::clone(&reading.domains));
+        }
+        if reading.domains.is_empty() || reading.energies_uj.is_empty() {
             return None;
         }
 
-        let mut current = HashMap::with_capacity(domains.len());
-        for d in domains.iter() {
-            if let Some(uj) = read_u64(&d.energy_path) {
-                current.insert(d.key.clone(), uj);
-            }
-        }
-        if current.is_empty() {
-            return None;
+        let mut current = HashMap::with_capacity(reading.energies_uj.len());
+        for (k, uj) in &reading.energies_uj {
+            current.insert(k.clone(), *uj);
         }
 
         let watts = self.prev_sample.as_ref().and_then(|(prev_at, prev_map)| {
@@ -91,7 +132,7 @@ impl CpuPowerTracker {
             }
             let mut total_uj: u64 = 0;
             let mut matched = false;
-            for d in domains.iter() {
+            for d in reading.domains.iter() {
                 let (Some(&cur_uj), Some(&prev_uj)) = (current.get(&d.key), prev_map.get(&d.key))
                 else {
                     continue;

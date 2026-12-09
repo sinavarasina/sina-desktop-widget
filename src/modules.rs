@@ -51,7 +51,12 @@ pub fn build_surfaces(state: &State) -> Surfaces<Msg> {
     if let Some(sprite) = build_desktop_sprite_surface(state) {
         surfaces.push(sprite);
     }
-    surfaces.push(build_main_panel(state));
+    let bar_memo_dep = (
+        state.bar_view_epoch,
+        state.bar_width.to_bits(),
+        state.caffeine_active,
+    );
+    surfaces.push(Surface::memo("bar", &bar_memo_dep, |_| build_main_panel(state)));
     if let Some(tip) = build_tooltip_surface(state) {
         surfaces.push(tip);
     }

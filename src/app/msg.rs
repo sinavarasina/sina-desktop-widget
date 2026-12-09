@@ -17,7 +17,8 @@ use super::disk::DiskMenuAction;
 use super::ipc::{IpcAction, IpcTarget};
 use super::mpris::MprisControlAction;
 use super::quick_menu::PowerAction;
-use super::screenshot::{ScreenshotCommitOutcome, ScreenshotMode};
+use super::screenshot::{ScreenshotCommitOutcome, ScreenshotMode, WindowTarget};
+use super::telemetry::RaplReading;
 use super::telemetry_graph::TelemetryGraphKind;
 use super::toolbox::ToolboxTool;
 #[cfg(test)]
@@ -91,6 +92,10 @@ pub enum Msg {
     ScreenshotCaptured {
         seq: u64,
         frame: Arc<std::result::Result<ScreencopyFrame, String>>,
+    },
+    ScreenshotWindowsLoaded {
+        seq: u64,
+        windows: Arc<Vec<WindowTarget>>,
     },
     ScreenshotCommitted {
         seq: u64,
@@ -280,6 +285,10 @@ pub enum Msg {
         device_id: u32,
     },
     CpuSampled(CpuSnapshot),
+    CpuPowerSampled {
+        now: Instant,
+        reading: Arc<RaplReading>,
+    },
     GpuSampled(GpuSnapshot),
     TelemetryBarPointerDown {
         kind: TelemetryGraphKind,

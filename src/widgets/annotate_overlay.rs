@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use waywi::prelude::*;
 
-use crate::app::annotate::geometry::{draw_eraser_cursor, draw_stroke};
+use crate::app::annotate::geometry::{draw_stroke, draw_stroke_offset};
 use crate::app::annotate::{ANNOTATE_PALETTE, AnnotateTool, SIZE_PRESETS, Stroke};
 use crate::app::state::{HoverTarget, Msg, State};
 use crate::theme::{
@@ -49,8 +49,9 @@ pub fn build_annotate_surface(state: &State) -> Surface<Msg> {
     .key("annotate-committed-canvas")
     .input_enabled(false);
 
-    // Layer 2: Uncached live active stroke & eraser cursor ring (mounted only when needed).
+    // Layer 2a: Tightly-bounded, cache-keyed live active stroke (avoids fullscreen redraws).
     let live_stroke = state.annotate.active_stroke.as_ref().map(|(_, s)| s.clone());
+    // Layer 2b: Lightweight Container circle for the eraser cursor ring (zero fullscreen canvas).
     let eraser_ring = if active
         && (state.annotate.tool == AnnotateTool::Eraser
             || state.annotate.stylus_barrel_eraser
@@ -73,29 +74,55 @@ pub fn build_annotate_surface(state: &State) -> Surface<Msg> {
         .size(Size::fill())
         .child(committed_canvas);
 
-    if live_stroke.is_some() || eraser_ring.is_some() {
-        let live_canvas = Canvas::new(Size::new(w.logical_px(), h.logical_px()), move |painter| {
-            if let Some(ref stroke) = live_stroke {
-                draw_stroke(painter, stroke);
-            }
-            if let Some((x, y, radius, color)) = eraser_ring {
-                draw_eraser_cursor(painter, x, y, radius, color);
-            }
+    if let Some(stroke) = live_stroke {
+        let bx = (stroke.bounds.min_x - 2.0).floor().clamp(0.0, (w - 1.0).max(0.0));
+        let by = (stroke.bounds.min_y - 2.0).floor().clamp(0.0, (h - 1.0).max(0.0));
+        let bx2 = (stroke.bounds.max_x + 2.0).ceil().clamp(bx + 1.0, w);
+        let by2 = (stroke.bounds.max_y + 2.0).ceil().clamp(by + 1.0, h);
+        let bw = (bx2 - bx).max(1.0);
+        let bh = (by2 - by).max(1.0);
+
+        let live_canvas = Canvas::new(Size::new(bw.logical_px(), bh.logical_px()), move |painter| {
+            draw_stroke_offset(painter, &stroke, bx, by);
         })
+        .position(Position::absolute(bx.logical_px(), by.logical_px()))
+        .cache_key(("annotate-live", state.annotate.live_seq, bx.to_bits(), by.to_bits()))
         .key("annotate-live-canvas")
         .input_enabled(false);
         stage = stage.child(live_canvas);
     }
 
+    if let Some((x, y, radius, color)) = eraser_ring {
+        let d = radius * 2.0;
+        stage = stage.child(
+            Container::new()
+                .key("annotate-eraser-ring")
+                .position(Position::absolute(
+                    (x - radius).logical_px(),
+                    (y - radius).logical_px(),
+                ))
+                .size((d.logical_px(), d.logical_px()))
+                .corner_radius(radius.logical_px())
+                .border(1.25.logical_px(), color)
+                .input_enabled(false),
+        );
+    }
+
     if active {
+        let track_pointer_move = state.annotate.active_stroke.is_some()
+            || state.annotate.active_eraser.is_some()
+            || state.annotate.tool == AnnotateTool::Eraser
+            || state.annotate.stylus_barrel_eraser;
         stage = stage
             .cursor(CursorShape::Crosshair)
             .on_pointer_down(|ev| Some(Msg::AnnotatePointerDown(ev)))
-            .on_pointer_move(|ev| Some(Msg::AnnotatePointerMove(ev)))
             .on_pointer_up(|ev| Some(Msg::AnnotatePointerUp(ev)))
             .on_scroll(|sc| Some(Msg::AnnotateScroll(sc)))
             .on_tablet(|ev| Some(Msg::AnnotateTablet(ev)))
             .on_touch(|ev| Some(Msg::AnnotateTouch(ev)));
+        if track_pointer_move {
+            stage = stage.on_pointer_move(|ev| Some(Msg::AnnotatePointerMove(ev)));
+        }
     }
 
     let mut root = stack()
