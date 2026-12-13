@@ -44,7 +44,6 @@ pub enum HoverTarget {
     ClipboardPin(u64),
     ClipboardDelete(u64),
     ClipboardIncognitoToggle,
-    ClipboardCaffeineToggle,
     ClipboardClear,
     PolkitIdentity,
     PolkitToggleEcho,
@@ -105,12 +104,23 @@ pub enum HoverTarget {
     ClockMenu,
     Clock,
     QuickActionIndicator,
+    QuickQsToggle,
     QuickSettingsToggle,
     QuickPowerToggle,
     QuickToolboxToggle,
     ToolboxItem(ToolboxTool),
     QuickPowerAction(PowerAction),
     QuickPowerCancel,
+    QuickPowerBootPrev,
+    QuickPowerBootNext,
+    QuickPowerBootArm,
+    QuickPowerBootNow,
+    QuickPowerBootClear,
+    QsScrollPrev,
+    QsScrollNext,
+    QsTile(usize),
+    QsBrightnessBar,
+    QsBrightnessTarget,
     QuickSprite,
     ZoomHudMinus,
     ZoomHudPlus,
@@ -210,4 +220,40 @@ pub struct TrayMenuPopup {
     pub menu_path: String,
     pub anchor_x: f32,
     pub items: Vec<TrayMenuItem>,
+}
+
+/// Pending asynchronous `com.canonical.dbusmenu` layout fetch triggered on tray right-click.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PendingTrayMenu {
+    pub service: String,
+    pub bus_name: String,
+    pub object_path: String,
+    pub menu_path: String,
+    pub anchor_x: f32,
+}
+
+/// Active pointer-drag session for any interactive slider bar (mixer volume/balance, MPRIS seek,
+/// or Quick Settings brightness).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ActiveSliderDrag {
+    MixerMaster {
+        track_left_x: f32,
+    },
+    MixerStream {
+        id: u32,
+        track_left_x: f32,
+    },
+    MixerCapture {
+        id: u32,
+        track_left_x: f32,
+    },
+    MixerBalance {
+        track_left_x: f32,
+    },
+    MprisSeek {
+        track_left_x: f32,
+    },
+    QsBrightness {
+        track_left_x: f32,
+    },
 }

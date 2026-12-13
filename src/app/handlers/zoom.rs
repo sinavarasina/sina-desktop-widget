@@ -101,6 +101,8 @@ pub fn open_zoom(
     }
 
     let (fx, fy) = resolve_initial_cursor_focus(state, ctx);
+    state.zoom.default_zoom =
+        (f32::from(state.config.general.zoom_default_pct) / 100.0).clamp(1.5, 5.0);
     let seq = state.zoom.begin_capture(
         state.bar_width,
         state.screen_height,

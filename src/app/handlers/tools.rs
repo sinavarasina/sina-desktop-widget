@@ -278,6 +278,8 @@ pub fn open_screenshot(
         ctx.unload_image(old_thumb);
     }
 
+    state.screenshot.copy_to_clipboard = state.config.general.screenshot_copy_default;
+    state.screenshot.save_to_file = state.config.general.screenshot_save_default;
     let (fx, fy) = resolve_initial_cursor_focus(state, ctx);
     let seq = state.screenshot.begin_capture(ScreenshotStart {
         viewport_w: state.bar_width,

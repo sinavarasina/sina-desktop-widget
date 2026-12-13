@@ -148,19 +148,19 @@ fn toolbox_zoom_colorpicker_and_screenshot_ipc_parse_correctly() {
 fn quick_menu_scrollable_action_rail_reveals_toolbox_and_launches_tools() {
     let mut rt = synthetic_rt();
 
-    // Open Quick Menu: default scroll=0 shows [Settings, Power], with Toolbox hidden below.
+    // Open Quick Menu: default scroll=0 shows [QuickSettings, Power], with Toolkit & Config below.
     rt.enqueue(Msg::ClockMenuClick);
     settle_ui_anims(&mut rt);
     assert!(rt.state().quick_menu.is_popup_open());
     assert_eq!(
         rt.state().quick_menu.visible_action_slots(),
-        [QuickActionSlot::Settings, QuickActionSlot::Power]
+        [QuickActionSlot::QuickSettings, QuickActionSlot::Power]
     );
     assert!(!rt.state().quick_menu.has_actions_above());
     assert!(rt.state().quick_menu.has_actions_below());
 
-    // Scroll down on action rail: reveals [Power, Toolbox], with Settings now hidden above.
-    rt.enqueue(Msg::QuickMenuActionScroll(ScrollEvent {
+    // Scroll down on action rail: reveals [Power, Toolbox], with QS above and Config below.
+    let scroll_down = ScrollEvent {
         position: Point::new(20.logical_px(), 120.logical_px()),
         local_position: Point::new(20.logical_px(), 120.logical_px()),
         delta_x: 0.logical_px(),
@@ -171,11 +171,22 @@ fn quick_menu_scrollable_action_rail_reveals_toolbox_and_launches_tools() {
         stop_x: false,
         stop_y: false,
         modifiers: Modifiers::empty(),
-    }));
+    };
+    rt.enqueue(Msg::QuickMenuActionScroll(scroll_down));
     rt.step().unwrap();
     assert_eq!(
         rt.state().quick_menu.visible_action_slots(),
         [QuickActionSlot::Power, QuickActionSlot::Toolbox]
+    );
+    assert!(rt.state().quick_menu.has_actions_above());
+    assert!(rt.state().quick_menu.has_actions_below());
+
+    // Scroll down once more: reveals [Toolbox, Config], at bottom of rail.
+    rt.enqueue(Msg::QuickMenuActionScroll(scroll_down));
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().quick_menu.visible_action_slots(),
+        [QuickActionSlot::Toolbox, QuickActionSlot::Config]
     );
     assert!(rt.state().quick_menu.has_actions_above());
     assert!(!rt.state().quick_menu.has_actions_below());

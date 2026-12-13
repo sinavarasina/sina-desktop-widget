@@ -291,6 +291,40 @@ pub fn handle_bt_popup_scroll(state: &mut State, sc: ScrollEvent) {
 
 pub fn handle_dbus_action_result(state: &mut State, res: DbusActionResult, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
     let had_error = res.error.is_some();
+    if let DbusActionReply::TrayMenu(layout) = res.reply {
+        if let Some(pending) = state.pending_tray_menu.take() {
+            if pending.bus_name == layout.service && pending.menu_path == layout.menu_path {
+                if !layout.items.is_empty() {
+                    state.tray_menu = Some(crate::app::types::TrayMenuPopup {
+                        service: pending.service,
+                        bus_name: pending.bus_name,
+                        menu_path: pending.menu_path,
+                        anchor_x: pending.anchor_x,
+                        items: layout.items,
+                    });
+                } else if let Ok(dbus) = ctx.dbus() {
+                    let _ = dbus
+                        .tray()
+                        .context_menu(&pending.bus_name, &pending.object_path, 0, 0);
+                }
+            } else {
+                state.pending_tray_menu = Some(pending);
+            }
+        }
+        return;
+    }
+    if res.lane == DbusActionLane::Desktop
+        && had_error
+        && let Some(pending) = state.pending_tray_menu.take()
+        && pending.bus_name == res.target
+    {
+        if let Ok(dbus) = ctx.dbus() {
+            let _ = dbus
+                .tray()
+                .context_menu(&pending.bus_name, &pending.object_path, 0, 0);
+        }
+        return;
+    }
     if matches!(
         res.lane,
         DbusActionLane::BluetoothDevice | DbusActionLane::BluetoothAdapter

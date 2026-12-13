@@ -26,12 +26,15 @@ pub fn build_left_modules(state: &State) -> Container<Msg> {
     let mut left_row = row()
         .key("modules-left")
         .size((Length::Auto, BAR_HEIGHT.logical_px()))
-        .align(Align::Center)
-        .child(build_logo(state));
+        .align(Align::Center);
+
+    if w.show_logo {
+        left_row = left_row.child(build_logo(state));
+    }
 
     if w.show_sysinfo && layout.show_sysinfo {
         left_row = left_row.child(build_sysinfo(state));
-    } else {
+    } else if w.show_logo {
         left_row = left_row.child(separator(
             "sep-l-logo-r",
             SepShape::ArrowR,

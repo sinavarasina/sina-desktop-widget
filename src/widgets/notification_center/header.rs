@@ -2,8 +2,9 @@
 
 use waywi::prelude::*;
 
+use crate::app::notifications::NotificationMode;
 use crate::app::state::{HoverTarget, Msg, State};
-use crate::theme::{MANTLE, MAUVE, RED, SUBTEXT1, SURFACE0, font_ui_bold, font_ui_semibold};
+use crate::theme::{MANTLE, MAUVE, PEACH, RED, SUBTEXT1, SURFACE0, font_ui_bold, font_ui_semibold};
 
 pub const HEADER_HEIGHT: f32 = 34.0;
 
@@ -19,6 +20,13 @@ pub fn build_header(state: &State) -> Element<Msg> {
         MANTLE
     };
 
+    let mode = state.notifications.mode;
+    let mode_col = match mode {
+        NotificationMode::Normal => SUBTEXT1,
+        NotificationMode::Silent => PEACH,
+        NotificationMode::Dnd => RED,
+    };
+
     let dnd_btn = row()
         .key("notif-center-dnd")
         .size(Size::auto())
@@ -30,20 +38,12 @@ pub fn build_header(state: &State) -> Element<Msg> {
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::NotifCenterDnd))
         .on_leave(Msg::Leave(HoverTarget::NotifCenterDnd))
-        .on_click(Msg::NotifCenterToggleDnd)
+        .on_click(Msg::NotifCycleMode)
         .child(
-            Text::new(if state.notifications.dnd {
-                "\u{f009b} DND"
-            } else {
-                "\u{f009a} DND"
-            })
-            .font(font_ui_semibold())
-            .font_size(11.logical_px())
-            .color(if state.notifications.dnd {
-                RED
-            } else {
-                SUBTEXT1
-            }),
+            Text::new(format!("{} {}", mode.icon(), mode.label()))
+                .font(font_ui_semibold())
+                .font_size(11.logical_px())
+                .color(mode_col),
         );
 
     let clear_btn = row()

@@ -4,9 +4,11 @@ mod ticker;
 
 use waywi::prelude::*;
 
+use crate::app::notifications::NotificationMode;
 use crate::app::state::{HoverTarget, Msg, State};
 use crate::theme::{
-    BAR_HEIGHT, MANTLE, MAUVE, NOTIF_ICON_SIZE, RED, SUBTEXT1, SURFACE0, font_ui, font_ui_semibold,
+    BAR_HEIGHT, MANTLE, MAUVE, NOTIF_ICON_SIZE, PEACH, RED, SUBTEXT1, SURFACE0, font_ui,
+    font_ui_semibold,
 };
 use crate::widgets::notification_icon::build_notif_icon;
 use crate::widgets::separators::{SepShape, separator};
@@ -34,11 +36,29 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
         .on_pointer_down(|ev| Some(Msg::NotifBarPointerDown(ev)));
 
     if state.notifications.items.is_empty() {
-        pill = pill.child(build_notif_icon(
-            None,
-            state.notifications.dnd,
-            NOTIF_ICON_SIZE,
-        ));
+        let mode = state.notifications.mode;
+        if mode == NotificationMode::Silent {
+            let glyph_px = (NOTIF_ICON_SIZE * 0.65).max(12.0);
+            pill = pill.child(
+                stack()
+                    .size((NOTIF_ICON_SIZE.logical_px(), NOTIF_ICON_SIZE.logical_px()))
+                    .child(
+                        Text::new(mode.icon())
+                            .font(font_ui())
+                            .font_size(glyph_px.logical_px())
+                            .bounds_mode(TextBoundsMode::Optical)
+                            .color(PEACH)
+                            .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                            .anchor(ElementAnchor::Center),
+                    ),
+            );
+        } else {
+            pill = pill.child(build_notif_icon(
+                None,
+                state.notifications.dnd,
+                NOTIF_ICON_SIZE,
+            ));
+        }
     } else {
         for (idx, item) in state
             .notifications
@@ -69,13 +89,19 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
             }),
     );
 
-    if state.notifications.dnd && !state.notifications.items.is_empty() {
+    if state.notifications.mode != NotificationMode::Normal && !state.notifications.items.is_empty() {
+        let mode = state.notifications.mode;
+        let col = if mode == NotificationMode::Dnd {
+            RED
+        } else {
+            PEACH
+        };
         pill = pill.child(
-            Text::new("\u{f009b}")
+            Text::new(mode.icon())
                 .font(font_ui())
                 .font_size(12.logical_px())
                 .bounds_mode(TextBoundsMode::Optical)
-                .color(RED),
+                .color(col),
         );
     }
 

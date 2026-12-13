@@ -65,10 +65,10 @@ pub fn settings_rail_content_height() -> f32 {
 #[must_use]
 pub fn settings_list_content_height(state: &State) -> f32 {
     let (base_rows, subsections): (usize, usize) = match state.settings_ui.active_section {
-        SettingsSection::General => (8, 2),
+        SettingsSection::General => (13, 3),
         SettingsSection::Audio => (6, 2),
         SettingsSection::Desktop => (10, 2),
-        SettingsSection::Bar => (7 + state.config.widgets.right_metrics.len(), 2),
+        SettingsSection::Bar => (10 + state.config.widgets.right_metrics.len(), 2),
     };
 
     let item_count = base_rows + subsections;
@@ -399,6 +399,8 @@ fn build_general_rows(state: &State) -> Vec<Element<Msg>> {
     } else {
         format!("{}s", g.power_countdown_secs)
     };
+    let clip_max_label = format!("{}", g.clipboard_max_items);
+    let zoom_pct_label = format!("{:.1}x", f32::from(g.zoom_default_pct) / 100.0);
     let mut rows = vec![
         subsection_header("gen-clock", "CLOCK & POWER"),
         toggle_row(
@@ -428,6 +430,42 @@ fn build_general_rows(state: &State) -> Vec<Element<Msg>> {
             "Power Countdown",
             &countdown_label,
             SettingStepperId::PowerCountdownSecs,
+        ),
+        subsection_header("gen-clip-tools", "CLIPBOARD & TOOLKIT"),
+        toggle_row(
+            state,
+            60,
+            "Mask Secrets",
+            g.clipboard_mask_secrets,
+            SettingToggleId::ClipboardMaskSecrets,
+        ),
+        stepper_row(
+            state,
+            61,
+            "Clipboard Limit",
+            &clip_max_label,
+            SettingStepperId::ClipboardMaxItems,
+        ),
+        toggle_row(
+            state,
+            62,
+            "Shot Copy Default",
+            g.screenshot_copy_default,
+            SettingToggleId::ScreenshotCopyDefault,
+        ),
+        toggle_row(
+            state,
+            63,
+            "Shot Save Default",
+            g.screenshot_save_default,
+            SettingToggleId::ScreenshotSaveDefault,
+        ),
+        stepper_row(
+            state,
+            64,
+            "Default Zoom",
+            &zoom_pct_label,
+            SettingStepperId::ZoomDefaultPct,
         ),
         subsection_header("gen-cfg", "RUNTIME & CONFIG"),
         dropdown_row(
@@ -663,7 +701,14 @@ fn build_desktop_rows(state: &State) -> Vec<Element<Msg>> {
 fn build_bar_rows(state: &State) -> Vec<Element<Msg>> {
     let w = &state.config.widgets;
     let mut rows = vec![
-        subsection_header("bar-left", "LEFT & UTILITY"),
+        subsection_header("bar-left", "BAR MODULES"),
+        toggle_row(
+            state,
+            39,
+            "Launcher Logo",
+            w.show_logo,
+            SettingToggleId::WidgetLogo,
+        ),
         toggle_row(
             state,
             40,
@@ -694,10 +739,24 @@ fn build_bar_rows(state: &State) -> Vec<Element<Msg>> {
         ),
         toggle_row(
             state,
+            47,
+            "Privacy Pill",
+            w.show_privacy,
+            SettingToggleId::WidgetPrivacy,
+        ),
+        toggle_row(
+            state,
             44,
             "Media (MPRIS)",
             w.show_mpris,
             SettingToggleId::WidgetMpris,
+        ),
+        toggle_row(
+            state,
+            48,
+            "Clipboard",
+            w.show_clipboard,
+            SettingToggleId::WidgetClipboard,
         ),
         toggle_row(
             state,

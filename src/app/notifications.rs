@@ -17,6 +17,7 @@ use crate::app::asset_lru::PathAssetCache;
 
 use icons::resolve_notification_icon;
 pub use sound::{NotificationSoundPlan, play_notification_sound, resolve_notification_sound};
+pub use storage::NotificationMode;
 use storage::{
     MAX_DISK_NOTIFICATIONS, MAX_RAM_NOTIFICATIONS, PersistedStore, StoredNotification,
     clear_icon_cache, default_store_path, load_store_from_disk, save_cached_icon,
@@ -41,6 +42,7 @@ const LIVE_UID_FALLBACK_BASE: u32 = 0x4000_0000;
 pub struct NotificationStore {
     pub items: Vec<NotificationItem>,
     pub total_count: usize,
+    pub mode: NotificationMode,
     pub dnd: bool,
     pub center_anim: RevealAnim,
     pub marquee_tick: u32,
@@ -83,10 +85,17 @@ impl NotificationStore {
             }
         }
 
+        let mode = persisted.mode.unwrap_or(if persisted.dnd {
+            NotificationMode::Dnd
+        } else {
+            NotificationMode::Normal
+        });
+
         Self {
             items: in_ram,
             total_count,
-            dnd: persisted.dnd,
+            mode,
+            dnd: mode == NotificationMode::Dnd,
             center_anim: RevealAnim::popup(),
             marquee_tick: 0,
             scroll_index: 0,
@@ -121,7 +130,7 @@ impl NotificationStore {
         sounds: &mut crate::app::sounds::SoundEngine,
         ctx: &mut EffectCtx<'_, crate::app::msg::Msg>,
     ) {
-        let sound_plan = resolve_notification_sound(&notif, self.dnd);
+        let sound_plan = resolve_notification_sound(&notif, self.mutes_sounds());
         play_notification_sound(&sound_plan, sounds, ctx);
         self.last_sound_plan = sound_plan;
 
@@ -145,7 +154,7 @@ impl NotificationStore {
             ctx,
         );
 
-        if !self.dnd {
+        if !self.suppresses_popups() {
             self.active_ticker = Some(IncomingTicker::from_notification(
                 &notif.summary,
                 &notif.body,
@@ -395,15 +404,43 @@ impl NotificationStore {
         self.persist();
     }
 
-    pub fn toggle_dnd(&mut self, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
-        self.dnd = !self.dnd;
-        if self.dnd {
+    #[must_use]
+    pub const fn mutes_sounds(&self) -> bool {
+        self.dnd || self.mode.mutes_sounds()
+    }
+
+    #[must_use]
+    pub const fn suppresses_popups(&self) -> bool {
+        self.dnd || self.mode.suppresses_popups()
+    }
+
+    pub fn set_mode(&mut self, mode: NotificationMode, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
+        self.mode = mode;
+        self.dnd = mode == NotificationMode::Dnd;
+        if self.suppresses_popups() {
             self.active_ticker = None;
-            if let Ok(player) = ctx.player() {
-                player.stop_all();
-            }
+        }
+        if self.mutes_sounds()
+            && let Ok(player) = ctx.player()
+        {
+            player.stop_all();
         }
         self.persist();
+    }
+
+    pub fn cycle_mode(&mut self, ctx: &EffectCtx<'_, crate::app::msg::Msg>) -> NotificationMode {
+        let next = self.mode.next();
+        self.set_mode(next, ctx);
+        next
+    }
+
+    pub fn toggle_dnd(&mut self, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
+        let next = if self.dnd {
+            NotificationMode::Normal
+        } else {
+            NotificationMode::Dnd
+        };
+        self.set_mode(next, ctx);
     }
 
     pub fn step_ticker(&mut self) {
@@ -424,6 +461,7 @@ impl NotificationStore {
             &self.store_path,
             &PersistedStore {
                 dnd: self.dnd,
+                mode: Some(self.mode),
                 items: all,
             },
         );

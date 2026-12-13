@@ -233,6 +233,8 @@ pub enum PowerAction {
     PowerOff,
     Reboot,
     RebootToFirmware,
+    BootMenu,
+    RebootToEntry,
     SoftReboot,
     Suspend,
     Hibernate,
@@ -243,10 +245,11 @@ pub enum PowerAction {
 }
 
 impl PowerAction {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::PowerOff,
         Self::Reboot,
         Self::RebootToFirmware,
+        Self::BootMenu,
         Self::SoftReboot,
         Self::Suspend,
         Self::Hibernate,
@@ -262,6 +265,8 @@ impl PowerAction {
             Self::PowerOff => "\u{f011}",
             Self::Reboot => "\u{f021}",
             Self::RebootToFirmware => "\u{f2db}",
+            Self::BootMenu => "\u{f0cb}",
+            Self::RebootToEntry => "\u{f109}",
             Self::SoftReboot => "\u{f0e2}",
             Self::Suspend => "\u{f186}",
             Self::Hibernate => "\u{f2dc}",
@@ -278,6 +283,8 @@ impl PowerAction {
             Self::PowerOff => "Power Off",
             Self::Reboot => "Reboot",
             Self::RebootToFirmware => "UEFI Setup",
+            Self::BootMenu => "Boot Menu",
+            Self::RebootToEntry => "Boot Entry",
             Self::SoftReboot => "Soft Reboot",
             Self::Suspend => "Suspend",
             Self::Hibernate => "Hibernate",
@@ -292,8 +299,8 @@ impl PowerAction {
     pub const fn accent(self) -> Color {
         match self {
             Self::PowerOff | Self::Halt => RED,
-            Self::Reboot | Self::SoftReboot => MAUVE,
-            Self::RebootToFirmware | Self::Suspend | Self::Hibernate => BLUE,
+            Self::Reboot | Self::SoftReboot | Self::RebootToEntry => MAUVE,
+            Self::RebootToFirmware | Self::BootMenu | Self::Suspend | Self::Hibernate => BLUE,
             Self::HybridSleep | Self::SuspendThenHibernate => SUBTEXT1,
             Self::Logout => TEXT,
         }
@@ -305,6 +312,8 @@ impl PowerAction {
             Self::PowerOff => caps.power_off,
             Self::Reboot => caps.reboot,
             Self::RebootToFirmware => caps.reboot_to_firmware_setup,
+            Self::BootMenu => caps.reboot_to_boot_loader_menu,
+            Self::RebootToEntry => caps.reboot_to_boot_loader_entry,
             Self::SoftReboot => caps.soft_reboot,
             Self::Suspend => caps.suspend,
             Self::Hibernate => caps.hibernate,
@@ -341,23 +350,38 @@ pub const POWER_COUNTDOWN_SECS: u8 = 3;
 /// Action rail slots displayed in a scrollable 2-slot vertical window inside Quick Menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuickActionSlot {
-    Settings,
+    QuickSettings,
     Power,
     Toolbox,
+    Config,
 }
 
 impl QuickActionSlot {
-    pub const ALL: [Self; 3] = [Self::Settings, Self::Power, Self::Toolbox];
+    pub const ALL: [Self; 4] = [
+        Self::QuickSettings,
+        Self::Power,
+        Self::Toolbox,
+        Self::Config,
+    ];
     pub const VISIBLE: usize = 2;
 }
 
 pub struct QuickMenuState {
     pub popup_anim: RevealAnim,
+    pub quick_settings_open: bool,
     pub power_menu_open: bool,
     pub settings_open: bool,
     pub toolbox_open: bool,
     /// Scroll window offset (`0..=max_action_scroll()`) into [`QuickActionSlot::ALL`].
     pub action_scroll: usize,
+    /// Horizontal scroll offset (logical px) for the Quick Settings tile deck.
+    pub qs_scroll_x: f32,
+    /// Active display brightness target index across internal backlights + external DDC monitors.
+    pub brightness_target_idx: usize,
+    /// Selected index into `logind.boot_loader_entries` for one-shot next-boot control.
+    pub boot_entry_idx: usize,
+    /// Marquee tick counter for long `boot_loader_entries` names inside the Power card.
+    pub boot_marquee_tick: u32,
     pub pending_power: Option<PendingPowerAction>,
     pub logind: LogindSnapshot,
     pub power_error: Option<String>,
@@ -380,10 +404,15 @@ impl Default for QuickMenuState {
 
         Self {
             popup_anim: RevealAnim::popup(),
+            quick_settings_open: false,
             power_menu_open: false,
             settings_open: false,
             toolbox_open: false,
             action_scroll: 0,
+            qs_scroll_x: 0.0,
+            brightness_target_idx: 0,
+            boot_entry_idx: 0,
+            boot_marquee_tick: 0,
             pending_power: None,
             logind: LogindSnapshot::default(),
             power_error: None,
@@ -503,6 +532,7 @@ impl QuickMenuState {
 
     pub fn close_popup(&mut self) {
         self.popup_anim.set_open(false);
+        self.quick_settings_open = false;
         self.power_menu_open = false;
         self.settings_open = false;
         self.toolbox_open = false;
@@ -513,6 +543,7 @@ impl QuickMenuState {
     /// Instantly hides Quick Menu without closing animation (prevents fading UI in screencopy).
     pub fn close_popup_immediate(&mut self) {
         self.popup_anim = RevealAnim::popup();
+        self.quick_settings_open = false;
         self.power_menu_open = false;
         self.settings_open = false;
         self.toolbox_open = false;
@@ -532,11 +563,23 @@ impl QuickMenuState {
         self.pending_power = None;
     }
 
+    pub fn toggle_quick_settings(&mut self) {
+        self.quick_settings_open = !self.quick_settings_open;
+        if self.quick_settings_open {
+            self.power_menu_open = false;
+            self.settings_open = false;
+            self.toolbox_open = false;
+        }
+        self.power_error = None;
+    }
+
     pub fn toggle_power_menu(&mut self) {
         self.power_menu_open = !self.power_menu_open;
         if self.power_menu_open {
+            self.quick_settings_open = false;
             self.settings_open = false;
             self.toolbox_open = false;
+            self.boot_marquee_tick = 0;
         }
         self.power_error = None;
     }
@@ -544,6 +587,7 @@ impl QuickMenuState {
     pub fn toggle_settings_menu(&mut self) {
         self.settings_open = !self.settings_open;
         if self.settings_open {
+            self.quick_settings_open = false;
             self.power_menu_open = false;
             self.toolbox_open = false;
         }
@@ -553,11 +597,48 @@ impl QuickMenuState {
     pub fn toggle_toolbox_menu(&mut self) {
         self.toolbox_open = !self.toolbox_open;
         if self.toolbox_open {
+            self.quick_settings_open = false;
             self.settings_open = false;
             self.power_menu_open = false;
-            self.action_scroll = Self::max_action_scroll();
         }
         self.power_error = None;
+    }
+
+    #[must_use]
+    pub fn has_boot_loader_entries(&self) -> bool {
+        !self.logind.boot_loader_entries.is_empty()
+            && self
+                .logind
+                .power_capabilities
+                .reboot_to_boot_loader_entry
+                .is_supported()
+    }
+
+    #[must_use]
+    pub fn selected_boot_entry(&self) -> Option<&str> {
+        let len = self.logind.boot_loader_entries.len();
+        if len == 0 {
+            return None;
+        }
+        Some(self.logind.boot_loader_entries[self.boot_entry_idx % len].as_str())
+    }
+
+    pub fn cycle_boot_entry(&mut self, delta: i32) {
+        let len = self.logind.boot_loader_entries.len();
+        if len <= 1 || delta == 0 {
+            return;
+        }
+        let cur = self.boot_entry_idx % len;
+        self.boot_entry_idx = if delta > 0 {
+            (cur + 1) % len
+        } else {
+            (cur + len - 1) % len
+        };
+        self.boot_marquee_tick = 0;
+    }
+
+    pub fn advance_boot_marquee(&mut self) {
+        self.boot_marquee_tick = self.boot_marquee_tick.wrapping_add(1);
     }
 
     #[must_use]
@@ -636,17 +717,17 @@ mod tests {
 
     #[test]
     fn supported_power_actions_filters_by_real_logind_capabilities() {
-        let caps = LogindPowerCapabilities {
-            power_off: PowerActionSupport::Yes,
-            reboot: PowerActionSupport::Challenge,
-            reboot_to_firmware_setup: PowerActionSupport::No,
-            suspend: PowerActionSupport::Yes,
-            hibernate: PowerActionSupport::NotAvailable,
-            hybrid_sleep: PowerActionSupport::NotAvailable,
-            suspend_then_hibernate: PowerActionSupport::No,
-            soft_reboot: PowerActionSupport::Yes,
-            halt: PowerActionSupport::NotAvailable,
-        };
+        let mut caps = LogindPowerCapabilities::default();
+        caps.power_off = PowerActionSupport::Yes;
+        caps.reboot = PowerActionSupport::Challenge;
+        caps.reboot_to_firmware_setup = PowerActionSupport::No;
+        caps.reboot_to_boot_loader_menu = PowerActionSupport::NotAvailable;
+        caps.suspend = PowerActionSupport::Yes;
+        caps.hibernate = PowerActionSupport::NotAvailable;
+        caps.hybrid_sleep = PowerActionSupport::NotAvailable;
+        caps.suspend_then_hibernate = PowerActionSupport::No;
+        caps.soft_reboot = PowerActionSupport::Yes;
+        caps.halt = PowerActionSupport::NotAvailable;
 
         let actions = PowerAction::supported_actions(&caps);
         let kinds: Vec<PowerAction> = actions.iter().map(|(a, _)| *a).collect();

@@ -331,20 +331,19 @@ fn clock_hover_reveals_menu_and_opens_quick_status_with_sprite_and_power_strip()
     assert!((rt.state().clock_menu_anim.progress() - 1.0).abs() < 1e-4);
 
     // Populate real logind capabilities and click the Clock Menu button.
-    rt.enqueue(Msg::LogindEvent(LogindEvent::Snapshot(LogindSnapshot {
-        power_capabilities: LogindPowerCapabilities {
-            power_off: PowerActionSupport::Yes,
-            reboot: PowerActionSupport::Yes,
-            reboot_to_firmware_setup: PowerActionSupport::Challenge,
-            suspend: PowerActionSupport::Yes,
-            hibernate: PowerActionSupport::NotAvailable,
-            hybrid_sleep: PowerActionSupport::NotAvailable,
-            suspend_then_hibernate: PowerActionSupport::NotAvailable,
-            soft_reboot: PowerActionSupport::Yes,
-            halt: PowerActionSupport::No,
-        },
-        ..LogindSnapshot::default()
-    })));
+    let mut caps = LogindPowerCapabilities::default();
+    caps.power_off = PowerActionSupport::Yes;
+    caps.reboot = PowerActionSupport::Yes;
+    caps.reboot_to_firmware_setup = PowerActionSupport::Challenge;
+    caps.suspend = PowerActionSupport::Yes;
+    caps.hibernate = PowerActionSupport::NotAvailable;
+    caps.hybrid_sleep = PowerActionSupport::NotAvailable;
+    caps.suspend_then_hibernate = PowerActionSupport::NotAvailable;
+    caps.soft_reboot = PowerActionSupport::Yes;
+    caps.halt = PowerActionSupport::No;
+    let mut snap = LogindSnapshot::default();
+    snap.power_capabilities = caps;
+    rt.enqueue(Msg::LogindEvent(LogindEvent::Snapshot(Box::new(snap))));
     rt.enqueue(Msg::ClockMenuClick);
     settle_ui_anims(&mut rt);
 
@@ -1930,4 +1929,264 @@ fn config_toml_hot_reload_applies_live_and_ignores_unchanged_or_deleted() {
     assert_eq!(rt.state().visualizer.mode, VisualizerMode::Oscilloscope);
 
     let _ = std::fs::remove_file(&cfg_path);
+}
+
+#[test]
+fn notification_mode_cycles_off_no_sound_and_dnd() {
+    use crate::app::notifications::{NotificationMode, NotificationSoundPlan};
+    let mut rt = synthetic_rt();
+    assert_eq!(rt.state().notifications.mode, NotificationMode::Normal);
+    assert!(!rt.state().notifications.mutes_sounds());
+    assert!(!rt.state().notifications.suppresses_popups());
+
+    // Normal -> Silent (No Sound Only): popups still appear, sound muted.
+    rt.enqueue(Msg::NotifCycleMode);
+    rt.step().unwrap();
+    assert_eq!(rt.state().notifications.mode, NotificationMode::Silent);
+    assert!(rt.state().notifications.mutes_sounds());
+    assert!(!rt.state().notifications.suppresses_popups());
+    assert!(!rt.state().notifications.dnd);
+
+    rt.enqueue(Msg::NotificationEvent(Box::new(
+        NotificationEvent::Received(Box::new(DesktopNotification {
+            id: 701,
+            app_name: String::from("Mail"),
+            summary: String::from("Silent popup test"),
+            body: String::from("Popup should still show"),
+            ..DesktopNotification::default()
+        })),
+    )));
+    rt.step().unwrap();
+    assert!(
+        rt.state().notifications.active_ticker.is_some(),
+        "No Sound Only mode must keep incoming popup ticker visible"
+    );
+    assert_eq!(
+        rt.state().notifications.last_sound_plan,
+        NotificationSoundPlan::Silent
+    );
+
+    // Silent -> DND: both popups and sounds suppressed.
+    rt.enqueue(Msg::NotifCycleMode);
+    rt.step().unwrap();
+    assert_eq!(rt.state().notifications.mode, NotificationMode::Dnd);
+    assert!(rt.state().notifications.mutes_sounds());
+    assert!(rt.state().notifications.suppresses_popups());
+    assert!(rt.state().notifications.dnd);
+    assert!(rt.state().notifications.active_ticker.is_none());
+
+    // DND -> Normal
+    rt.enqueue(Msg::NotifCycleMode);
+    rt.step().unwrap();
+    assert_eq!(rt.state().notifications.mode, NotificationMode::Normal);
+    assert!(!rt.state().notifications.dnd);
+}
+
+#[test]
+fn quick_settings_panel_horizontal_scroll_and_brightness_drag() {
+    use waywi::system::{BacklightDevice, BrightnessSnapshot};
+    let mut rt = synthetic_rt();
+
+    rt.enqueue(Msg::ClockMenuClick);
+    settle_ui_anims(&mut rt);
+    rt.enqueue(Msg::QuickMenuToggleQs);
+    rt.step().unwrap();
+    assert!(rt.state().quick_menu.quick_settings_open);
+
+    // Populate a synthetic backlight device and render QS panel cleanly.
+    rt.enqueue(Msg::BrightnessSampled(BrightnessSnapshot {
+        backlights: vec![BacklightDevice {
+            name: String::from("intel_backlight"),
+            path: std::path::PathBuf::from("/sys/class/backlight/intel_backlight"),
+            brightness: 500,
+            actual_brightness: 500,
+            max_brightness: 1000,
+            device_type: Some(String::from("raw")),
+        }],
+        external_monitors: Vec::new(),
+    }));
+    rt.step().unwrap();
+    let buf = rt
+        .rendered_buffer("bar-quick-menu")
+        .expect("bar-quick-menu renders Quick Settings panel");
+    assert!(buf.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
+
+    // Horizontal scrolling shifts qs_scroll_x forward and back.
+    rt.enqueue(Msg::QsPageStep(1));
+    rt.step().unwrap();
+    assert!(rt.state().quick_menu.qs_scroll_x > 0.0);
+    rt.enqueue(Msg::QsPageStep(-1));
+    rt.step().unwrap();
+    assert!(rt.state().quick_menu.qs_scroll_x.abs() < 1e-3);
+
+    // Draggable brightness bar updates optimistic backlight level when dragging INSIDE the popup box.
+    let track_w = crate::widgets::quick_menu::quick_settings::QS_BRIGHTNESS_TRACK_W;
+    let track_left_x = 1560.0;
+    let press_ev = PointerEvent {
+        position: Point::new((track_left_x + track_w * 0.25).logical_px(), 360.logical_px()),
+        local_position: Point::new((track_w * 0.25).logical_px(), 12.logical_px()),
+        button: Some(MouseButton::Left),
+        modifiers: Modifiers::empty(),
+    };
+    rt.enqueue(Msg::QsBrightnessPointerDown(press_ev));
+    rt.step().unwrap();
+    assert!(rt.state().active_drag.is_some());
+    assert!((rt.state().brightness.as_ref().unwrap().backlights[0].percent() - 25.0).abs() < 1.0);
+
+    // Move cursor directly INSIDE the Quick Menu popup bounds — top-most drag-capture layer must receive it!
+    assert!(rt.pointer_move_surface_point(
+        "bar-quick-menu",
+        track_left_x + track_w * 0.80,
+        360.0,
+    ));
+    rt.step().unwrap();
+    assert!((rt.state().brightness.as_ref().unwrap().backlights[0].percent() - 80.0).abs() < 1.0);
+
+    rt.enqueue(Msg::SliderDragEnd(PointerEvent {
+        position: Point::new((track_left_x + track_w * 0.80).logical_px(), 360.logical_px()),
+        local_position: Point::new((track_w * 0.80).logical_px(), 12.logical_px()),
+        button: Some(MouseButton::Left),
+        modifiers: Modifiers::empty(),
+    }));
+    rt.step().unwrap();
+    assert!(rt.state().active_drag.is_none());
+}
+
+#[test]
+fn draggable_mixer_volume_and_mpris_seek_sliders() {
+    let mut rt = synthetic_rt();
+
+    // Seed audio snapshot with default sink at 40%.
+    let snap = AudioSnapshot {
+        default_sink_id: Some(1),
+        sinks: vec![AudioDevice {
+            id: 1,
+            name: String::from("alsa_output.test"),
+            description: String::from("Test Speakers"),
+            is_default: true,
+            volume: AudioVolume {
+                linear: 0.4,
+                db: Some(0.0),
+                muted: false,
+                channels: vec![0.4, 0.4],
+                channel_map: vec![
+                    AudioChannelPosition::FrontLeft,
+                    AudioChannelPosition::FrontRight,
+                ],
+            },
+            ports: Vec::new(),
+            active_port: None,
+        }],
+        ..AudioSnapshot::default()
+    };
+    rt.enqueue(Msg::AudioUpdated(std::sync::Arc::new(snap)));
+    rt.step().unwrap();
+
+    // Press -> Drag -> Release on master track updates volume continuously and clears active_drag.
+    let w = crate::theme::MIXER_TRACK_WIDTH;
+    rt.enqueue(Msg::MixerMasterSeekClick(PointerEvent {
+        position: Point::new((200.0 + w * 0.5).logical_px(), 100.logical_px()),
+        local_position: Point::new((w * 0.5).logical_px(), 6.logical_px()),
+        button: Some(MouseButton::Left),
+        modifiers: Modifiers::empty(),
+    }));
+    rt.step().unwrap();
+    assert!(rt.state().active_drag.is_some());
+    assert!((rt.state().audio.as_ref().unwrap().sinks[0].volume.linear - 0.5).abs() < 0.02);
+
+    rt.enqueue(Msg::SliderDragMove(PointerEvent {
+        position: Point::new((200.0 + w * 0.85).logical_px(), 100.logical_px()),
+        local_position: Point::new((w * 0.85).logical_px(), 6.logical_px()),
+        button: None,
+        modifiers: Modifiers::empty(),
+    }));
+    rt.step().unwrap();
+    assert!((rt.state().audio.as_ref().unwrap().sinks[0].volume.linear - 0.85).abs() < 0.02);
+
+    rt.enqueue(Msg::SliderDragEnd(PointerEvent {
+        position: Point::new((200.0 + w * 0.90).logical_px(), 100.logical_px()),
+        local_position: Point::new((w * 0.90).logical_px(), 6.logical_px()),
+        button: Some(MouseButton::Left),
+        modifiers: Modifiers::empty(),
+    }));
+    rt.step().unwrap();
+    assert!(rt.state().active_drag.is_none());
+    assert!((rt.state().audio.as_ref().unwrap().sinks[0].volume.linear - 0.90).abs() < 0.02);
+}
+
+#[test]
+fn logind_boot_loader_entries_and_expanded_config_round_trip() {
+    use crate::app::config::{SettingStepperId, SettingToggleId, WidgetConfig};
+    use crate::app::quick_menu::PowerAction;
+    let mut rt = synthetic_rt();
+
+    // Feed logind snapshot with BootLoaderEntries + BootMenu/BootEntry capabilities.
+    let mut caps = LogindPowerCapabilities::default();
+    caps.power_off = PowerActionSupport::Yes;
+    caps.reboot = PowerActionSupport::Yes;
+    caps.reboot_to_boot_loader_menu = PowerActionSupport::Yes;
+    caps.reboot_to_boot_loader_entry = PowerActionSupport::Yes;
+    let mut snap = LogindSnapshot::default();
+    snap.power_capabilities = caps;
+    snap.boot_loader_entries = vec![
+        String::from("gentoo-6.12.conf"),
+        String::from("windows.conf"),
+    ];
+    rt.enqueue(Msg::LogindEvent(LogindEvent::Snapshot(Box::new(snap))));
+    rt.enqueue(Msg::ClockMenuClick);
+    settle_ui_anims(&mut rt);
+    rt.enqueue(Msg::QuickMenuTogglePower);
+    rt.step().unwrap();
+
+    assert!(rt.state().quick_menu.has_boot_loader_entries());
+    assert_eq!(
+        rt.state().quick_menu.selected_boot_entry(),
+        Some("gentoo-6.12.conf")
+    );
+    rt.enqueue(Msg::QuickMenuBootEntryCycle(1));
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().quick_menu.selected_boot_entry(),
+        Some("windows.conf")
+    );
+    rt.enqueue(Msg::QuickMenuBootEntryArm);
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().quick_menu.logind.reboot_to_boot_loader_entry.as_deref(),
+        Some("windows.conf")
+    );
+    rt.enqueue(Msg::QuickMenuPowerAction(PowerAction::RebootToEntry));
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().quick_menu.pending_power.map(|p| p.action),
+        Some(PowerAction::RebootToEntry)
+    );
+    rt.enqueue(Msg::QuickMenuBootEntryClear);
+    rt.step().unwrap();
+    assert!(rt.state().quick_menu.logind.reboot_to_boot_loader_entry.is_none());
+
+    // Expanded Config toggles & steppers round-trip cleanly via TOML.
+    rt.enqueue(Msg::SettingsToggle(SettingToggleId::WidgetClipboard));
+    rt.enqueue(Msg::SettingsToggle(SettingToggleId::WidgetPrivacy));
+    rt.enqueue(Msg::SettingsToggle(SettingToggleId::WidgetLogo));
+    rt.enqueue(Msg::SettingsToggle(SettingToggleId::ClipboardMaskSecrets));
+    rt.enqueue(Msg::SettingsStep {
+        id: SettingStepperId::ClipboardMaxItems,
+        delta: 2,
+    });
+    rt.enqueue(Msg::SettingsStep {
+        id: SettingStepperId::ZoomDefaultPct,
+        delta: 1,
+    });
+    rt.step().unwrap();
+    assert!(!rt.state().config.widgets.show_clipboard);
+    assert!(!rt.state().config.widgets.show_privacy);
+    assert!(!rt.state().config.widgets.show_logo);
+    assert!(!rt.state().clipboard.mask_secrets);
+    assert_eq!(rt.state().clipboard.max_entries, 50);
+    assert_eq!(rt.state().config.general.zoom_default_pct, 260);
+
+    let toml = rt.state().config.to_toml();
+    let parsed = WidgetConfig::from_toml(&toml);
+    assert_eq!(parsed, rt.state().config);
 }

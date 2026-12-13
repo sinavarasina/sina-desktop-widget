@@ -79,6 +79,8 @@ pub struct ZoomState {
     pub zoom: f32,
     /// Desired zoom factor.
     pub target_zoom: f32,
+    /// Configured default zoom target on open (`1.5..=5.0`).
+    pub default_zoom: f32,
     /// Last `cursor:zoom_factor` sent to Hyprland in Live mode (avoids redundant IPC writes).
     pub live_last_pushed_zoom: f32,
     /// Current animated camera center in world coordinates (`0..viewport_w`, `0..viewport_h`).
@@ -118,6 +120,7 @@ impl Default for ZoomState {
             viewport_h: 1080.0,
             zoom: MIN_ZOOM,
             target_zoom: MIN_ZOOM,
+            default_zoom: DEFAULT_ZOOM,
             live_last_pushed_zoom: MIN_ZOOM,
             cam_x: 960.0,
             cam_y: 540.0,
@@ -275,7 +278,7 @@ impl ZoomState {
             self.zoom = MIN_ZOOM;
             self.cam_x = w * 0.5;
             self.cam_y = h * 0.5;
-            self.target_zoom = DEFAULT_ZOOM;
+            self.target_zoom = self.default_zoom.clamp(MIN_ZOOM + 0.1, MAX_ZOOM);
             let (tx, ty) = clamp_camera(
                 self.initial_focus.0,
                 self.initial_focus.1,
@@ -390,7 +393,7 @@ impl ZoomState {
             self.target_cam_x = w * 0.5;
             self.target_cam_y = h * 0.5;
         } else {
-            self.target_zoom = DEFAULT_ZOOM;
+            self.target_zoom = self.default_zoom.clamp(MIN_ZOOM + 0.1, MAX_ZOOM);
             let (fx, fy) = self.cursor_pos.unwrap_or((w * 0.5, h * 0.5));
             let (cx, cy) = clamp_camera(fx, fy, self.target_zoom, w, h);
             self.target_cam_x = cx;

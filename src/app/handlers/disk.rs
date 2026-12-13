@@ -12,7 +12,7 @@ pub fn handle_udisks_updated(state: &mut State, snap: UDisksSnapshot, ctx: &Effe
     state.disk_ui.clear_settled_pending(&snap);
     state
         .sounds
-        .observe_udisks(&snap, state.notifications.dnd, ctx);
+        .observe_udisks(&snap, state.notifications.mutes_sounds(), ctx);
     state.udisks = snap;
 }
 
@@ -27,10 +27,7 @@ pub fn handle_disk_bar_pointer(state: &mut State, ev: PointerEvent, ctx: &Effect
                 close_other_overlays(state, Some("disk"));
                 if state.udisks.block_devices.is_empty()
                     && let Ok(dbus) = ctx.dbus()
-                    && let Ok(snap) = dbus
-                        .udisks()
-                        .cached_snapshot()
-                        .map_or_else(|| dbus.udisks().snapshot_blocking(), Ok)
+                    && let Some(snap) = dbus.udisks().cached_snapshot()
                 {
                     state.udisks = snap;
                 }
@@ -53,10 +50,7 @@ pub fn handle_disk_bar_pointer(state: &mut State, ev: PointerEvent, ctx: &Effect
 pub fn handle_disk_refresh(state: &mut State, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
     state.disk_ui.last_error = None;
     if let Ok(dbus) = ctx.dbus()
-        && let Ok(snap) = dbus
-            .udisks()
-            .cached_snapshot()
-            .map_or_else(|| dbus.udisks().snapshot_blocking(), Ok)
+        && let Some(snap) = dbus.udisks().cached_snapshot()
     {
         state.disk_ui.clear_settled_pending(&snap);
         state.udisks = snap;

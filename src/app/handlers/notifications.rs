@@ -18,7 +18,7 @@ pub fn handle_notification_event(
 ) {
     match ev {
         NotificationEvent::Received(notif) => {
-            let dnd = state.notifications.dnd;
+            let suppress_popups = state.notifications.suppresses_popups();
             state.notifications.push_incoming(
                 *notif,
                 &mut state.icon_lookup,
@@ -26,7 +26,7 @@ pub fn handle_notification_event(
                 &mut state.sounds,
                 ctx,
             );
-            if !dnd && state.config.sprite.mouth_on_notification {
+            if !suppress_popups && state.config.sprite.mouth_on_notification {
                 state.desktop_sprite.trigger_mouth_react();
             }
         }
@@ -54,8 +54,8 @@ pub fn handle_notif_bar_pointer(state: &mut State, ev: PointerEvent, ctx: &mut E
             }
         }
         Some(MouseButton::Right) => {
-            state.notifications.toggle_dnd(ctx);
-            if !state.notifications.dnd {
+            let next = state.notifications.cycle_mode(ctx);
+            if !next.mutes_sounds() {
                 state.play_sound(SoundCue::ToggleOn, ctx);
             }
         }

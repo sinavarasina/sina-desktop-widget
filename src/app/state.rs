@@ -6,10 +6,10 @@ use std::time::{Duration, Instant, SystemTime};
 
 use waywi::desktop::icons::XdgIconLookup;
 use waywi::prelude::*;
-use waywi::dbus::TrayStatus;
+use waywi::dbus::{PowerProfileSnapshot, TrayStatus};
 use waywi::system::{
-    CpuSnapshot, DiskMount, DiskSnapshot, GpuSnapshot, LocalDateTime, MemorySnapshot,
-    NetworkSnapshot, TimeFormat, shift_year_month,
+    BrightnessSnapshot, CpuSnapshot, DiskMount, DiskSnapshot, GpuSnapshot, LocalDateTime,
+    MemorySnapshot, NetworkSnapshot, TimeFormat, shift_year_month,
 };
 
 use super::anim::RevealAnim;
@@ -39,7 +39,9 @@ pub use super::telemetry::CpuPowerTracker;
 pub use super::telemetry_graph::{TelemetryGraphKind, TelemetryGraphState};
 pub use super::tray_cache::resolve_tray_icon;
 use super::tray_cache::upsert_tray_entry_into;
-pub use super::types::{AudioControlTarget, HoverTarget, TrayEntry, TrayMenuPopup};
+pub use super::types::{
+    ActiveSliderDrag, AudioControlTarget, HoverTarget, PendingTrayMenu, TrayEntry, TrayMenuPopup,
+};
 pub use super::visualizer::VisualizerState;
 pub use super::window_info::WindowInfoState;
 pub use super::zoom::ZoomState;
@@ -83,6 +85,10 @@ pub struct State {
 
     pub tray_items: Vec<TrayEntry>,
     pub tray_menu: Option<TrayMenuPopup>,
+    pub pending_tray_menu: Option<PendingTrayMenu>,
+    pub active_drag: Option<ActiveSliderDrag>,
+    pub brightness: Option<BrightnessSnapshot>,
+    pub power_profiles: Option<PowerProfileSnapshot>,
     pub blink_phase: bool,
 
     pub audio: Option<Arc<AudioSnapshot>>,
@@ -147,9 +153,10 @@ impl State {
         ResponsiveLayout::for_viewport(self.bar_width, self.screen_height)
     }
 
-    /// Plays a standard XDG Sound Theme cue via the O(1)-cached [`SoundEngine`], honoring DND.
+    /// Plays a standard XDG Sound Theme cue via the O(1)-cached [`SoundEngine`], honoring DND / No Sound.
     pub fn play_sound(&mut self, cue: SoundCue, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
-        self.sounds.play(cue, self.notifications.dnd, ctx);
+        self.sounds
+            .play(cue, self.notifications.mutes_sounds(), ctx);
     }
 
     #[must_use]

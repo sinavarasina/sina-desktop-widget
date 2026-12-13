@@ -23,25 +23,15 @@ pub fn handle_mpris_event(state: &mut State, ev: MprisEvent, ctx: &mut EffectCtx
                 .upsert_player(*snap, &mut state.path_asset_cache, ctx);
         }
         MprisEvent::PlayerAdded { service_name } => {
-            if let Ok(dbus) = ctx.dbus() {
-                let mpris = dbus.mpris();
-                let snap = mpris
+            if let Ok(dbus) = ctx.dbus()
+                && let Some(snap) = dbus
+                    .mpris()
                     .cached_snapshots()
                     .and_then(|list| list.into_iter().find(|s| s.service_name == service_name))
-                    .map_or_else(
-                        || {
-                            mpris
-                                .snapshots_blocking()
-                                .ok()
-                                .and_then(|list| list.into_iter().find(|s| s.service_name == service_name))
-                        },
-                        Some,
-                    );
-                if let Some(snap) = snap {
-                    state
-                        .mpris
-                        .upsert_player(snap, &mut state.path_asset_cache, ctx);
-                }
+            {
+                state
+                    .mpris
+                    .upsert_player(snap, &mut state.path_asset_cache, ctx);
             }
         }
         MprisEvent::PlayerRemoved { service_name } => {
@@ -173,15 +163,32 @@ pub fn handle_mpris_seek_click(state: &mut State, ev: PointerEvent, ctx: &Effect
     if ev.button != Some(MouseButton::Left) {
         return;
     }
-    let Some(snap) = state.mpris.active_player().cloned() else {
+    let Some(len_us) = state
+        .mpris
+        .active_player()
+        .and_then(|s| s.length_us)
+        .filter(|&l| l > 0)
+    else {
         return;
     };
-    let Some(len_us) = snap.length_us.filter(|&l| l > 0) else {
-        return;
-    };
+    let track_left_x = ev.position.x.get() - ev.local_position.x.get();
+    state.active_drag = Some(crate::app::state::ActiveSliderDrag::MprisSeek { track_left_x });
     let ratio = (ev.local_position.x.get() / MPRIS_SEEK_TRACK_WIDTH).clamp(0.0, 1.0);
-    let target_us = ((len_us as f64) * f64::from(ratio)).round() as i64;
-    if let Ok(dbus) = ctx.dbus() {
+    apply_mpris_seek_ratio(state, ratio, len_us, true, ctx);
+}
+
+pub(crate) fn apply_mpris_seek_ratio(
+    state: &mut State,
+    ratio: f32,
+    len_us: i64,
+    commit_dbus: bool,
+    ctx: &EffectCtx<'_, crate::app::msg::Msg>,
+) {
+    let target_us = ((len_us as f64) * f64::from(ratio.clamp(0.0, 1.0))).round() as i64;
+    if commit_dbus
+        && let Some(snap) = state.mpris.active_player().cloned()
+        && let Ok(dbus) = ctx.dbus()
+    {
         if let Some(track_id) = &snap.track_id {
             let _ = dbus.mpris().set_position(&snap.service_name, track_id, target_us);
         } else if let Some(cur) = snap.position_us {

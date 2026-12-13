@@ -61,8 +61,14 @@ use super::polkit::{
     handle_polkit_toggle_echo,
 };
 use super::quick_menu::{
-    handle_clock_menu_click, handle_logind_event, handle_power_action, handle_power_countdown_tick,
-    handle_quick_menu_toggle_power, handle_quick_menu_toggle_toolbox,
+    handle_boot_entry_arm, handle_clock_menu_click, handle_logind_event, handle_power_action,
+    handle_power_countdown_tick, handle_quick_menu_toggle_power, handle_quick_menu_toggle_qs,
+    handle_quick_menu_toggle_toolbox,
+};
+use super::quick_settings::{
+    handle_brightness_sampled, handle_power_profiles_updated, handle_qs_brightness_cycle_target,
+    handle_qs_brightness_pointer, handle_qs_brightness_scroll, handle_qs_cycle_power_profile,
+    handle_qs_page_step, handle_qs_scroll_x, handle_slider_drag_end, handle_slider_drag_move,
 };
 use super::settings::{
     handle_config_hot_reload, handle_cycle_metric_placement, handle_list_scroll,
@@ -396,9 +402,16 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                 state.play_sound(SoundCue::TrashEmpty, ctx);
             }
         }
+        #[cfg(test)]
         Msg::NotifCenterToggleDnd => {
             state.notifications.toggle_dnd(ctx);
-            if !state.notifications.dnd {
+            if !state.notifications.mutes_sounds() {
+                state.play_sound(SoundCue::ToggleOn, ctx);
+            }
+        }
+        Msg::NotifCycleMode => {
+            let next = state.notifications.cycle_mode(ctx);
+            if !next.mutes_sounds() {
                 state.play_sound(SoundCue::ToggleOn, ctx);
             }
         }
@@ -591,6 +604,7 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
         Msg::MprisSeekClick(ev) => handle_mpris_seek_click(state, ev, ctx),
         Msg::MprisTick => state.mpris.advance_tick(),
         Msg::CloseMprisPopup => {
+            state.active_drag = None;
             if state.mpris.is_popup_open() {
                 state.mpris.close_popup();
                 state.play_sound(SoundCue::MenuPopdown, ctx);
@@ -745,6 +759,7 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
         Msg::MixerBarPointerDown(ev) => handle_mixer_bar_pointer(state, ev, ctx),
         Msg::MixerMarqueeTick => state.audio_ui.advance_marquee(),
         Msg::CloseMixerPopup => {
+            state.active_drag = None;
             if state.audio_ui.is_popup_open() {
                 state.audio_ui.close_popup();
                 state.play_sound(SoundCue::MenuPopdown, ctx);
@@ -891,14 +906,14 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
         Msg::NetworkManagerUpdated(snap) => {
             state
                 .sounds
-                .observe_network(&snap, state.notifications.dnd, ctx);
+                .observe_network(&snap, state.notifications.mutes_sounds(), ctx);
             state.nm = Some(snap);
         }
         Msg::BluetoothUpdated(snap) => {
             state.bt_ui.clear_settled_pending(&snap);
             state
                 .sounds
-                .observe_bluetooth(&snap, state.notifications.dnd, ctx);
+                .observe_bluetooth(&snap, state.notifications.mutes_sounds(), ctx);
             state.bluetooth = snap;
         }
         Msg::TimeTick(snap) => {
@@ -943,6 +958,7 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
         Msg::ClockMenuTimeoutCheck => state.expire_clock_menu_leave(),
         Msg::LogindEvent(ev) => handle_logind_event(state, ev),
         Msg::CloseQuickMenu => {
+            state.active_drag = None;
             let was_open = state.quick_menu.is_popup_open();
             state.quick_menu.close_popup();
             state.settings_ui.unfocus_inputs();
@@ -954,6 +970,7 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                 state.play_sound(SoundCue::MenuPopdown, ctx);
             }
         }
+        Msg::QuickMenuToggleQs => handle_quick_menu_toggle_qs(state, ctx),
         Msg::QuickMenuTogglePower => handle_quick_menu_toggle_power(state, ctx),
         Msg::QuickMenuToggleSettings => handle_toggle_settings(state, ctx),
         Msg::QuickMenuToggleToolbox => handle_quick_menu_toggle_toolbox(state, ctx),
@@ -976,6 +993,23 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                 state.play_sound(SoundCue::DialogCancel, ctx);
             }
         }
+        Msg::QuickMenuBootEntryCycle(delta) => {
+            state.quick_menu.cycle_boot_entry(delta);
+            state.play_sound(SoundCue::TabChanged, ctx);
+        }
+        Msg::QuickMenuBootEntryArm => handle_boot_entry_arm(state, false, ctx),
+        Msg::QuickMenuBootEntryClear => handle_boot_entry_arm(state, true, ctx),
+        Msg::QuickMenuMarqueeTick => state.quick_menu.advance_boot_marquee(),
+        Msg::QsScrollX(sc) => handle_qs_scroll_x(state, sc),
+        Msg::QsPageStep(delta) => handle_qs_page_step(state, delta, ctx),
+        Msg::QsCyclePowerProfile => handle_qs_cycle_power_profile(state, ctx),
+        Msg::QsBrightnessPointerDown(ev) => handle_qs_brightness_pointer(state, ev, ctx),
+        Msg::QsBrightnessScroll(sc) => handle_qs_brightness_scroll(state, sc, ctx),
+        Msg::QsBrightnessCycleTarget => handle_qs_brightness_cycle_target(state, ctx),
+        Msg::BrightnessSampled(snap) => handle_brightness_sampled(state, snap),
+        Msg::PowerProfilesUpdated(snap) => handle_power_profiles_updated(state, snap),
+        Msg::SliderDragMove(ev) => handle_slider_drag_move(state, ev, ctx),
+        Msg::SliderDragEnd(ev) => handle_slider_drag_end(state, ev, ctx),
         Msg::QuickMenuSpriteClick => state.quick_menu.interact_sprite(),
         Msg::QuickMenuSpriteScroll(sc) => {
             let delta = super::events::scroll_direction_y(sc);

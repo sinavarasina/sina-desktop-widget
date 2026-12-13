@@ -48,11 +48,21 @@ pub fn build_mpris_popup_surface(state: &State) -> Surface<Msg> {
         .on_pointer_down(|_| None)
         .child(popup_col);
 
-    let backdrop = stack()
+    let mut backdrop = stack()
         .key("mpris-popup-backdrop")
         .size(Size::fill())
         .on_pointer_down(|_| Some(Msg::CloseMprisPopup))
         .child(animated_popup);
+    if state.active_drag.is_some() {
+        backdrop = backdrop.child(
+            Container::new()
+                .key("mpris-slider-drag-capture")
+                .size(Size::fill())
+                .cursor(CursorShape::Grabbing)
+                .on_pointer_move(|ev| Some(Msg::SliderDragMove(ev)))
+                .on_pointer_up(|ev| Some(Msg::SliderDragEnd(ev))),
+        );
+    }
 
     Surface::floating("bar-mpris-popup", Output::Primary)
         .layer(Layer::Overlay)

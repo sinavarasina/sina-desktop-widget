@@ -170,6 +170,10 @@ pub struct ClipboardState {
     last_sensitive_at: Option<Instant>,
     /// Sensitive entry currently awaiting Polkit authentication before revealing plaintext.
     pub pending_reveal_id: Option<u64>,
+    /// Maximum history items retained (configurable from Config panel).
+    pub max_entries: usize,
+    /// Whether heuristic secret detection (API keys, JWTs, PEM blocks) masks clipboard text.
+    pub mask_secrets: bool,
     next_id: u64,
 }
 
@@ -185,6 +189,8 @@ impl Default for ClipboardState {
             last_privacy_hint: None,
             last_sensitive_at: None,
             pending_reveal_id: None,
+            max_entries: MAX_CLIPBOARD_ENTRIES,
+            mask_secrets: true,
             next_id: 1,
         }
     }
@@ -361,7 +367,11 @@ impl ClipboardState {
                 self.insert_sorted_top(existing);
                 return;
             }
-            let sensitive_reason = classify_sensitive_text(&raw_text);
+            let sensitive_reason = if self.mask_secrets {
+                classify_sensitive_text(&raw_text)
+            } else {
+                None
+            };
             let hex_color = if sensitive_reason.is_some() {
                 None
             } else {
@@ -596,7 +606,8 @@ impl ClipboardState {
         }
 
         // Cap total entries (oldest unpinned entries evicted first).
-        while self.entries.len() > MAX_CLIPBOARD_ENTRIES {
+        let cap = self.max_entries.max(5);
+        while self.entries.len() > cap {
             let Some(pos) = self.entries.iter().rposition(|e| !e.pinned) else {
                 break;
             };

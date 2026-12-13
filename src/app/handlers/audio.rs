@@ -7,7 +7,7 @@ use std::sync::Arc;
 use waywi::prelude::*;
 
 use crate::app::audio::AudioSnapshotExt;
-use crate::app::state::{AudioControlTarget, SoundCue, State};
+use crate::app::state::{ActiveSliderDrag, AudioControlTarget, SoundCue, State};
 use crate::theme::{MIXER_TRACK_WIDTH, SEP_WIDTH};
 use crate::widgets::mixer_popup::routing::{
     BALANCE_TRACK_W, routing_content_height, routing_view_height,
@@ -149,13 +149,15 @@ pub fn handle_mixer_select_profile(
 pub fn handle_mixer_balance_seek(state: &mut State, ev: PointerEvent, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
     match ev.button {
         Some(MouseButton::Right | MouseButton::Middle) => {
-            apply_target_balance(state, 0.0, ctx);
+            apply_target_balance_with_sound(state, 0.0, true, ctx);
         }
         Some(MouseButton::Left) => {
+            let track_left_x = ev.position.x.get() - ev.local_position.x.get();
+            state.active_drag = Some(ActiveSliderDrag::MixerBalance { track_left_x });
             let ratio = (ev.local_position.x.get() / BALANCE_TRACK_W).clamp(0.0, 1.0);
             let raw = ratio * 2.0 - 1.0;
             let snapped = if raw.abs() < 0.05 { 0.0 } else { raw };
-            apply_target_balance(state, snapped, ctx);
+            apply_target_balance_with_sound(state, snapped, false, ctx);
         }
         _ => {}
     }
@@ -170,10 +172,15 @@ pub fn handle_mixer_balance_scroll(state: &mut State, sc: ScrollEvent, ctx: &Eff
     let current = state.audio.as_ref().map_or(0.0, |a| a.target_balance(is_source));
     let raw = (current + (step as f32) * BALANCE_SCROLL_STEP).clamp(-1.0, 1.0);
     let snapped = if raw.abs() < 0.025 { 0.0 } else { raw };
-    apply_target_balance(state, snapped, ctx);
+    apply_target_balance_with_sound(state, snapped, true, ctx);
 }
 
-fn apply_target_balance(state: &mut State, balance: f32, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
+pub(crate) fn apply_target_balance_with_sound(
+    state: &mut State,
+    balance: f32,
+    play_sound: bool,
+    ctx: &EffectCtx<'_, crate::app::msg::Msg>,
+) {
     let bal = balance.clamp(-1.0, 1.0);
     if let Ok(ac) = ctx.audio() {
         let target = match state.audio_target {
@@ -195,7 +202,9 @@ fn apply_target_balance(state: &mut State, balance: f32, ctx: &EffectCtx<'_, cra
             );
         }
     }
-    state.play_sound(SoundCue::VolumeChange, ctx);
+    if play_sound {
+        state.play_sound(SoundCue::VolumeChange, ctx);
+    }
 }
 
 fn update_optimistic_channels(
@@ -232,8 +241,10 @@ fn clamp_routing_scroll(state: &mut State) {
 pub fn handle_mixer_master_seek_click(state: &mut State, ev: PointerEvent, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
     match ev.button {
         Some(MouseButton::Left) => {
+            let track_left_x = ev.position.x.get() - ev.local_position.x.get();
+            state.active_drag = Some(ActiveSliderDrag::MixerMaster { track_left_x });
             let ratio = (ev.local_position.x.get() / MIXER_TRACK_WIDTH).clamp(0.0, 1.0);
-            set_master_volume(state, ratio, ctx);
+            set_master_volume_with_sound(state, ratio, false, ctx);
         }
         Some(MouseButton::Right) => toggle_target_mute(state, ctx),
         _ => {}
@@ -254,18 +265,7 @@ pub fn handle_mixer_stream_scroll(
         return;
     };
     let next = adjust_step(current, step);
-    if let Ok(ac) = ctx.audio() {
-        let _ = ac.set_volume(AudioTarget::PlaybackStream(id), next);
-    }
-    if let Some(audio) = &mut state.audio
-        && let Some(s) = Arc::make_mut(audio)
-            .streams
-            .iter_mut()
-            .find(|s| s.id == id && s.direction == AudioDirection::Output)
-    {
-        s.volume.linear = next;
-    }
-    state.play_sound(SoundCue::VolumeChange, ctx);
+    set_playback_stream_volume(state, id, next, true, ctx);
 }
 
 pub fn handle_mixer_stream_seek_click(
@@ -277,19 +277,10 @@ pub fn handle_mixer_stream_seek_click(
     if ev.button != Some(MouseButton::Left) {
         return;
     }
+    let track_left_x = ev.position.x.get() - ev.local_position.x.get();
+    state.active_drag = Some(ActiveSliderDrag::MixerStream { id, track_left_x });
     let ratio = (ev.local_position.x.get() / MIXER_TRACK_WIDTH).clamp(0.0, 1.0);
-    if let Ok(ac) = ctx.audio() {
-        let _ = ac.set_volume(AudioTarget::PlaybackStream(id), ratio);
-    }
-    if let Some(audio) = &mut state.audio
-        && let Some(s) = Arc::make_mut(audio)
-            .streams
-            .iter_mut()
-            .find(|s| s.id == id && s.direction == AudioDirection::Output)
-    {
-        s.volume.linear = ratio;
-    }
-    state.play_sound(SoundCue::VolumeChange, ctx);
+    set_playback_stream_volume(state, id, ratio, false, ctx);
 }
 
 pub fn handle_mixer_capture_scroll(
@@ -306,17 +297,7 @@ pub fn handle_mixer_capture_scroll(
         return;
     };
     let next = adjust_step(current, step);
-    if let Ok(ac) = ctx.audio() {
-        let _ = ac.set_volume(AudioTarget::CaptureStream(id), next);
-    }
-    if let Some(audio) = &mut state.audio
-        && let Some(c) = Arc::make_mut(audio)
-            .streams
-            .iter_mut()
-            .find(|c| c.id == id && c.direction == AudioDirection::Input)
-    {
-        c.volume.linear = next;
-    }
+    set_capture_stream_volume(state, id, next, ctx);
 }
 
 pub fn handle_mixer_capture_seek_click(
@@ -328,9 +309,43 @@ pub fn handle_mixer_capture_seek_click(
     if ev.button != Some(MouseButton::Left) {
         return;
     }
+    let track_left_x = ev.position.x.get() - ev.local_position.x.get();
+    state.active_drag = Some(ActiveSliderDrag::MixerCapture { id, track_left_x });
     let ratio = (ev.local_position.x.get() / MIXER_TRACK_WIDTH).clamp(0.0, 1.0);
+    set_capture_stream_volume(state, id, ratio, ctx);
+}
+
+pub(crate) fn set_playback_stream_volume(
+    state: &mut State,
+    id: u32,
+    level: f32,
+    play_sound: bool,
+    ctx: &EffectCtx<'_, crate::app::msg::Msg>,
+) {
     if let Ok(ac) = ctx.audio() {
-        let _ = ac.set_volume(AudioTarget::CaptureStream(id), ratio);
+        let _ = ac.set_volume(AudioTarget::PlaybackStream(id), level);
+    }
+    if let Some(audio) = &mut state.audio
+        && let Some(s) = Arc::make_mut(audio)
+            .streams
+            .iter_mut()
+            .find(|s| s.id == id && s.direction == AudioDirection::Output)
+    {
+        s.volume.linear = level;
+    }
+    if play_sound {
+        state.play_sound(SoundCue::VolumeChange, ctx);
+    }
+}
+
+pub(crate) fn set_capture_stream_volume(
+    state: &mut State,
+    id: u32,
+    level: f32,
+    ctx: &EffectCtx<'_, crate::app::msg::Msg>,
+) {
+    if let Ok(ac) = ctx.audio() {
+        let _ = ac.set_volume(AudioTarget::CaptureStream(id), level);
     }
     if let Some(audio) = &mut state.audio
         && let Some(c) = Arc::make_mut(audio)
@@ -338,7 +353,7 @@ pub fn handle_mixer_capture_seek_click(
             .iter_mut()
             .find(|c| c.id == id && c.direction == AudioDirection::Input)
     {
-        c.volume.linear = ratio;
+        c.volume.linear = level;
     }
 }
 
@@ -396,7 +411,12 @@ pub fn handle_audio_updated(
     refresh_stream_icons(state, ctx);
 }
 
-fn set_master_volume(state: &mut State, level: f32, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
+pub(crate) fn set_master_volume_with_sound(
+    state: &mut State,
+    level: f32,
+    play_sound: bool,
+    ctx: &EffectCtx<'_, crate::app::msg::Msg>,
+) {
     if let Ok(ac) = ctx.audio() {
         let target = match state.audio_target {
             AudioControlTarget::Sink => AudioTarget::DefaultSink,
@@ -410,7 +430,9 @@ fn set_master_volume(state: &mut State, level: f32, ctx: &EffectCtx<'_, crate::a
             dev.volume.linear = level;
         }
     }
-    state.play_sound(SoundCue::VolumeChange, ctx);
+    if play_sound {
+        state.play_sound(SoundCue::VolumeChange, ctx);
+    }
 }
 
 fn toggle_target_mute(state: &mut State, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {

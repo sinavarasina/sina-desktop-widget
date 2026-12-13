@@ -64,13 +64,23 @@ fn incoming_notification_scrolls_right_to_left_and_respects_dnd() {
     }
     assert!(rt.state().notifications.active_ticker.is_none());
 
-    // Right-click toggles DND ON and suppresses ticker for new notifications.
-    rt.enqueue(Msg::NotifBarPointerDown(PointerEvent {
+    // Right-click cycles Normal -> No Sound (Silent) -> DND.
+    let right_click = PointerEvent {
         position: Point::new(350.logical_px(), 12.logical_px()),
         local_position: Point::new(10.logical_px(), 12.logical_px()),
         button: Some(MouseButton::Right),
         modifiers: Modifiers::empty(),
-    }));
+    };
+    rt.enqueue(Msg::NotifBarPointerDown(right_click));
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().notifications.mode,
+        crate::app::notifications::NotificationMode::Silent
+    );
+    assert!(!rt.state().notifications.dnd);
+
+    // Second right-click activates full DND and suppresses ticker for new notifications.
+    rt.enqueue(Msg::NotifBarPointerDown(right_click));
     rt.step().unwrap();
     assert!(rt.state().notifications.dnd);
 

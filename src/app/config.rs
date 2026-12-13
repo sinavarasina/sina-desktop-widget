@@ -294,6 +294,11 @@ pub struct GeneralConfig {
     pub power_countdown_secs: u8,
     pub renderer: RendererMode,
     pub memory_profile: MemoryProfile,
+    pub clipboard_mask_secrets: bool,
+    pub clipboard_max_items: u16,
+    pub screenshot_copy_default: bool,
+    pub screenshot_save_default: bool,
+    pub zoom_default_pct: u16,
 }
 
 impl Default for GeneralConfig {
@@ -305,6 +310,11 @@ impl Default for GeneralConfig {
             power_countdown_secs: crate::app::quick_menu::POWER_COUNTDOWN_SECS,
             renderer: RendererMode::Software,
             memory_profile: MemoryProfile::Balanced,
+            clipboard_mask_secrets: true,
+            clipboard_max_items: 30,
+            screenshot_copy_default: true,
+            screenshot_save_default: true,
+            zoom_default_pct: 240,
         }
     }
 }
@@ -518,11 +528,14 @@ pub struct RightMetricSlot {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidgetsConfig {
+    pub show_logo: bool,
     pub show_sysinfo: bool,
     pub show_workspaces: bool,
     pub show_window_info: bool,
     pub show_notifications: bool,
+    pub show_privacy: bool,
     pub show_mpris: bool,
+    pub show_clipboard: bool,
     pub show_tray: bool,
     pub show_visualizer: bool,
     pub visualizer_mode: VisualizerMode,
@@ -532,11 +545,14 @@ pub struct WidgetsConfig {
 impl Default for WidgetsConfig {
     fn default() -> Self {
         Self {
+            show_logo: true,
             show_sysinfo: true,
             show_workspaces: true,
             show_window_info: true,
             show_notifications: true,
+            show_privacy: true,
             show_mpris: true,
+            show_clipboard: true,
             show_tray: true,
             show_visualizer: true,
             visualizer_mode: VisualizerMode::Bars,
@@ -725,6 +741,11 @@ impl WidgetConfig {
              power_countdown_secs = {}\n\
              renderer = \"{}\"\n\
              memory_profile = \"{}\"\n\
+             clipboard_mask_secrets = {}\n\
+             clipboard_max_items = {}\n\
+             screenshot_copy_default = {}\n\
+             screenshot_save_default = {}\n\
+             zoom_default_pct = {}\n\
              \n\
              [audio]\n\
              xdg_sounds_enabled = {}\n\
@@ -747,11 +768,14 @@ impl WidgetConfig {
              quick_menu_pose = {}\n\
              \n\
              [widgets]\n\
+             show_logo = {}\n\
              show_sysinfo = {}\n\
              show_workspaces = {}\n\
              show_window_info = {}\n\
              show_notifications = {}\n\
+             show_privacy = {}\n\
              show_mpris = {}\n\
+             show_clipboard = {}\n\
              show_tray = {}\n\
              show_visualizer = {}\n\
              visualizer_mode = \"{}\"\n\
@@ -762,6 +786,11 @@ impl WidgetConfig {
             self.general.power_countdown_secs.min(10),
             self.general.renderer.as_str(),
             self.general.memory_profile.as_str(),
+            self.general.clipboard_mask_secrets,
+            self.general.clipboard_max_items.clamp(10, 100),
+            self.general.screenshot_copy_default,
+            self.general.screenshot_save_default,
+            self.general.zoom_default_pct.clamp(150, 500),
             self.audio.xdg_sounds_enabled,
             self.audio.ui_feedback_sounds,
             self.audio.notification_sounds,
@@ -775,11 +804,14 @@ impl WidgetConfig {
             self.sprite.desktop_scale_pct.clamp(70, 115),
             self.sprite.rotate_interval_secs.clamp(30, 600),
             self.sprite.quick_menu_pose % 3,
+            self.widgets.show_logo,
             self.widgets.show_sysinfo,
             self.widgets.show_workspaces,
             self.widgets.show_window_info,
             self.widgets.show_notifications,
+            self.widgets.show_privacy,
             self.widgets.show_mpris,
+            self.widgets.show_clipboard,
             self.widgets.show_tray,
             self.widgets.show_visualizer,
             self.widgets.visualizer_mode.as_str(),
@@ -840,6 +872,31 @@ impl WidgetConfig {
                         && let Some(profile) = MemoryProfile::parse(&s)
                     {
                         cfg.general.memory_profile = profile;
+                    }
+                }
+                ("general", "clipboard_mask_secrets") => {
+                    if let Some(b) = parse_toml_bool(val) {
+                        cfg.general.clipboard_mask_secrets = b;
+                    }
+                }
+                ("general", "clipboard_max_items") => {
+                    if let Ok(n) = val.parse::<u16>() {
+                        cfg.general.clipboard_max_items = n.clamp(10, 100);
+                    }
+                }
+                ("general", "screenshot_copy_default") => {
+                    if let Some(b) = parse_toml_bool(val) {
+                        cfg.general.screenshot_copy_default = b;
+                    }
+                }
+                ("general", "screenshot_save_default") => {
+                    if let Some(b) = parse_toml_bool(val) {
+                        cfg.general.screenshot_save_default = b;
+                    }
+                }
+                ("general", "zoom_default_pct") => {
+                    if let Ok(n) = val.parse::<u16>() {
+                        cfg.general.zoom_default_pct = n.clamp(150, 500);
                     }
                 }
                 ("audio", "xdg_sounds_enabled") => {
@@ -916,6 +973,11 @@ impl WidgetConfig {
                         cfg.sprite.quick_menu_pose = n % 3;
                     }
                 }
+                ("widgets", "show_logo") => {
+                    if let Some(b) = parse_toml_bool(val) {
+                        cfg.widgets.show_logo = b;
+                    }
+                }
                 ("widgets", "show_sysinfo") => {
                     if let Some(b) = parse_toml_bool(val) {
                         cfg.widgets.show_sysinfo = b;
@@ -936,9 +998,19 @@ impl WidgetConfig {
                         cfg.widgets.show_notifications = b;
                     }
                 }
+                ("widgets", "show_privacy") => {
+                    if let Some(b) = parse_toml_bool(val) {
+                        cfg.widgets.show_privacy = b;
+                    }
+                }
                 ("widgets", "show_mpris") => {
                     if let Some(b) = parse_toml_bool(val) {
                         cfg.widgets.show_mpris = b;
+                    }
+                }
+                ("widgets", "show_clipboard") => {
+                    if let Some(b) = parse_toml_bool(val) {
+                        cfg.widgets.show_clipboard = b;
                     }
                 }
                 ("widgets", "show_tray") => {
@@ -1113,12 +1185,15 @@ impl SettingsSection {
     }
 }
 
-/// All boolean toggle controls in the Settings panel.
+/// All boolean toggle controls in the Config panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingToggleId {
     Clock24h,
     ClockAltDefault,
     ForegroundBooster,
+    ClipboardMaskSecrets,
+    ScreenshotCopyDefault,
+    ScreenshotSaveDefault,
     XdgSoundsEnabled,
     UiFeedbackSounds,
     NotificationSounds,
@@ -1126,19 +1201,24 @@ pub enum SettingToggleId {
     SpriteDesktopEnabled,
     SpriteRotateOnWorkspace,
     SpriteMouthOnNotification,
+    WidgetLogo,
     WidgetSysInfo,
     WidgetWorkspaces,
     WidgetWindowInfo,
     WidgetNotifications,
+    WidgetPrivacy,
     WidgetMpris,
+    WidgetClipboard,
     WidgetTray,
     WidgetVisualizer,
 }
 
-/// All numeric `- value +` stepper controls in the Settings panel.
+/// All numeric `- value +` stepper controls in the Config panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingStepperId {
     PowerCountdownSecs,
+    ClipboardMaxItems,
+    ZoomDefaultPct,
     SoundVolumePct,
     DesktopScalePct,
     SpriteRotateIntervalSecs,

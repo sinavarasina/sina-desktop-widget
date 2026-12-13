@@ -122,6 +122,12 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
 
     let mut quick_menu = QuickMenuState::default();
     quick_menu.sprite_pose_idx = config.sprite.quick_menu_pose % 3;
+    let mut clipboard = ClipboardState::default();
+    clipboard.max_entries = usize::from(config.general.clipboard_max_items);
+    clipboard.mask_secrets = config.general.clipboard_mask_secrets;
+    let mut screenshot = ScreenshotState::default();
+    screenshot.copy_to_clipboard = config.general.screenshot_copy_default;
+    screenshot.save_to_file = config.general.screenshot_save_default;
     let mut visualizer = crate::app::visualizer::VisualizerState::default();
     visualizer.mode = config.widgets.visualizer_mode;
     let clock_alt = config.general.clock_alt_default;
@@ -150,8 +156,8 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
         annotate: AnnotateState::default(),
         zoom: ZoomState::default(),
         color_picker: ColorPickerState::default(),
-        screenshot: ScreenshotState::default(),
-        clipboard: ClipboardState::default(),
+        screenshot,
+        clipboard,
         polkit: PolkitUiState::default(),
         force_kill: ForceKillState::default(),
         privacy: PrivacySnapshot::default(),
@@ -161,6 +167,10 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
         mpris: MprisState::default(),
         tray_items: Vec::new(),
         tray_menu: None,
+        pending_tray_menu: None,
+        active_drag: None,
+        brightness: None,
+        power_profiles: None,
         blink_phase: false,
         audio: None,
         audio_target: AudioControlTarget::Sink,

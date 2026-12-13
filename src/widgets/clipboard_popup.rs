@@ -172,8 +172,6 @@ fn build_header(state: &State) -> Element<Msg> {
     let count = state.clipboard.entries.len();
     let priv_on = state.clipboard.incognito;
     let priv_hov = state.hovered == HoverTarget::ClipboardIncognitoToggle;
-    let caff_on = state.caffeine_active;
-    let caff_hov = state.hovered == HoverTarget::ClipboardCaffeineToggle;
     let clear_hov = state.hovered == HoverTarget::ClipboardClear;
 
     let priv_btn = row()
@@ -209,41 +207,6 @@ fn build_header(state: &State) -> Element<Msg> {
                 .font(font_ui_semibold())
                 .font_size(9.logical_px())
                 .color(if priv_on || priv_hov { MAUVE } else { SUBTEXT1 }),
-        );
-
-    let caff_btn = row()
-        .key("clipboard-caffeine-btn")
-        .size((Length::Auto, 22.logical_px()))
-        .fill(if caff_on {
-            SURFACE1
-        } else if caff_hov {
-            SURFACE0
-        } else {
-            MANTLE
-        })
-        .border(
-            1.logical_px(),
-            if caff_on || caff_hov { PEACH } else { SURFACE1 },
-        )
-        .padding((0.logical_px(), 7.logical_px()))
-        .gap(4.logical_px())
-        .align(Align::Center)
-        .cursor(CursorShape::Pointer)
-        .on_hover(Msg::Hover(HoverTarget::ClipboardCaffeineToggle))
-        .on_leave(Msg::Leave(HoverTarget::ClipboardCaffeineToggle))
-        .on_click(Msg::ToggleCaffeine)
-        .child(
-            Text::new("\u{f0f4}")
-                .font(font_ui())
-                .font_size(10.logical_px())
-                .bounds_mode(TextBoundsMode::Optical)
-                .color(if caff_on || caff_hov { PEACH } else { SUBTEXT1 }),
-        )
-        .child(
-            Text::new("Awake")
-                .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
-                .color(if caff_on || caff_hov { PEACH } else { SUBTEXT1 }),
         );
 
     let clear_btn = row()
@@ -294,7 +257,6 @@ fn build_header(state: &State) -> Element<Msg> {
                 .gap(5.logical_px())
                 .align(Align::Center)
                 .child(priv_btn)
-                .child(caff_btn)
                 .child(clear_btn),
         )
         .into()

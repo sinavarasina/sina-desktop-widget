@@ -8,7 +8,7 @@ use crate::app::audio::AudioSnapshotExt;
 
 use crate::app::config::DesktopPoseMode;
 use crate::app::state::{
-    AudioControlTarget, SoundCue, State, TrayEntry, TrayMenuPopup, resolve_tray_icon,
+    AudioControlTarget, SoundCue, State, TrayEntry, resolve_tray_icon,
 };
 
 /// Returns Wayland vertical scroll step (`< 0` = scroll up, `> 0` = scroll down), ignoring
@@ -200,31 +200,33 @@ pub fn handle_tray_click(state: &mut State, index: usize, ev: PointerEvent, ctx:
             let _ = dbus.tray().secondary_activate(&bus_name, &object_path, 0, 0);
         }
         Some(MouseButton::Right) => {
-            if let Some(path) = menu_path
-                && let Ok(items) = dbus.tray().menu_layout_blocking(&bus_name, &path)
-                && !items.is_empty()
-            {
+            if let Some(path) = menu_path {
                 let toggle_same = state
                     .tray_menu
                     .as_ref()
                     .is_some_and(|m| m.service == service);
-                state.tray_menu = if toggle_same {
-                    None
-                } else {
-                    Some(TrayMenuPopup {
-                        service,
-                        bus_name,
-                        menu_path: path,
-                        anchor_x,
-                        items,
-                    })
-                };
-                return;
+                if toggle_same {
+                    state.tray_menu = None;
+                    state.pending_tray_menu = None;
+                    return;
+                }
+                state.pending_tray_menu = Some(crate::app::types::PendingTrayMenu {
+                    service,
+                    bus_name: bus_name.clone(),
+                    object_path: object_path.clone(),
+                    menu_path: path.clone(),
+                    anchor_x,
+                });
+                if dbus.tray().menu_layout(&bus_name, &path).is_ok() {
+                    return;
+                }
+                state.pending_tray_menu = None;
             }
             let _ = dbus.tray().context_menu(&bus_name, &object_path, 0, 0);
         }
         _ => {
             state.tray_menu = None;
+            state.pending_tray_menu = None;
             let _ = dbus.tray().activate(&bus_name, &object_path, 0, 0);
         }
     }

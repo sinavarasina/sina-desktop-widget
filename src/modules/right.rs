@@ -115,13 +115,17 @@ pub fn build_right_modules(state: &State) -> Container<Msg> {
         right_row = right_row.child(viz);
     }
 
-    right_row = right_row.child(status_pill::build_privacy_pill(state, w.show_mpris));
+    if w.show_privacy {
+        right_row = right_row.child(status_pill::build_privacy_pill(state, w.show_mpris));
+    }
 
     if w.show_mpris {
         right_row = right_row.child(mpris::build_mpris(state));
     }
 
-    right_row = right_row.child(status_pill::build_clipboard_pill(state));
+    if w.show_clipboard {
+        right_row = right_row.child(status_pill::build_clipboard_pill(state));
+    }
 
     if has_mantle_strip {
         right_row = right_row.child(separator(

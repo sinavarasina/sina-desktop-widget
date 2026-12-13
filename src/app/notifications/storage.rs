@@ -30,9 +30,61 @@ pub struct StoredNotification {
     pub read: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum NotificationMode {
+    /// Normal mode: notification popups/ticker and notification sounds are both enabled.
+    #[default]
+    Normal,
+    /// No Sound Only: notification popups/ticker still show, but notification sounds are muted.
+    Silent,
+    /// Full Do Not Disturb: both popups/ticker and sounds are suppressed.
+    Dnd,
+}
+
+impl NotificationMode {
+    #[must_use]
+    pub const fn mutes_sounds(self) -> bool {
+        matches!(self, Self::Silent | Self::Dnd)
+    }
+
+    #[must_use]
+    pub const fn suppresses_popups(self) -> bool {
+        matches!(self, Self::Dnd)
+    }
+
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Normal => Self::Silent,
+            Self::Silent => Self::Dnd,
+            Self::Dnd => Self::Normal,
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "Off",
+            Self::Silent => "No Sound",
+            Self::Dnd => "DND",
+        }
+    }
+
+    #[must_use]
+    pub const fn icon(self) -> &'static str {
+        match self {
+            Self::Normal => "\u{f009a}",
+            Self::Silent => "\u{f009e}",
+            Self::Dnd => "\u{f009b}",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PersistedStore {
     pub dnd: bool,
+    #[serde(default)]
+    pub mode: Option<NotificationMode>,
     pub items: Vec<StoredNotification>,
 }
 

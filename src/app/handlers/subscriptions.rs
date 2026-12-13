@@ -49,11 +49,15 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
     subs.push(System::network().every(Duration::from_secs(1), Msg::NetworkSampled));
     subs.push(System::disk().every(Duration::from_secs(30), Msg::DiskSampled));
     subs.push(System::time().every(Duration::from_secs(1), Msg::TimeTick));
-    subs.push(System::privacy().every(Duration::from_secs(2), Msg::PrivacySampled));
-    subs.push(Clipboard::subscribe_selection(
-        ClipboardSelection::Clipboard,
-        |ev| Msg::ClipboardEvent(Box::new(ev)),
-    ));
+    if state.config.widgets.show_privacy {
+        subs.push(System::privacy().every(Duration::from_secs(2), Msg::PrivacySampled));
+    }
+    if state.config.widgets.show_clipboard {
+        subs.push(Clipboard::subscribe_selection(
+            ClipboardSelection::Clipboard,
+            |ev| Msg::ClipboardEvent(Box::new(ev)),
+        ));
+    }
     subs.push(Dbus::network_manager(Msg::NetworkManagerUpdated));
     subs.push(Dbus::bluetooth(Msg::BluetoothUpdated));
     subs.push(Dbus::bluetooth_agent(|ev| {
@@ -61,6 +65,7 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
     }));
     subs.push(Dbus::udisks(Msg::UDisksUpdated));
     subs.push(Dbus::logind(Msg::LogindEvent));
+    subs.push(Dbus::power_profiles(Msg::PowerProfilesUpdated));
     #[cfg(not(test))]
     subs.push(Dbus::polkit_agent(|ev| Msg::PolkitAgentEvent(Box::new(ev))));
     subs.push(Idle::notify(IDLE_TRIM_TIMEOUT, Msg::UserIdle));
@@ -98,6 +103,20 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
             "clock-menu-leave-grace",
             Duration::from_millis(145),
             Msg::ClockMenuTimeoutCheck,
+        ));
+    }
+    // WayWi preserves the DDC/CI monitor topology cache across `stop()` and delivers push wakeups
+    // via calloop ping, so subscribe only while Quick Settings is open (0% idle I2C polling,
+    // instant cached display, and ~2s sync for manual monitor OSD adjustments).
+    #[cfg(not(test))]
+    if state.quick_menu.quick_settings_open {
+        subs.push(System::brightness().every(Duration::from_secs(2), Msg::BrightnessSampled));
+    }
+    if state.quick_menu.power_menu_open && state.quick_menu.has_boot_loader_entries() {
+        subs.push(Timer::every(
+            "quick-menu-marquee",
+            Duration::from_millis(200),
+            Msg::QuickMenuMarqueeTick,
         ));
     }
     if state.quick_menu.pending_power.is_some() {

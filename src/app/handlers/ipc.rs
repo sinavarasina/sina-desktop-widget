@@ -62,6 +62,7 @@ pub fn close_other_screen_tools(
 
 /// Closes all overlay popups except the named `keep` slot so overlays never collide.
 pub fn close_other_overlays(state: &mut State, keep: Option<&str>) {
+    state.active_drag = None;
     if keep != Some("drun") {
         state.drun.close();
     }
@@ -251,7 +252,7 @@ pub fn handle_ipc_control(
                 }
                 if state.udisks.block_devices.is_empty()
                     && let Ok(dbus) = ctx.dbus()
-                    && let Ok(snap) = dbus.udisks().cached_snapshot().map_or_else(|| dbus.udisks().snapshot_blocking(), Ok)
+                    && let Some(snap) = dbus.udisks().cached_snapshot()
                 {
                     state.udisks = snap;
                 }

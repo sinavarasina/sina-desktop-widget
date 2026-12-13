@@ -13,6 +13,7 @@ mod mpris;
 mod notifications;
 mod polkit;
 mod quick_menu;
+pub mod quick_settings;
 mod settings;
 mod subscriptions;
 mod tools;

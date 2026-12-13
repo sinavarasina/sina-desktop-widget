@@ -118,6 +118,24 @@ pub fn handle_toggle_setting(state: &mut State, id: SettingToggleId, ctx: &mut E
             }
             state.config.general.foreground_booster
         }
+        SettingToggleId::ClipboardMaskSecrets => {
+            state.config.general.clipboard_mask_secrets =
+                !state.config.general.clipboard_mask_secrets;
+            state.clipboard.mask_secrets = state.config.general.clipboard_mask_secrets;
+            state.config.general.clipboard_mask_secrets
+        }
+        SettingToggleId::ScreenshotCopyDefault => {
+            state.config.general.screenshot_copy_default =
+                !state.config.general.screenshot_copy_default;
+            state.screenshot.copy_to_clipboard = state.config.general.screenshot_copy_default;
+            state.config.general.screenshot_copy_default
+        }
+        SettingToggleId::ScreenshotSaveDefault => {
+            state.config.general.screenshot_save_default =
+                !state.config.general.screenshot_save_default;
+            state.screenshot.save_to_file = state.config.general.screenshot_save_default;
+            state.config.general.screenshot_save_default
+        }
         SettingToggleId::XdgSoundsEnabled => {
             state.config.audio.xdg_sounds_enabled = !state.config.audio.xdg_sounds_enabled;
             state.sounds.apply_config(&state.config.audio);
@@ -170,6 +188,10 @@ pub fn handle_toggle_setting(state: &mut State, id: SettingToggleId, ctx: &mut E
             state.config.sprite.mouth_on_notification = !state.config.sprite.mouth_on_notification;
             state.config.sprite.mouth_on_notification
         }
+        SettingToggleId::WidgetLogo => {
+            state.config.widgets.show_logo = !state.config.widgets.show_logo;
+            state.config.widgets.show_logo
+        }
         SettingToggleId::WidgetSysInfo => {
             state.config.widgets.show_sysinfo = !state.config.widgets.show_sysinfo;
             state.config.widgets.show_sysinfo
@@ -189,12 +211,23 @@ pub fn handle_toggle_setting(state: &mut State, id: SettingToggleId, ctx: &mut E
             }
             state.config.widgets.show_notifications
         }
+        SettingToggleId::WidgetPrivacy => {
+            state.config.widgets.show_privacy = !state.config.widgets.show_privacy;
+            state.config.widgets.show_privacy
+        }
         SettingToggleId::WidgetMpris => {
             state.config.widgets.show_mpris = !state.config.widgets.show_mpris;
             if !state.config.widgets.show_mpris {
                 state.mpris.close_popup();
             }
             state.config.widgets.show_mpris
+        }
+        SettingToggleId::WidgetClipboard => {
+            state.config.widgets.show_clipboard = !state.config.widgets.show_clipboard;
+            if !state.config.widgets.show_clipboard {
+                state.clipboard.close_popup();
+            }
+            state.config.widgets.show_clipboard
         }
         SettingToggleId::WidgetTray => {
             state.config.widgets.show_tray = !state.config.widgets.show_tray;
@@ -282,6 +315,21 @@ pub fn handle_step_setting(
             let next = (cur + delta).clamp(0, 10) as u8;
             let diff = next != state.config.general.power_countdown_secs;
             state.config.general.power_countdown_secs = next;
+            diff
+        }
+        SettingStepperId::ClipboardMaxItems => {
+            let cur = i32::from(state.config.general.clipboard_max_items);
+            let next = (cur + delta * 10).clamp(10, 100) as u16;
+            let diff = next != state.config.general.clipboard_max_items;
+            state.config.general.clipboard_max_items = next;
+            state.clipboard.max_entries = usize::from(next);
+            diff
+        }
+        SettingStepperId::ZoomDefaultPct => {
+            let cur = i32::from(state.config.general.zoom_default_pct);
+            let next = (cur + delta * 20).clamp(150, 500) as u16;
+            let diff = next != state.config.general.zoom_default_pct;
+            state.config.general.zoom_default_pct = next;
             diff
         }
         SettingStepperId::SoundVolumePct => {
@@ -619,11 +667,19 @@ pub fn handle_config_hot_reload(
             .set_sprite_pose(state.config.sprite.quick_menu_pose, ctx);
     }
 
+    state.clipboard.max_entries = usize::from(state.config.general.clipboard_max_items);
+    state.clipboard.mask_secrets = state.config.general.clipboard_mask_secrets;
+    state.screenshot.copy_to_clipboard = state.config.general.screenshot_copy_default;
+    state.screenshot.save_to_file = state.config.general.screenshot_save_default;
+
     if !state.config.widgets.show_notifications {
         state.notifications.close_center();
     }
     if !state.config.widgets.show_mpris {
         state.mpris.close_popup();
+    }
+    if !state.config.widgets.show_clipboard {
+        state.clipboard.close_popup();
     }
     if !state.config.widgets.show_tray {
         state.tray_menu = None;
