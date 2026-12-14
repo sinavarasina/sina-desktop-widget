@@ -8,7 +8,8 @@ use waywi::prelude::*;
 
 use crate::theme::font_ui;
 
-use super::visualizer::VisualizerMode;
+use super::clipboard::ClipboardSecretMode;
+use super::visualizer::{VisualizerMode, VisualizerPalette};
 
 pub const CONFIG_FILE_NAME: &str = "config.toml";
 
@@ -291,9 +292,11 @@ pub struct GeneralConfig {
     pub clock_24h: bool,
     pub clock_alt_default: bool,
     pub foreground_booster: bool,
+    pub respect_reduced_motion: bool,
     pub power_countdown_secs: u8,
     pub renderer: RendererMode,
     pub memory_profile: MemoryProfile,
+    pub clipboard_secret_mode: ClipboardSecretMode,
     pub clipboard_mask_secrets: bool,
     pub clipboard_max_items: u16,
     pub screenshot_copy_default: bool,
@@ -307,9 +310,11 @@ impl Default for GeneralConfig {
             clock_24h: true,
             clock_alt_default: false,
             foreground_booster: true,
+            respect_reduced_motion: true,
             power_countdown_secs: crate::app::quick_menu::POWER_COUNTDOWN_SECS,
             renderer: RendererMode::Software,
             memory_profile: MemoryProfile::Balanced,
+            clipboard_secret_mode: ClipboardSecretMode::Masked,
             clipboard_mask_secrets: true,
             clipboard_max_items: 30,
             screenshot_copy_default: true,
@@ -326,6 +331,10 @@ pub struct AudioConfig {
     pub notification_sounds: bool,
     /// Master sound cue volume percentage (`10..=150`).
     pub sound_volume_pct: u16,
+    /// Bar audio visualizer color palette.
+    pub visualizer_palette: VisualizerPalette,
+    /// Bar audio visualizer input gain percentage (`70..=150`).
+    pub visualizer_gain_pct: u16,
 }
 
 impl Default for AudioConfig {
@@ -335,6 +344,8 @@ impl Default for AudioConfig {
             ui_feedback_sounds: true,
             notification_sounds: true,
             sound_volume_pct: 100,
+            visualizer_palette: VisualizerPalette::MochaGradient,
+            visualizer_gain_pct: 100,
         }
     }
 }
@@ -396,17 +407,19 @@ pub enum RightMetricId {
     Network,
     Gpu,
     Disk,
+    Wifi,
     Bluetooth,
 }
 
 impl RightMetricId {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Audio,
         Self::Cpu,
         Self::Memory,
         Self::Network,
         Self::Gpu,
         Self::Disk,
+        Self::Wifi,
         Self::Bluetooth,
     ];
 
@@ -419,6 +432,7 @@ impl RightMetricId {
             Self::Network => "network",
             Self::Gpu => "gpu",
             Self::Disk => "disk",
+            Self::Wifi => "wifi",
             Self::Bluetooth => "bluetooth",
         }
     }
@@ -432,6 +446,7 @@ impl RightMetricId {
             "network" | "net" => Some(Self::Network),
             "gpu" => Some(Self::Gpu),
             "disk" | "storage" => Some(Self::Disk),
+            "wifi" | "wlan" | "wireless" => Some(Self::Wifi),
             "bluetooth" | "bt" => Some(Self::Bluetooth),
             _ => None,
         }
@@ -446,6 +461,7 @@ impl RightMetricId {
             Self::Network => "Network",
             Self::Gpu => "GPU",
             Self::Disk => "Disk",
+            Self::Wifi => "Wi-Fi",
             Self::Bluetooth => "Bluetooth",
         }
     }
@@ -454,7 +470,7 @@ impl RightMetricId {
     pub const fn default_placement(self) -> MetricPlacement {
         match self {
             Self::Audio | Self::Cpu | Self::Memory | Self::Network => MetricPlacement::Bar,
-            Self::Gpu | Self::Disk | Self::Bluetooth => MetricPlacement::Drawer,
+            Self::Gpu | Self::Disk | Self::Wifi | Self::Bluetooth => MetricPlacement::Drawer,
         }
     }
 
@@ -468,6 +484,7 @@ impl RightMetricId {
             Self::Network => 68.0,
             Self::Gpu => crate::theme::GPU_EXPANDED_WIDTH,
             Self::Disk => crate::theme::DISK_EXPANDED_WIDTH,
+            Self::Wifi => crate::theme::WIFI_EXPANDED_WIDTH,
             Self::Bluetooth => crate::theme::BT_EXPANDED_WIDTH,
         }
     }
@@ -691,11 +708,64 @@ impl WidgetsConfig {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DiskConfig {
+    /// Automatically mount newly detected removable/USB filesystems on boot & hotplug.
+    pub auto_mount_removable: bool,
+    /// Stable filesystem UUIDs (or drive IDs) configured to auto-mount whenever available.
+    pub auto_mount_uuids: Vec<String>,
+}
+
+impl DiskConfig {
+    #[must_use]
+    pub fn has_auto_mount_id(&self, id: &str) -> bool {
+        let needle = id.trim();
+        !needle.is_empty() && self.auto_mount_uuids.iter().any(|x| x.eq_ignore_ascii_case(needle))
+    }
+
+    pub fn toggle_auto_mount_id(&mut self, id: String) -> bool {
+        let trimmed = id.trim().to_owned();
+        if trimmed.is_empty() {
+            return false;
+        }
+        if let Some(pos) = self
+            .auto_mount_uuids
+            .iter()
+            .position(|x| x.eq_ignore_ascii_case(&trimmed))
+        {
+            self.auto_mount_uuids.remove(pos);
+            false
+        } else {
+            self.auto_mount_uuids.push(trimmed);
+            true
+        }
+    }
+
+    #[must_use]
+    pub fn format_uuids_toml(&self) -> String {
+        self.auto_mount_uuids.join(",")
+    }
+
+    #[must_use]
+    pub fn parse_uuids_toml(spec: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for tok in spec.split(',') {
+            let trimmed = tok.trim();
+            if !trimmed.is_empty() && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(trimmed))
+            {
+                out.push(trimmed.to_owned());
+            }
+        }
+        out
+    }
+}
+
 /// Complete user configuration persisted as pure TOML.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WidgetConfig {
     pub general: GeneralConfig,
     pub audio: AudioConfig,
+    pub disk: DiskConfig,
     pub wallpaper: WallpaperConfig,
     pub sprite: SpriteConfig,
     pub widgets: WidgetsConfig,
@@ -731,6 +801,7 @@ impl WidgetConfig {
     #[must_use]
     pub fn to_toml(&self) -> String {
         let escaped_wp = escape_toml_string(&self.wallpaper.path);
+        let escaped_disk_uuids = escape_toml_string(&self.disk.format_uuids_toml());
         format!(
             "# sina-desktop-widget configuration\n\
              \n\
@@ -738,20 +809,28 @@ impl WidgetConfig {
              clock_24h = {}\n\
              clock_alt_default = {}\n\
              foreground_booster = {}\n\
+             respect_reduced_motion = {}\n\
              power_countdown_secs = {}\n\
              renderer = \"{}\"\n\
              memory_profile = \"{}\"\n\
+             clipboard_secret_mode = \"{}\"\n\
              clipboard_mask_secrets = {}\n\
              clipboard_max_items = {}\n\
              screenshot_copy_default = {}\n\
              screenshot_save_default = {}\n\
              zoom_default_pct = {}\n\
              \n\
+             [disk]\n\
+             auto_mount_removable = {}\n\
+             auto_mount_uuids = \"{escaped_disk_uuids}\"\n\
+             \n\
              [audio]\n\
              xdg_sounds_enabled = {}\n\
              ui_feedback_sounds = {}\n\
              notification_sounds = {}\n\
              sound_volume_pct = {}\n\
+             visualizer_palette = \"{}\"\n\
+             visualizer_gain_pct = {}\n\
              \n\
              [wallpaper]\n\
              enabled = {}\n\
@@ -783,18 +862,23 @@ impl WidgetConfig {
             self.general.clock_24h,
             self.general.clock_alt_default,
             self.general.foreground_booster,
+            self.general.respect_reduced_motion,
             self.general.power_countdown_secs.min(10),
             self.general.renderer.as_str(),
             self.general.memory_profile.as_str(),
+            self.general.clipboard_secret_mode.as_str(),
             self.general.clipboard_mask_secrets,
             self.general.clipboard_max_items.clamp(10, 100),
             self.general.screenshot_copy_default,
             self.general.screenshot_save_default,
             self.general.zoom_default_pct.clamp(150, 500),
+            self.disk.auto_mount_removable,
             self.audio.xdg_sounds_enabled,
             self.audio.ui_feedback_sounds,
             self.audio.notification_sounds,
             self.audio.sound_volume_pct.clamp(10, 150),
+            self.audio.visualizer_palette.as_str(),
+            self.audio.visualizer_gain_pct.clamp(70, 150),
             self.wallpaper.enabled,
             self.wallpaper.fit.as_str(),
             self.sprite.desktop_enabled,
@@ -855,6 +939,11 @@ impl WidgetConfig {
                         cfg.general.foreground_booster = b;
                     }
                 }
+                ("general", "respect_reduced_motion") => {
+                    if let Some(b) = parse_toml_bool(val) {
+                        cfg.general.respect_reduced_motion = b;
+                    }
+                }
                 ("general", "power_countdown_secs") => {
                     if let Ok(n) = val.parse::<u8>() {
                         cfg.general.power_countdown_secs = n.min(10);
@@ -872,6 +961,13 @@ impl WidgetConfig {
                         && let Some(profile) = MemoryProfile::parse(&s)
                     {
                         cfg.general.memory_profile = profile;
+                    }
+                }
+                ("general", "clipboard_secret_mode") => {
+                    if let Some(s) = parse_toml_string(val)
+                        && let Some(mode) = ClipboardSecretMode::parse(&s)
+                    {
+                        cfg.general.clipboard_secret_mode = mode;
                     }
                 }
                 ("general", "clipboard_mask_secrets") => {
@@ -899,6 +995,16 @@ impl WidgetConfig {
                         cfg.general.zoom_default_pct = n.clamp(150, 500);
                     }
                 }
+                ("disk", "auto_mount_removable") => {
+                    if let Some(b) = parse_toml_bool(val) {
+                        cfg.disk.auto_mount_removable = b;
+                    }
+                }
+                ("disk", "auto_mount_uuids") => {
+                    if let Some(s) = parse_toml_string(val) {
+                        cfg.disk.auto_mount_uuids = DiskConfig::parse_uuids_toml(&s);
+                    }
+                }
                 ("audio", "xdg_sounds_enabled") => {
                     if let Some(b) = parse_toml_bool(val) {
                         cfg.audio.xdg_sounds_enabled = b;
@@ -917,6 +1023,18 @@ impl WidgetConfig {
                 ("audio", "sound_volume_pct") => {
                     if let Ok(n) = val.parse::<u16>() {
                         cfg.audio.sound_volume_pct = n.clamp(10, 150);
+                    }
+                }
+                ("audio", "visualizer_palette") => {
+                    if let Some(s) = parse_toml_string(val)
+                        && let Some(p) = VisualizerPalette::parse(&s)
+                    {
+                        cfg.audio.visualizer_palette = p;
+                    }
+                }
+                ("audio", "visualizer_gain_pct") => {
+                    if let Ok(n) = val.parse::<u16>() {
+                        cfg.audio.visualizer_gain_pct = n.clamp(70, 150);
                     }
                 }
                 ("wallpaper", "enabled") => {
@@ -1191,9 +1309,11 @@ pub enum SettingToggleId {
     Clock24h,
     ClockAltDefault,
     ForegroundBooster,
+    RespectReducedMotion,
     ClipboardMaskSecrets,
     ScreenshotCopyDefault,
     ScreenshotSaveDefault,
+    DiskAutoMountRemovable,
     XdgSoundsEnabled,
     UiFeedbackSounds,
     NotificationSounds,
@@ -1220,6 +1340,7 @@ pub enum SettingStepperId {
     ClipboardMaxItems,
     ZoomDefaultPct,
     SoundVolumePct,
+    VisualizerGainPct,
     DesktopScalePct,
     SpriteRotateIntervalSecs,
 }
@@ -1227,6 +1348,9 @@ pub enum SettingStepperId {
 /// Inline expandable dropdown controls in the Settings panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsDropdown {
+    ClipboardSecretMode,
+    VisualizerMode,
+    VisualizerPalette,
     Renderer,
     MemoryProfile,
     WallpaperFit,

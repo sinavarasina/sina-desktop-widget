@@ -3,9 +3,11 @@
 mod annotate;
 mod audio;
 mod bluetooth;
+pub mod clipboard;
+mod dbus_results;
 mod disk;
 mod drun;
-mod events;
+pub mod events;
 mod force_kill;
 mod init;
 mod ipc;
@@ -18,6 +20,7 @@ mod settings;
 mod subscriptions;
 mod tools;
 mod update;
+pub mod wifi;
 mod zoom;
 
 pub use init::init_state;

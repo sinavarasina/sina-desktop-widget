@@ -19,11 +19,17 @@ use crate::widgets::separators::{SepShape, separator};
 /// cluster (`\ \ [Privacy] <` when MPRIS is visible, or `\ \ [Privacy] >` when MPRIS is hidden so
 /// its right edge interlocks seamlessly with Clipboard's inward `>` notch).
 pub fn build_privacy_pill(state: &State, adjacent_mpris: bool) -> Element<Msg> {
+    let picker_active = state.share_picker.is_active();
+    let picker_open = state.share_picker.is_popup_open();
     let pill_hovered = matches!(
         state.hovered,
         HoverTarget::PrivacyStatus | HoverTarget::ActiveToolBadge
     );
-    let pill_bg = if pill_hovered { SURFACE0 } else { MANTLE };
+    let pill_bg = if pill_hovered || picker_open {
+        SURFACE0
+    } else {
+        MANTLE
+    };
 
     let mut body = row()
         .key("privacy-pill-body")
@@ -33,6 +39,10 @@ pub fn build_privacy_pill(state: &State, adjacent_mpris: bool) -> Element<Msg> {
         .gap(5.logical_px())
         .align(Align::Center)
         .child(build_privacy_bars(state));
+
+    if picker_active {
+        body = body.child(build_share_picker_badge(state, picker_open));
+    }
 
     if let Some(tool_badge) = build_active_tool_badge(state) {
         body = body.child(tool_badge);
@@ -135,7 +145,14 @@ fn build_privacy_bars(state: &State) -> Element<Msg> {
         dots.push(col);
     }
     // Screen share (Wayland screencast portal) is always relevant on Wayland.
-    dots.push(if p.screen_share_in_use { BLUE } else { SURFACE1 });
+    let share_dot = if p.screen_share_in_use {
+        BLUE
+    } else if state.share_picker.is_active() {
+        PEACH
+    } else {
+        SURFACE1
+    };
+    dots.push(share_dot);
     // Location (GeoClue2) only occupies a slot when actively in use on desktop hosts.
     if p.location_in_use {
         dots.push(MAUVE);
@@ -149,6 +166,11 @@ fn build_privacy_bars(state: &State) -> Element<Msg> {
         .justify(Justify::Center)
         .on_hover(Msg::Hover(HoverTarget::PrivacyStatus))
         .on_leave(Msg::Leave(HoverTarget::PrivacyStatus));
+    if state.share_picker.is_active() {
+        col = col
+            .cursor(CursorShape::Pointer)
+            .on_pointer_down(|ev| Some(Msg::PrivacyBarPointerDown(ev)));
+    }
     for color in dots {
         col = col.child(
             Container::new()
@@ -248,6 +270,28 @@ fn build_caffeine_badge(state: &State) -> Element<Msg> {
         .into()
 }
 
+fn build_share_picker_badge(state: &State, open: bool) -> Element<Msg> {
+    let hovered = state.hovered == HoverTarget::PrivacyStatus;
+    let col = if open || hovered { MAUVE } else { PEACH };
+    stack()
+        .key("status-share-picker-badge")
+        .size((14.logical_px(), BAR_HEIGHT.logical_px()))
+        .cursor(CursorShape::Pointer)
+        .on_hover(Msg::Hover(HoverTarget::PrivacyStatus))
+        .on_leave(Msg::Leave(HoverTarget::PrivacyStatus))
+        .on_pointer_down(|ev| Some(Msg::PrivacyBarPointerDown(ev)))
+        .child(
+            Text::new("\u{f108}")
+                .font(font_ui())
+                .font_size(10.5.logical_px())
+                .bounds_mode(TextBoundsMode::Optical)
+                .color(col)
+                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .anchor(ElementAnchor::Center),
+        )
+        .into()
+}
+
 fn build_active_tool_badge(state: &State) -> Option<Element<Msg>> {
     let hovered = state.hovered == HoverTarget::ActiveToolBadge;
     if state.zoom.is_live() {
@@ -303,10 +347,16 @@ fn build_active_tool_badge(state: &State) -> Option<Element<Msg>> {
 #[must_use]
 pub fn privacy_tooltip(state: &State) -> String {
     let p = &state.privacy;
-    if p.active.is_empty() {
-        return String::from("Privacy · All sensors idle");
+    let mut lines = Vec::with_capacity(p.active.len() + 2);
+    if state.share_picker.is_active() {
+        lines.push(String::from("Share Picker · Click to show/hide"));
     }
-    let mut lines = Vec::with_capacity(p.active.len() + 1);
+    if p.active.is_empty() {
+        if lines.is_empty() {
+            return String::from("Privacy · All sensors idle");
+        }
+        return lines.join("\n");
+    }
     lines.push(String::from("Active Hardware Access"));
     for entry in &p.active {
         let kind = match entry.kind {

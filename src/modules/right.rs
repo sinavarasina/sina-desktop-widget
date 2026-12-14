@@ -89,6 +89,15 @@ pub fn build_right_metric(
             on_pointer_down: Some(Msg::DiskBarPointerDown),
             on_scroll: None,
         }),
+        RightMetricId::Wifi => metric_module(MetricModuleConfig {
+            key: "mod-wifi",
+            metric: state.wifi_metric(),
+            target: HoverTarget::Wifi,
+            hovered: state.hovered == HoverTarget::Wifi,
+            fixed_width,
+            on_pointer_down: Some(Msg::WifiBarPointerDown),
+            on_scroll: None,
+        }),
         RightMetricId::Bluetooth => metric_module(MetricModuleConfig {
             key: "mod-bluetooth",
             metric: state.bluetooth_metric(),
@@ -115,7 +124,7 @@ pub fn build_right_modules(state: &State) -> Container<Msg> {
         right_row = right_row.child(viz);
     }
 
-    if w.show_privacy {
+    if w.show_privacy || state.share_picker.is_active() {
         right_row = right_row.child(status_pill::build_privacy_pill(state, w.show_mpris));
     }
 

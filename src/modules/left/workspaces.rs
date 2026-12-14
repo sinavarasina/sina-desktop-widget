@@ -135,33 +135,39 @@ pub fn format_workspace_tooltip(ws: Option<&WorkspaceInfo>, fallback_id: i32) ->
     lines.join("\n")
 }
 
+/// Stable 64-bit identity key for named and special workspaces (immune to list index shifts
+/// and Hyprland v0.57+ workspaces sharing `id == 0`).
+#[must_use]
+pub fn workspace_stable_key(ws: &WorkspaceInfo) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in ws.name.as_bytes() {
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
 /// Resolves the tooltip text for whichever workspace target is currently hovered.
 #[must_use]
 pub fn hovered_workspace_tooltip(state: &State) -> Option<String> {
     match state.hovered {
-        HoverTarget::ActiveWs => {
-            let active_id = resolve_active_ws_id(state);
-            let ws = state
-                .workspaces
-                .iter()
-                .find(|w| !w.is_special() && !w.is_named() && w.id.get() == active_id);
-            Some(format_workspace_tooltip(ws, active_id))
-        }
-        HoverTarget::InactiveWs(id) => {
+        HoverTarget::Workspace(id) => {
             let ws = state
                 .workspaces
                 .iter()
                 .find(|w| !w.is_special() && !w.is_named() && w.id.get() == id);
             Some(format_workspace_tooltip(ws, id))
         }
-        HoverTarget::NamedWs(idx) => {
-            let named = named_workspaces(state);
-            let ws = named.get(idx).copied()?;
+        HoverTarget::NamedWs(key) => {
+            let ws = named_workspaces(state)
+                .into_iter()
+                .find(|w| workspace_stable_key(w) == key)?;
             Some(format_workspace_tooltip(Some(ws), 0))
         }
-        HoverTarget::SpecialWs(idx) => {
-            let specials = special_workspaces(state);
-            let ws = specials.get(idx).copied()?;
+        HoverTarget::SpecialWs(key) => {
+            let ws = special_workspaces(state)
+                .into_iter()
+                .find(|w| workspace_stable_key(w) == key)?;
             Some(format_workspace_tooltip(Some(ws), 0))
         }
         _ => None,
@@ -211,11 +217,7 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
         let accent = ws.map_or(MAUVE, |w| layout_accent_color(&w.layout));
         let has_fullscreen = ws.is_some_and(|w| w.has_fullscreen);
 
-        let target = if is_active {
-            HoverTarget::ActiveWs
-        } else {
-            HoverTarget::InactiveWs(id)
-        };
+        let target = HoverTarget::Workspace(id);
         let is_hovered = state.hovered == target;
         let fg = if is_active {
             accent
@@ -271,10 +273,11 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
     }
 
     let named = named_workspaces(state);
-    for (idx, ws) in named.iter().enumerate() {
+    for ws in &named {
+        let ws_key = workspace_stable_key(ws);
         let is_active = ws.focused;
         let accent = layout_accent_color(&ws.layout);
-        let target = HoverTarget::NamedWs(idx);
+        let target = HoverTarget::NamedWs(ws_key);
         let is_hovered = state.hovered == target;
         let fg = if is_active {
             accent
@@ -292,7 +295,7 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
         let spec = ws.target_spec();
 
         let mut item = stack()
-            .key(("ws-named", idx))
+            .key(("ws-named", ws_key))
             .size((Length::Auto, BAR_HEIGHT.logical_px()))
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(target))
@@ -325,7 +328,7 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
             item = item.child(fullscreen_dot(if is_active { accent } else { PEACH }));
         }
         if is_active {
-            item = item.child(active_triangle(("ws-named-tri", idx as i32), accent));
+            item = item.child(active_triangle(("ws-named-tri", ws_key as i32), accent));
         }
         strip = strip.child(item);
     }
@@ -337,10 +340,11 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
                 .size((1.logical_px(), 10.logical_px()))
                 .fill(SURFACE1),
         );
-        for (idx, ws) in specials.iter().enumerate() {
+        for ws in &specials {
+            let ws_key = workspace_stable_key(ws);
             let is_shown = state.active_special.as_deref() == Some(ws.name.as_str());
             let accent = layout_accent_color(&ws.layout);
-            let target = HoverTarget::SpecialWs(idx);
+            let target = HoverTarget::SpecialWs(ws_key);
             let is_hovered = state.hovered == target;
             let fg = if is_shown {
                 accent
@@ -352,7 +356,7 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
             let special_name = ws.name.clone();
 
             let mut item = stack()
-                .key(("ws-special", idx))
+                .key(("ws-special", ws_key))
                 .size((Length::Auto, BAR_HEIGHT.logical_px()))
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(target))
@@ -385,7 +389,7 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
                 item = item.child(fullscreen_dot(if is_shown { accent } else { PEACH }));
             }
             if is_shown {
-                item = item.child(active_triangle(("ws-special-tri", idx as i32), accent));
+                item = item.child(active_triangle(("ws-special-tri", ws_key as i32), accent));
             }
             strip = strip.child(item);
         }

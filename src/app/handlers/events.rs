@@ -67,6 +67,7 @@ fn refresh_workspaces(state: &mut State, ctx: &EffectCtx<'_, crate::app::msg::Ms
             state.active_ws_id = focused.id.get();
         }
         state.workspaces = list;
+        state.sanitize_hover();
     }
 }
 
@@ -177,6 +178,7 @@ pub fn handle_tray_event(state: &mut State, ev: TrayEvent, ctx: &mut EffectCtx<'
         }
         TrayEvent::ItemUnregistered { service } => {
             state.remove_tray_service(&service);
+            state.sanitize_hover();
         }
         _ => {}
     }

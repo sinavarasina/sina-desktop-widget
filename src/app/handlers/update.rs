@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use waywi::dbus::{LowMemorySeverity, PortalReducedMotion};
 use waywi::prelude::*;
 
 use crate::app::audio::AudioSnapshotExt;
@@ -28,12 +29,22 @@ use super::bluetooth::{
     handle_bluetooth_agent_event, handle_bt_agent_decision, handle_bt_bar_pointer,
     handle_bt_device_menu_action, handle_bt_device_pointer, handle_bt_popup_scroll,
     handle_bt_toggle_discoverable, handle_bt_toggle_power, handle_bt_toggle_scan,
-    handle_dbus_action_result,
 };
+use super::clipboard::{
+    handle_clipboard_bar_pointer, handle_clipboard_clear_unpinned, handle_clipboard_copy_entry,
+    handle_clipboard_cycle_privacy_mode, handle_clipboard_delete_entry, handle_clipboard_event,
+    handle_clipboard_open_entry, handle_clipboard_pin_entry, handle_clipboard_popup_scroll,
+    handle_clipboard_request_reveal, handle_clipboard_toggle_incognito,
+    handle_close_clipboard_popup,
+};
+#[cfg(test)]
+use super::clipboard::handle_clipboard_reveal_auth_result;
+use super::dbus_results::handle_dbus_action_result;
 use super::disk::{
     handle_disk_bar_pointer, handle_disk_device_menu_action, handle_disk_device_pointer,
-    handle_disk_popup_scroll, handle_disk_refresh, handle_disk_unlock_ime, handle_disk_unlock_key,
-    handle_disk_unlock_submit, handle_udisks_updated,
+    handle_disk_popup_scroll, handle_disk_refresh, handle_disk_toggle_auto_mount,
+    handle_disk_unlock_ime, handle_disk_unlock_key, handle_disk_unlock_submit,
+    handle_udisks_updated,
 };
 use super::drun::{
     handle_drun_ime, handle_drun_key, handle_drun_launch_index, handle_drun_scroll,
@@ -88,6 +99,15 @@ use super::tools::{
     handle_screenshot_preview_open, handle_screenshot_preview_timeout, handle_screenshot_set_mode,
     handle_screenshot_windows_loaded,
 };
+use super::wifi::{
+    close_wifi_popup_with_cancel, handle_iwd_agent_event, handle_iwd_updated,
+    handle_network_stack_name_owner, handle_wifi_ap_start, handle_wifi_ap_stop,
+    handle_wifi_bar_pointer, handle_wifi_hidden_submit, handle_wifi_input_ime,
+    handle_wifi_input_key, handle_wifi_network_menu_action, handle_wifi_network_pointer,
+    handle_wifi_popup_scroll, handle_wifi_prompt_cancel, handle_wifi_prompt_submit,
+    handle_wifi_scan, handle_wifi_toggle_ap_config, handle_wifi_toggle_power, open_wifi_popup,
+    toggle_wifi_popup,
+};
 use super::zoom::{
     handle_close_zoom, handle_toolbox_launch, handle_zoom_capture_now, handle_zoom_captured,
     handle_zoom_key, handle_zoom_pointer_down, handle_zoom_pointer_move, handle_zoom_pointer_up,
@@ -118,6 +138,7 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
             | Msg::ScreenshotPointerMove(_)
             | Msg::ColorPickerPointerMove(_)
             | Msg::ZoomPointerMove(_)
+            | Msg::SharePicker(crate::share_picker::state::PickerMsg::RegionPointerMove(_))
     );
     match msg {
         Msg::AnimationFrame(now) => state.advance_ui_animations(now, ctx),
@@ -415,146 +436,70 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                 state.play_sound(SoundCue::ToggleOn, ctx);
             }
         }
-        Msg::ClipboardEvent(ev) => {
-            if let ClipboardEvent::Changed(snap) = *ev {
-                let keep = state.screenshot.preview_asset_id();
-                state.clipboard.push_snapshot(snap, ctx, keep);
-            }
-        }
+        Msg::ClipboardEvent(ev) => handle_clipboard_event(state, *ev, ctx),
         Msg::PrivacySampled(snap) => {
             state.privacy = snap;
         }
-        Msg::ClipboardBarPointerDown(ev) => match ev.button {
-            Some(MouseButton::Left) => {
-                let was_open = state.clipboard.is_popup_open();
-                if was_open {
-                    state.clipboard.close_popup();
-                    state.play_sound(SoundCue::MenuPopdown, ctx);
-                } else {
-                    close_other_overlays(state, Some("clipboard"));
-                    state.clipboard.popup_left_x =
-                        (ev.position.x.get() - 160.0).clamp(8.0, (state.bar_width - 336.0).max(8.0));
-                    state.clipboard.ensure_thumbs_loaded(ctx);
-                    state.clipboard.open_popup();
-                    state.play_sound(SoundCue::MenuPopup, ctx);
+        Msg::PrivacyBarPointerDown(ev) => {
+            if ev.button == Some(MouseButton::Left) && state.share_picker.is_active() {
+                if !state.share_picker.is_popup_open() {
+                    close_other_overlays(state, Some("share_picker"));
                 }
-            }
-            Some(MouseButton::Right) => {
-                state.caffeine_active = !state.caffeine_active;
+                let anchor_x = ev.position.x.get();
+                let opened = state.share_picker.toggle_popup(Some(anchor_x), ctx);
                 state.play_sound(
-                    if state.caffeine_active {
-                        SoundCue::ToggleOn
+                    if opened {
+                        SoundCue::MenuPopup
                     } else {
-                        SoundCue::ToggleOff
+                        SoundCue::MenuPopdown
                     },
                     ctx,
                 );
             }
-            _ => {}
-        },
-        Msg::CloseClipboardPopup => {
-            if state.clipboard.is_popup_open() {
-                state.clipboard.close_popup();
-                state.play_sound(SoundCue::MenuPopdown, ctx);
+        }
+        Msg::SharePickerRequestFile(path) => {
+            if let Some(req) = crate::share_picker::bridge::read_request_file(&path) {
+                close_other_overlays(state, Some("share_picker"));
+                // Default anchor aligns right beneath the Privacy pill on the right bar.
+                let right_margin = crate::app::state::HoverTarget::PrivacyStatus
+                    .right_margin_hint(state.clock_alt, state.tray_items.len());
+                let anchor_x = (state.bar_width - right_margin - 24.0).max(8.0);
+                state.share_picker.begin_request(req, anchor_x, ctx);
+                state.play_sound(SoundCue::MenuPopup, ctx);
             }
         }
-        Msg::ClipboardPopupScroll(sc) => {
-            let step = scroll_direction_y(sc);
-            if step != 0 && !state.clipboard.entries.is_empty() {
-                let max_idx = state.clipboard.entries.len().saturating_sub(1);
-                let next = if step > 0 {
-                    state.clipboard.scroll_index.saturating_add(step as usize)
-                } else {
-                    state
-                        .clipboard
-                        .scroll_index
-                        .saturating_sub(step.unsigned_abs() as usize)
-                };
-                state.clipboard.scroll_index = next.min(max_idx);
+        Msg::SharePicker(pmsg) => {
+            if let Some(confirmed) = state.share_picker.handle_msg(pmsg, ctx) {
+                state.play_sound(
+                    if confirmed {
+                        SoundCue::ToggleOn
+                    } else {
+                        SoundCue::DialogCancel
+                    },
+                    ctx,
+                );
             }
         }
-        Msg::ClipboardCopyEntry(id) => {
-            if state.clipboard.copy_entry(id, ctx) {
-                state.clipboard.close_popup();
-                state.play_sound(SoundCue::ToggleOn, ctx);
+        Msg::SharePickerMarqueeTick => {
+            if let Some(s) = state.share_picker.session.as_mut() {
+                s.marquee_tick = s.marquee_tick.wrapping_add(1);
             }
         }
-        Msg::ClipboardOpenEntry(id) => {
-            if state.clipboard.open_entry(id) {
-                state.clipboard.close_popup();
-                state.play_sound(SoundCue::TabChanged, ctx);
-            }
-        }
-        Msg::ClipboardRequestReveal(id) => {
-            if !state.clipboard.entry_is_sensitive(id) {
-                // Non-sensitive entries do not need reveal.
-            } else if !state.clipboard.entry_is_masked(id) {
-                state.clipboard.set_entry_revealed(id, false);
-                state.play_sound(SoundCue::ToggleOff, ctx);
-            } else if state.clipboard.pending_reveal_id.is_none() {
-                state.clipboard.pending_reveal_id = Some(id);
-                #[cfg(not(test))]
-                {
-                    let pid = std::process::id().to_string();
-                    ctx.spawn_blocking(
-                        move || {
-                            std::process::Command::new("pkcheck")
-                                .args([
-                                    "--action-id",
-                                    "org.freedesktop.policykit.exec",
-                                    "--process",
-                                    &pid,
-                                    "--allow-user-interaction",
-                                    "--details",
-                                    "polkit.message",
-                                    "Authenticate to reveal sensitive clipboard entry",
-                                ])
-                                .status()
-                                .is_ok_and(|s| s.success())
-                        },
-                        move |authorized| Msg::ClipboardRevealAuthResult { id, authorized },
-                    );
-                }
-            }
-        }
+        Msg::ClipboardBarPointerDown(ev) => handle_clipboard_bar_pointer(state, ev, ctx),
+        Msg::CloseClipboardPopup => handle_close_clipboard_popup(state, ctx),
+        Msg::ClipboardPopupScroll(sc) => handle_clipboard_popup_scroll(state, sc),
+        Msg::ClipboardCopyEntry(id) => handle_clipboard_copy_entry(state, id, ctx),
+        Msg::ClipboardOpenEntry(id) => handle_clipboard_open_entry(state, id, ctx),
+        Msg::ClipboardRequestReveal(id) => handle_clipboard_request_reveal(state, id, ctx),
+        #[cfg(test)]
         Msg::ClipboardRevealAuthResult { id, authorized } => {
-            if state.clipboard.pending_reveal_id == Some(id) {
-                state.clipboard.pending_reveal_id = None;
-            }
-            if authorized && state.clipboard.set_entry_revealed(id, true) {
-                state.play_sound(SoundCue::ToggleOn, ctx);
-            } else if !authorized {
-                state.play_sound(SoundCue::DialogCancel, ctx);
-            }
+            handle_clipboard_reveal_auth_result(state, id, authorized, ctx);
         }
-        Msg::ClipboardToggleIncognito => {
-            state.clipboard.incognito = !state.clipboard.incognito;
-            state.play_sound(
-                if state.clipboard.incognito {
-                    SoundCue::ToggleOn
-                } else {
-                    SoundCue::ToggleOff
-                },
-                ctx,
-            );
-        }
-        Msg::ClipboardPinEntry(id) => {
-            if state.clipboard.toggle_pin(id) {
-                state.play_sound(SoundCue::TabChanged, ctx);
-            }
-        }
-        Msg::ClipboardDeleteEntry(id) => {
-            let keep = state.screenshot.preview_asset_id();
-            if state.clipboard.delete_entry(id, ctx, keep) {
-                state.play_sound(SoundCue::ToggleOff, ctx);
-            }
-        }
-        Msg::ClipboardClearUnpinned => {
-            let keep = state.screenshot.preview_asset_id();
-            if state.clipboard.clear_unpinned(ctx, keep) {
-                state.play_sound(SoundCue::ToggleOff, ctx);
-            }
-        }
+        Msg::ClipboardToggleIncognito => handle_clipboard_toggle_incognito(state, ctx),
+        Msg::ClipboardCyclePrivacyMode => handle_clipboard_cycle_privacy_mode(state, ctx),
+        Msg::ClipboardPinEntry(id) => handle_clipboard_pin_entry(state, id, ctx),
+        Msg::ClipboardDeleteEntry(id) => handle_clipboard_delete_entry(state, id, ctx),
+        Msg::ClipboardClearUnpinned => handle_clipboard_clear_unpinned(state, ctx),
         Msg::PolkitAgentEvent(ev) => handle_polkit_agent_event(state, *ev, ctx),
         Msg::PolkitKey(ev) => handle_polkit_key(state, ev, ctx),
         Msg::PolkitIme(ev) => handle_polkit_ime(state, ev, ctx),
@@ -642,6 +587,7 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
             };
             state.play_sound(cue, ctx);
         }
+        Msg::DiskToggleAutoMount => handle_disk_toggle_auto_mount(state, ctx),
         Msg::DiskDevicePointerDown { path, ev } => {
             handle_disk_device_pointer(state, path, ev, ctx);
         }
@@ -666,18 +612,66 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
         }
         Msg::UserIdle(IdleEvent::Idled(_)) => ctx.trim_memory(),
         Msg::UserIdle(IdleEvent::Resumed(_)) => {}
+        Msg::PortalSettingsUpdated(snap) => {
+            state.portal_settings = snap;
+            crate::app::anim::set_reduced_motion(
+                state.config.general.respect_reduced_motion
+                    && snap.reduced_motion == PortalReducedMotion::Reduced,
+            );
+        }
+        Msg::LowMemoryWarning(ev) => {
+            if ev.severity() >= LowMemorySeverity::Medium {
+                if !state.clipboard.is_popup_visible() {
+                    let keep = state.screenshot.preview_asset_id();
+                    state.clipboard.evict_thumbs_if_idle(ctx, keep);
+                }
+                ctx.trim_memory();
+            }
+        }
         Msg::Noop => {}
         Msg::TrayEvent(ev) => handle_tray_event(state, *ev, ctx),
         Msg::TrayClick { index, ev } => handle_tray_click(state, index, ev, ctx),
         Msg::TrayMenuClick { item_id } => {
-            if let Some(menu) = state.tray_menu.take()
-                && let Ok(dbus) = ctx.dbus()
+            if let Some(menu) = state.tray_menu.as_mut() {
+                let clicked = menu
+                    .active_items()
+                    .iter()
+                    .find(|i| i.id == item_id)
+                    .cloned();
+                if let Some(item) = clicked
+                    && !item.children.is_empty()
+                {
+                    let title = item.label.replace('_', "");
+                    let bus = menu.bus_name.clone();
+                    let path = menu.menu_path.clone();
+                    menu.submenu_stack.push((item.id, title, item.children));
+                    menu.pending_submenu_parent = Some(item.id);
+                    state.hovered = crate::app::state::HoverTarget::None;
+                    if let Ok(dbus) = ctx.dbus() {
+                        let _ = dbus.tray().submenu_layout(&bus, &path, item.id);
+                    }
+                    state.play_sound(SoundCue::TabChanged, ctx);
+                } else if let Some(menu) = state.tray_menu.take()
+                    && let Ok(dbus) = ctx.dbus()
+                {
+                    let _ = dbus
+                        .tray()
+                        .trigger_menu_item(&menu.bus_name, &menu.menu_path, item_id);
+                }
+            }
+        }
+        Msg::TrayMenuBack => {
+            if let Some(menu) = state.tray_menu.as_mut()
+                && menu.submenu_stack.pop().is_some()
             {
-                let _ = dbus.tray().trigger_menu_item(&menu.bus_name, &menu.menu_path, item_id);
+                menu.pending_submenu_parent = None;
+                state.hovered = crate::app::state::HoverTarget::None;
+                state.play_sound(SoundCue::TabChanged, ctx);
             }
         }
         Msg::CloseTrayMenu => {
             if state.tray_menu.take().is_some() {
+                state.hovered = crate::app::state::HoverTarget::None;
                 state.play_sound(SoundCue::MenuPopdown, ctx);
             }
         }
@@ -820,7 +814,11 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
             state.gpu = Some(snap);
         }
         Msg::TelemetryBarPointerDown { kind, ev } => {
-            if ev.button == Some(MouseButton::Left) {
+            if kind == crate::app::state::TelemetryGraphKind::Network
+                && ev.button == Some(MouseButton::Right)
+            {
+                toggle_wifi_popup(state, Some(ev.position.x.get()), ctx);
+            } else if ev.button == Some(MouseButton::Left) {
                 if state.telemetry_graph.is_popup_open() && state.telemetry_graph.active == kind {
                     state.telemetry_graph.close();
                     state.play_sound(SoundCue::MenuPopdown, ctx);
@@ -903,11 +901,60 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
             state.telemetry_graph.record_network(&snap);
             state.network = Some(snap);
         }
+        Msg::NetworkStackNameOwner(ev) => handle_network_stack_name_owner(state, ev),
         Msg::NetworkManagerUpdated(snap) => {
             state
                 .sounds
                 .observe_network(&snap, state.notifications.mutes_sounds(), ctx);
             state.nm = Some(snap);
+        }
+        Msg::IwdUpdated(snap) => handle_iwd_updated(state, snap, ctx),
+        Msg::IwdAgentEvent(ev) => handle_iwd_agent_event(state, *ev, ctx),
+        Msg::NetworkdUpdated(snap) => {
+            state.networkd = Some(snap);
+        }
+        Msg::WifiOpenPopup => open_wifi_popup(state, None, ctx),
+        Msg::WifiBarPointerDown(ev) => handle_wifi_bar_pointer(state, ev, ctx),
+        Msg::WifiTogglePower => handle_wifi_toggle_power(state, ctx),
+        Msg::WifiScan => handle_wifi_scan(state, ctx),
+        Msg::WifiToggleHidden => {
+            state.wifi_ui.toggle_hidden_ssid();
+            state.play_sound(SoundCue::TabChanged, ctx);
+        }
+        Msg::WifiToggleApConfig => handle_wifi_toggle_ap_config(state, ctx),
+        Msg::WifiApFocusField(field) => {
+            state.wifi_ui.ap_active_field = field;
+            state.wifi_ui.remeasure_active_input(ctx);
+        }
+        Msg::WifiApToggleEcho => {
+            state.wifi_ui.ap_show_pass = !state.wifi_ui.ap_show_pass;
+            state.wifi_ui.remeasure_active_input(ctx);
+        }
+        Msg::WifiApStart => handle_wifi_ap_start(state, ctx),
+        Msg::WifiApStop => handle_wifi_ap_stop(state, ctx),
+        Msg::WifiNetworkPointerDown { path, ev } => {
+            handle_wifi_network_pointer(state, path, ev, ctx);
+        }
+        Msg::WifiNetworkMenuAction { path, action } => {
+            handle_wifi_network_menu_action(state, path, action, ctx);
+        }
+        Msg::WifiInputKey(ev) => handle_wifi_input_key(state, ev, ctx),
+        Msg::WifiInputIme(ev) => handle_wifi_input_ime(state, ev, ctx),
+        Msg::WifiPromptToggleEcho => {
+            state.wifi_ui.show_passphrase = !state.wifi_ui.show_passphrase;
+            state.wifi_ui.remeasure_active_input(ctx);
+        }
+        Msg::WifiPromptSubmit => handle_wifi_prompt_submit(state, ctx),
+        Msg::WifiPromptCancel => handle_wifi_prompt_cancel(state, ctx),
+        Msg::WifiHiddenSubmit => handle_wifi_hidden_submit(state, ctx),
+        Msg::WifiPopupScroll(sc) => handle_wifi_popup_scroll(state, sc),
+        Msg::WifiPendingTick => state.wifi_ui.advance_pending_tick(),
+        Msg::WifiMarqueeTick => state.wifi_ui.advance_marquee(),
+        Msg::CloseWifiPopup => {
+            if state.wifi_ui.is_popup_open() {
+                close_wifi_popup_with_cancel(state, ctx);
+                state.play_sound(SoundCue::MenuPopdown, ctx);
+            }
         }
         Msg::BluetoothUpdated(snap) => {
             state.bt_ui.clear_settled_pending(&snap);
@@ -931,11 +978,11 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
             Some(MouseButton::Left) => state.clock_alt = !state.clock_alt,
             Some(MouseButton::Middle) => {
                 if state.calendar_open {
-                    state.calendar_open = false;
+                    state.close_calendar();
                     state.play_sound(SoundCue::MenuPopdown, ctx);
                 } else {
                     close_other_overlays(state, Some("calendar"));
-                    state.calendar_open = true;
+                    state.open_calendar();
                     state.play_sound(SoundCue::MenuPopup, ctx);
                 }
             }
@@ -948,9 +995,21 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                 state.cal_month_offset = (state.cal_month_offset - step).clamp(-120, 120);
             }
         }
+        Msg::CalendarShiftMonth(delta) => {
+            state.cal_month_offset = (state.cal_month_offset + delta).clamp(-120, 120);
+            state.play_sound(SoundCue::TabChanged, ctx);
+        }
+        Msg::CalendarResetToday => {
+            state.cal_month_offset = 0;
+            state.play_sound(SoundCue::TabChanged, ctx);
+        }
+        Msg::CalendarToggleMode => {
+            state.cal_year_mode = !state.cal_year_mode;
+            state.play_sound(SoundCue::TabChanged, ctx);
+        }
         Msg::CloseCalendar => {
             if state.calendar_open {
-                state.calendar_open = false;
+                state.close_calendar();
                 state.play_sound(SoundCue::MenuPopdown, ctx);
             }
         }
@@ -1060,6 +1119,7 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
         Msg::TestSetWorkspaces(ws, active_id) => {
             state.workspaces = ws;
             state.active_ws_id = active_id;
+            state.sanitize_hover();
         }
         #[cfg(test)]
         Msg::TestSetTrayMenu(menu) => {

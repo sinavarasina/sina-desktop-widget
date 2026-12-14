@@ -125,11 +125,14 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
     let mut clipboard = ClipboardState::default();
     clipboard.max_entries = usize::from(config.general.clipboard_max_items);
     clipboard.mask_secrets = config.general.clipboard_mask_secrets;
+    clipboard.set_privacy_mode(config.general.clipboard_secret_mode.to_privacy_mode());
     let mut screenshot = ScreenshotState::default();
     screenshot.copy_to_clipboard = config.general.screenshot_copy_default;
     screenshot.save_to_file = config.general.screenshot_save_default;
     let mut visualizer = crate::app::visualizer::VisualizerState::default();
     visualizer.mode = config.widgets.visualizer_mode;
+    visualizer.palette = config.audio.visualizer_palette;
+    visualizer.gain_pct = config.audio.visualizer_gain_pct;
     let clock_alt = config.general.clock_alt_default;
 
     Ok(State {
@@ -160,6 +163,7 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
         clipboard,
         polkit: PolkitUiState::default(),
         force_kill: ForceKillState::default(),
+        share_picker: crate::share_picker::host::SharePickerHost::default(),
         privacy: PrivacySnapshot::default(),
         has_camera_hw: probe_has_camera_hardware(),
         caffeine_active: false,
@@ -171,6 +175,7 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
         active_drag: None,
         brightness: None,
         power_profiles: None,
+        portal_settings: PortalSettingsSnapshot::default(),
         blink_phase: false,
         audio: None,
         audio_target: AudioControlTarget::Sink,
@@ -183,7 +188,11 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
         gpu: None,
         memory: None,
         network: None,
+        net_stack: waywi::dbus::DetectedNetworkStack::default(),
         nm: None,
+        iwd: waywi::dbus::IwdSnapshot::default(),
+        networkd: None,
+        wifi_ui: super::super::wifi::WifiUiState::default(),
         telemetry_graph: super::super::state::TelemetryGraphState::default(),
         disk_used_gb: 0.0,
         disk_free_gb: 0.0,
@@ -198,6 +207,7 @@ pub fn init_state(ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) -> Result<State
         now: LocalDateTime::from_system_time(SystemTime::now()),
         clock_alt,
         calendar_open: false,
+        calendar_anim: RevealAnim::popup(),
         cal_year_mode: false,
         cal_month_offset: 0,
         clock_menu_anim: RevealAnim::popup(),

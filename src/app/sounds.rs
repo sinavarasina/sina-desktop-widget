@@ -332,6 +332,30 @@ impl SoundEngine {
             self.play(cue, dnd, ctx);
         }
     }
+
+    /// Tracks standalone `iwd` online/offline transitions when NetworkManager is inactive.
+    pub fn observe_iwd(
+        &mut self,
+        snap: &waywi::dbus::IwdSnapshot,
+        dnd: bool,
+        ctx: &EffectCtx<'_, crate::app::msg::Msg>,
+    ) {
+        let now_online = snap.devices.iter().any(|d| {
+            d.station_state == Some(waywi::dbus::IwdStationState::Connected)
+                || d.connected_network_path.is_some()
+        });
+        let prev = self.nm_online.replace(now_online);
+        if let Some(was_online) = prev
+            && was_online != now_online
+        {
+            let cue = if now_online {
+                SoundCue::NetworkConnected
+            } else {
+                SoundCue::NetworkDisconnected
+            };
+            self.play(cue, dnd, ctx);
+        }
+    }
 }
 
 /// Reads `gtk-sound-theme-name` from GTK4/GTK3 `settings.ini` (falls back to `"freedesktop"`).

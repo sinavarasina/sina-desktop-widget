@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use waywi::dbus::{DbusNameOwnerEvent, IwdAgentEvent, IwdSnapshot, LowMemoryEvent, NetworkdSnapshot};
 use waywi::prelude::*;
 use waywi::system::{
     CpuSnapshot, DiskSnapshot, GpuSnapshot, MemorySnapshot, NetworkSnapshot, TimeSnapshot,
@@ -24,6 +25,7 @@ use super::toolbox::ToolboxTool;
 #[cfg(test)]
 use super::types::TrayMenuPopup;
 use super::types::{AudioControlTarget, HoverTarget};
+use super::wifi::WifiMenuAction;
 
 #[derive(Clone)]
 pub enum Msg {
@@ -151,17 +153,23 @@ pub enum Msg {
     NotifCycleMode,
     ClipboardEvent(Box<ClipboardEvent>),
     PrivacySampled(PrivacySnapshot),
+    PrivacyBarPointerDown(PointerEvent),
+    SharePickerRequestFile(String),
+    SharePicker(crate::share_picker::state::PickerMsg),
+    SharePickerMarqueeTick,
     ClipboardBarPointerDown(PointerEvent),
     CloseClipboardPopup,
     ClipboardPopupScroll(ScrollEvent),
     ClipboardCopyEntry(u64),
     ClipboardOpenEntry(u64),
     ClipboardRequestReveal(u64),
+    #[cfg(test)]
     ClipboardRevealAuthResult {
         id: u64,
         authorized: bool,
     },
     ClipboardToggleIncognito,
+    ClipboardCyclePrivacyMode,
     ClipboardPinEntry(u64),
     ClipboardDeleteEntry(u64),
     ClipboardClearUnpinned,
@@ -210,6 +218,7 @@ pub enum Msg {
     DiskBarPointerDown(PointerEvent),
     DiskRefresh,
     DiskToggleSystem,
+    DiskToggleAutoMount,
     DiskDevicePointerDown {
         path: String,
         ev: PointerEvent,
@@ -229,6 +238,10 @@ pub enum Msg {
     Noop,
     /// Compositor user-idle notification; `Idled` schedules a `trim_memory()` sweep.
     UserIdle(IdleEvent),
+    /// Desktop appearance preferences from `org.freedesktop.portal.Settings` (reduced-motion, etc.).
+    PortalSettingsUpdated(PortalSettingsSnapshot),
+    /// System/portal low-memory pressure warning (`LowMemoryMonitor`).
+    LowMemoryWarning(LowMemoryEvent),
     TrayEvent(Box<TrayEvent>),
     TrayClick {
         index: usize,
@@ -237,6 +250,7 @@ pub enum Msg {
     TrayMenuClick {
         item_id: i32,
     },
+    TrayMenuBack,
     CloseTrayMenu,
     TrayBlinkTick,
     AudioUpdated(Arc<AudioSnapshot>),
@@ -304,11 +318,46 @@ pub enum Msg {
     MemorySampled(MemorySnapshot),
     DiskSampled(DiskSnapshot),
     NetworkSampled(NetworkSnapshot),
+    NetworkStackNameOwner(DbusNameOwnerEvent),
     NetworkManagerUpdated(NetworkManagerSnapshot),
+    IwdUpdated(IwdSnapshot),
+    IwdAgentEvent(Box<IwdAgentEvent>),
+    NetworkdUpdated(NetworkdSnapshot),
+    WifiOpenPopup,
+    WifiBarPointerDown(PointerEvent),
+    WifiTogglePower,
+    WifiScan,
+    WifiToggleHidden,
+    WifiToggleApConfig,
+    WifiApFocusField(crate::app::wifi::WifiApField),
+    WifiApToggleEcho,
+    WifiApStart,
+    WifiApStop,
+    WifiNetworkPointerDown {
+        path: String,
+        ev: PointerEvent,
+    },
+    WifiNetworkMenuAction {
+        path: String,
+        action: WifiMenuAction,
+    },
+    WifiInputKey(KeyEvent),
+    WifiInputIme(ImeEvent),
+    WifiPromptToggleEcho,
+    WifiPromptSubmit,
+    WifiPromptCancel,
+    WifiHiddenSubmit,
+    WifiPopupScroll(ScrollEvent),
+    WifiPendingTick,
+    WifiMarqueeTick,
+    CloseWifiPopup,
     BluetoothUpdated(BluetoothSnapshot),
     TimeTick(TimeSnapshot),
     ClockPointerDown(PointerEvent),
     ClockScroll(ScrollEvent),
+    CalendarShiftMonth(i32),
+    CalendarResetToday,
+    CalendarToggleMode,
     CloseCalendar,
     ClockMenuClick,
     ClockMenuTimeoutCheck,

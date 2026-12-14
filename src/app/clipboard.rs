@@ -3,12 +3,145 @@
 //! deterministic memory reclamation on eviction/clear.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{Ordering, compiler_fence};
 use std::time::{Duration, Instant};
 
 use waywi::desktop::spawn_detached;
 use waywi::prelude::*;
 
 use super::anim::RevealAnim;
+
+/// Persistent policy for credential-like clipboard items (`[general] clipboard_secret_mode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ClipboardSecretMode {
+    /// Store password-manager & heuristic secrets masked (`••••••••••••`); Polkit auth required to Reveal or Copy.
+    #[default]
+    Masked,
+    /// Never store secrets in RAM (`ClipboardSensitivePolicy::Ignore` + drop heuristic secrets + zeroize existing).
+    NoMemorySaved,
+}
+
+impl ClipboardSecretMode {
+    pub const ALL: [Self; 2] = [Self::Masked, Self::NoMemorySaved];
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Masked => "masked",
+            Self::NoMemorySaved => "no_memory_saved",
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Masked => "Masked",
+            Self::NoMemorySaved => "No Memory Saved",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "masked" | "mask" | "censor" | "censored" => Some(Self::Masked),
+            "no_memory_saved" | "no-memory-saved" | "no_secrets" | "ignore" | "none" => {
+                Some(Self::NoMemorySaved)
+            }
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Masked => 0,
+            Self::NoMemorySaved => 1,
+        }
+    }
+
+    #[must_use]
+    pub const fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => Self::NoMemorySaved,
+            _ => Self::Masked,
+        }
+    }
+
+    #[must_use]
+    pub const fn to_privacy_mode(self) -> ClipboardPrivacyMode {
+        match self {
+            Self::Masked => ClipboardPrivacyMode::Masked,
+            Self::NoMemorySaved => ClipboardPrivacyMode::NoSecrets,
+        }
+    }
+}
+
+/// Active 3-state runtime clipboard privacy mode cycled from Quick Settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ClipboardPrivacyMode {
+    /// Record normally; password-manager and heuristic credentials are stored censored behind Polkit auth.
+    #[default]
+    Masked,
+    /// Record normal items; secrets are never pulled or stored in RAM (zeroized immediately).
+    NoSecrets,
+    /// Pause all clipboard history recording (full incognito mode).
+    Paused,
+}
+
+impl ClipboardPrivacyMode {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Masked => "Masked",
+            Self::NoSecrets => "No Secrets",
+            Self::Paused => "Paused",
+        }
+    }
+
+    #[must_use]
+    pub const fn icon(self) -> &'static str {
+        match self {
+            Self::Masked | Self::NoSecrets => "\u{f132}",
+            Self::Paused => "\u{f023}",
+        }
+    }
+
+    #[must_use]
+    pub const fn cycle_next(self) -> Self {
+        match self {
+            Self::Masked => Self::NoSecrets,
+            Self::NoSecrets => Self::Paused,
+            Self::Paused => Self::Masked,
+        }
+    }
+
+    #[must_use]
+    pub const fn sensitive_policy(self) -> ClipboardSensitivePolicy {
+        match self {
+            Self::Masked => ClipboardSensitivePolicy::ReadPayload,
+            Self::NoSecrets | Self::Paused => ClipboardSensitivePolicy::Ignore,
+        }
+    }
+}
+
+fn zeroize_string(s: &mut String) {
+    // SAFETY: Overwriting a UTF-8 `String`'s buffer with ASCII NUL (`0u8`) produces valid UTF-8.
+    unsafe {
+        s.as_bytes_mut().fill(0);
+    }
+    compiler_fence(Ordering::SeqCst);
+    s.clear();
+    s.shrink_to(0);
+}
+
+#[must_use]
+fn privacy_hint_label(hint: Option<ClipboardPrivacyHint>) -> &'static str {
+    match hint {
+        Some(ClipboardPrivacyHint::PasswordManager) => "Password Manager",
+        Some(ClipboardPrivacyHint::Concealed) => "Concealed",
+        _ => "Sensitive",
+    }
+}
 
 /// Maximum total clipboard history entries retained in RAM.
 pub const MAX_CLIPBOARD_ENTRIES: usize = 30;
@@ -155,12 +288,29 @@ pub fn temp_open_image_path(stem: &str, ext: &str) -> PathBuf {
     dir.join(format!("{stem}.{ext}"))
 }
 
+/// Action gated behind Polkit authentication for a masked clipboard credential.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipboardAuthAction {
+    Reveal,
+    Copy,
+}
+
+/// In-flight native Polkit authorization request for a sensitive clipboard entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingClipboardAuth {
+    pub id: u64,
+    pub action: ClipboardAuthAction,
+    pub cancel_id: String,
+}
+
 pub struct ClipboardState {
     pub entries: Vec<ClipboardEntry>,
     pub popup_anim: RevealAnim,
     pub scroll_index: usize,
     pub popup_left_x: f32,
-    /// When `true`, incoming clipboard updates are ignored (private/incognito pause mode).
+    /// Active 3-state privacy mode (`Masked` -> `NoSecrets` -> `Paused`).
+    pub privacy_mode: ClipboardPrivacyMode,
+    /// When `true`, incoming clipboard updates are ignored (mirrors `privacy_mode == Paused`).
     pub incognito: bool,
     /// Number of password-manager / privacy-hinted clipboard offers skipped this session.
     pub blocked_sensitive_count: u32,
@@ -170,11 +320,14 @@ pub struct ClipboardState {
     last_sensitive_at: Option<Instant>,
     /// Sensitive entry currently awaiting Polkit authentication before revealing plaintext.
     pub pending_reveal_id: Option<u64>,
+    /// Full in-flight native Polkit authorization context (action + cancellation ID).
+    pub pending_auth: Option<PendingClipboardAuth>,
     /// Maximum history items retained (configurable from Config panel).
     pub max_entries: usize,
     /// Whether heuristic secret detection (API keys, JWTs, PEM blocks) masks clipboard text.
     pub mask_secrets: bool,
     next_id: u64,
+    next_auth_seq: u64,
 }
 
 impl Default for ClipboardState {
@@ -184,14 +337,17 @@ impl Default for ClipboardState {
             popup_anim: RevealAnim::popup(),
             scroll_index: 0,
             popup_left_x: 0.0,
+            privacy_mode: ClipboardPrivacyMode::Masked,
             incognito: false,
             blocked_sensitive_count: 0,
             last_privacy_hint: None,
             last_sensitive_at: None,
             pending_reveal_id: None,
+            pending_auth: None,
             max_entries: MAX_CLIPBOARD_ENTRIES,
             mask_secrets: true,
             next_id: 1,
+            next_auth_seq: 1,
         }
     }
 }
@@ -221,10 +377,75 @@ impl ClipboardState {
         self.popup_anim.set_open(true);
     }
 
+    /// Returns the WayWi sensitive-offer policy matching the active privacy mode.
+    #[must_use]
+    pub const fn sensitive_policy(&self) -> ClipboardSensitivePolicy {
+        if self.incognito {
+            ClipboardSensitivePolicy::Ignore
+        } else {
+            self.privacy_mode.sensitive_policy()
+        }
+    }
+
+    /// Switches the runtime clipboard privacy mode, immediately zeroizing & removing any stored
+    /// credentials when entering [`ClipboardPrivacyMode::NoSecrets`].
+    pub fn set_privacy_mode(&mut self, mode: ClipboardPrivacyMode) {
+        self.privacy_mode = mode;
+        self.incognito = mode == ClipboardPrivacyMode::Paused;
+        if mode == ClipboardPrivacyMode::NoSecrets {
+            self.purge_and_zeroize_secrets();
+        }
+    }
+
+    /// Overwrites sensitive string buffers in RAM with zeroes and removes all sensitive entries.
+    pub fn purge_and_zeroize_secrets(&mut self) {
+        let mut kept = Vec::with_capacity(self.entries.len());
+        for mut entry in self.entries.drain(..) {
+            if let ClipboardEntryKind::Text {
+                ref mut content,
+                sensitive_reason: Some(_),
+                ..
+            } = entry.kind
+            {
+                zeroize_string(content);
+                continue;
+            }
+            kept.push(entry);
+        }
+        self.entries = kept;
+        self.blocked_sensitive_count = 0;
+        self.last_privacy_hint = None;
+        self.last_sensitive_at = None;
+        self.pending_reveal_id = None;
+        self.pending_auth = None;
+        self.scroll_index = self.scroll_index.min(self.entries.len().saturating_sub(1));
+    }
+
     pub fn close_popup(&mut self) {
         self.popup_anim.set_open(false);
         self.pending_reveal_id = None;
+        self.pending_auth = None;
         self.mask_all_sensitive();
+    }
+
+    /// Allocates a unique Polkit cancellation ID and records the pending auth request.
+    pub fn begin_auth(&mut self, id: u64, action: ClipboardAuthAction) -> String {
+        let seq = self.next_auth_seq;
+        self.next_auth_seq = self.next_auth_seq.wrapping_add(1);
+        let cancel_id = format!("sina-clip-auth-{}-{seq}", std::process::id());
+        self.pending_reveal_id = Some(id);
+        self.pending_auth = Some(PendingClipboardAuth {
+            id,
+            action,
+            cancel_id: cancel_id.clone(),
+        });
+        cancel_id
+    }
+
+    /// Clears any in-flight Polkit auth state and returns its cancellation ID if active.
+    pub fn take_pending_auth(&mut self) -> Option<PendingClipboardAuth> {
+        self.pending_reveal_id = None;
+        self.pending_auth.take()
     }
 
     pub fn mask_all_sensitive(&mut self) {
@@ -339,10 +560,41 @@ impl ClipboardState {
         if snap.selection != ClipboardSelection::Clipboard || snap.cleared {
             return;
         }
-        if self.incognito {
+        if self.incognito || self.privacy_mode == ClipboardPrivacyMode::Paused {
             return;
         }
         if snap.is_sensitive() {
+            if self.privacy_mode == ClipboardPrivacyMode::NoSecrets {
+                if let Some(mut txt) = snap.text {
+                    zeroize_string(&mut txt);
+                }
+                return;
+            }
+            if let Some(raw_text) = snap.text
+                && !raw_text.trim().is_empty()
+                && raw_text.len() <= MAX_TEXT_BYTES
+            {
+                if let Some(pos) = self.entries.iter().position(|e| {
+                    matches!(&e.kind, ClipboardEntryKind::Text { content, .. } if content == &raw_text)
+                }) {
+                    let existing = self.entries.remove(pos);
+                    self.insert_sorted_top(existing);
+                    return;
+                }
+                let entry = ClipboardEntry {
+                    id: self.alloc_id(),
+                    pinned: false,
+                    kind: ClipboardEntryKind::Text {
+                        content: raw_text,
+                        hex_color: None,
+                        sensitive_reason: Some(privacy_hint_label(snap.privacy_hint)),
+                        revealed: false,
+                    },
+                };
+                self.insert_sorted_top(entry);
+                self.enforce_limits(ctx, keep_asset);
+                return;
+            }
             let now = Instant::now();
             let is_duplicate_burst = self.last_privacy_hint == snap.privacy_hint
                 && self
@@ -356,8 +608,13 @@ impl ClipboardState {
             return;
         }
 
-        if let Some(raw_text) = snap.text {
+        if let Some(mut raw_text) = snap.text {
             if raw_text.trim().is_empty() || raw_text.len() > MAX_TEXT_BYTES {
+                return;
+            }
+            let heuristic_reason = classify_sensitive_text(&raw_text);
+            if self.privacy_mode == ClipboardPrivacyMode::NoSecrets && heuristic_reason.is_some() {
+                zeroize_string(&mut raw_text);
                 return;
             }
             if let Some(pos) = self.entries.iter().position(|e| {
@@ -368,7 +625,7 @@ impl ClipboardState {
                 return;
             }
             let sensitive_reason = if self.mask_secrets {
-                classify_sensitive_text(&raw_text)
+                heuristic_reason
             } else {
                 None
             };
@@ -455,6 +712,26 @@ impl ClipboardState {
         self.enforce_limits(ctx, keep_asset);
     }
 
+    /// Drops decoded image thumbnail textures under system memory pressure while preserving raw
+    /// bytes for lazy reload the next time the clipboard popup opens.
+    pub fn evict_thumbs_if_idle(
+        &mut self,
+        ctx: &mut EffectCtx<'_, crate::app::msg::Msg>,
+        keep_asset: Option<AssetId>,
+    ) {
+        if self.is_popup_visible() {
+            return;
+        }
+        for entry in &mut self.entries {
+            if let ClipboardEntryKind::Image { thumb, .. } = &mut entry.kind
+                && let Some(asset) = thumb.take()
+                && keep_asset != Some(asset.id)
+            {
+                ctx.unload_image(asset);
+            }
+        }
+    }
+
     /// Re-publishes entry `id` to the Wayland clipboard and bubbles it to the top of its section.
     pub fn copy_entry(
         &mut self,
@@ -481,8 +758,9 @@ impl ClipboardState {
         res.is_ok()
     }
 
-    /// Opens entry `id` via `xdg-open` (writes in-memory images to a temporary runtime file first).
-    pub fn open_entry(&self, id: u64) -> bool {
+    /// Opens entry `id` via native XDG Desktop Portal (`OpenURI`/`OpenFile`), falling back to
+    /// `xdg-open` if the session portal is unavailable.
+    pub fn open_entry(&self, id: u64, ctx: &EffectCtx<'_, crate::app::msg::Msg>) -> bool {
         let Some(entry) = self.entries.iter().find(|e| e.id == id) else {
             return false;
         };
@@ -498,12 +776,32 @@ impl ClipboardState {
                 if std::fs::write(&path, bytes).is_err() {
                     return false;
                 }
+                if let Ok(dbus) = ctx.dbus()
+                    && dbus
+                        .portal()
+                        .open_file_uri(&path, &PortalOpenUriOptions::default())
+                        .is_ok()
+                {
+                    return true;
+                }
                 spawn_detached("xdg-open", [path.as_os_str()]).is_ok()
             }
             ClipboardEntryKind::Text { content, .. } => {
                 let trimmed = content.trim();
                 if !is_openable_target(trimmed) {
                     return false;
+                }
+                if let Ok(dbus) = ctx.dbus() {
+                    let portal_res = if trimmed.starts_with('/') {
+                        dbus.portal()
+                            .open_file_uri(Path::new(trimmed), &PortalOpenUriOptions::default())
+                    } else {
+                        dbus.portal()
+                            .open_uri(trimmed, &PortalOpenUriOptions::default())
+                    };
+                    if portal_res.is_ok() {
+                        return true;
+                    }
                 }
                 spawn_detached("xdg-open", [trimmed]).is_ok()
             }

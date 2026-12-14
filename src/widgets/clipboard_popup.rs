@@ -2,7 +2,7 @@
 
 use waywi::prelude::*;
 
-use crate::app::clipboard::{ClipboardEntry, ClipboardEntryKind};
+use crate::app::clipboard::{ClipboardEntry, ClipboardEntryKind, ClipboardPrivacyMode};
 use crate::app::state::{HoverTarget, Msg, State};
 use crate::theme::{
     BAR_HEIGHT, BLUE, CRUST, GREEN, MANTLE, MAUVE, NOTIF_CENTER_TOP_MARGIN, OVERLAY0, PEACH, RED,
@@ -32,8 +32,9 @@ pub fn build_clipboard_popup_surface(state: &State) -> Surface<Msg> {
         let n = visible.len() as f32;
         LIST_PAD * 2.0 + n * CARD_HEIGHT + (n - 1.0).max(0.0) * CARD_GAP
     };
-    let show_privacy_banner =
-        state.clipboard.incognito || state.clipboard.blocked_sensitive_count > 0;
+    let show_privacy_banner = state.clipboard.incognito
+        || state.clipboard.privacy_mode != ClipboardPrivacyMode::Masked
+        || state.clipboard.blocked_sensitive_count > 0;
     let banner_h = if show_privacy_banner {
         PRIVACY_BANNER_HEIGHT + 1.0
     } else {
@@ -88,11 +89,19 @@ pub fn build_clipboard_popup_surface(state: &State) -> Surface<Msg> {
         );
 
     if show_privacy_banner {
-        let (banner_icon, banner_text, banner_col) = if state.clipboard.incognito {
+        let (banner_icon, banner_text, banner_col) = if state.clipboard.incognito
+            || state.clipboard.privacy_mode == ClipboardPrivacyMode::Paused
+        {
             (
                 "\u{f023}",
                 String::from("Private mode: clipboard recording paused"),
                 MAUVE,
+            )
+        } else if state.clipboard.privacy_mode == ClipboardPrivacyMode::NoSecrets {
+            (
+                "\u{f132}",
+                String::from("No Secrets: credentials not saved in RAM"),
+                TEAL,
             )
         } else {
             let n = state.clipboard.blocked_sensitive_count;
@@ -266,6 +275,11 @@ fn build_entry_card(state: &State, entry: &ClipboardEntry) -> Element<Msg> {
     let id = entry.id;
     let is_sensitive = entry.is_sensitive();
     let is_masked = entry.is_masked();
+    let is_auth_pending = state
+        .clipboard
+        .pending_auth
+        .as_ref()
+        .is_some_and(|p| p.id == id);
     let can_open = entry.can_open();
     let hovered = state.hovered == HoverTarget::ClipboardItem(id)
         || state.hovered == HoverTarget::ClipboardOpen(id)
@@ -278,7 +292,9 @@ fn build_entry_card(state: &State, entry: &ClipboardEntry) -> Element<Msg> {
     let del_hov = state.hovered == HoverTarget::ClipboardDelete(id);
 
     let bg = if hovered { SURFACE0 } else { MANTLE };
-    let border = if entry.pinned {
+    let border = if is_auth_pending {
+        MAUVE
+    } else if entry.pinned {
         PEACH
     } else if is_sensitive && !is_masked {
         GREEN
@@ -354,12 +370,18 @@ fn build_entry_card(state: &State, entry: &ClipboardEntry) -> Element<Msg> {
         .align(Align::Center);
 
     if is_sensitive {
-        let rev_accent = if is_masked { PEACH } else { GREEN };
+        let rev_accent = if is_auth_pending {
+            MAUVE
+        } else if is_masked {
+            PEACH
+        } else {
+            GREEN
+        };
         let rev_btn = action_icon_btn(
             ("clip-reveal", id),
             if is_masked { "\u{f06e}" } else { "\u{f070}" },
             rev_hov,
-            rev_hov || !is_masked,
+            rev_hov || !is_masked || is_auth_pending,
             rev_accent,
             PEACH,
             HoverTarget::ClipboardReveal(id),

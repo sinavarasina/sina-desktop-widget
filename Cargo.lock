@@ -2955,9 +2955,7 @@ dependencies = [
 
 [[package]]
 name = "waywi"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "55612bb8cb11cd3b4ea34d7881ab2ff16813aeb19c8b4646e7a1af57ddb20d38"
+version = "0.4.0"
 dependencies = [
  "bitflags 2.13.2",
  "bumpalo",
@@ -3508,7 +3506,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow",
 ]
-
-[[patch.unused]]
-name = "waywi"
-version = "0.4.0"

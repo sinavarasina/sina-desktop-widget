@@ -14,6 +14,46 @@ pub fn handle_udisks_updated(state: &mut State, snap: UDisksSnapshot, ctx: &Effe
         .sounds
         .observe_udisks(&snap, state.notifications.mutes_sounds(), ctx);
     state.udisks = snap;
+    maybe_run_auto_mount(state, ctx);
+}
+
+/// Dispatches non-interactive UDisks2 mounts for any newly present block devices matching
+/// `config.disk.auto_mount_removable` or `config.disk.auto_mount_uuids` (boot + hotplug).
+pub fn maybe_run_auto_mount(state: &mut State, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
+    let targets = state
+        .disk_ui
+        .collect_auto_mount_targets(&state.udisks, &state.config.disk);
+    if targets.is_empty() {
+        return;
+    }
+    let Ok(dbus) = ctx.dbus() else {
+        return;
+    };
+    let opts = UDisksMountOptions::new().interactive(false);
+    for path in targets {
+        state.disk_ui.set_pending(path.clone(), "mounting");
+        if dbus.udisks().mount(&path, &opts).is_err() {
+            state.disk_ui.pending_ops.remove(&path);
+        }
+    }
+}
+
+pub fn handle_disk_toggle_auto_mount(state: &mut State, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
+    state.config.disk.auto_mount_removable = !state.config.disk.auto_mount_removable;
+    let enabled = state.config.disk.auto_mount_removable;
+    state.save_config();
+    if enabled {
+        state.disk_ui.auto_mount_attempted.clear();
+        maybe_run_auto_mount(state, ctx);
+    }
+    state.play_sound(
+        if enabled {
+            SoundCue::ToggleOn
+        } else {
+            SoundCue::ToggleOff
+        },
+        ctx,
+    );
 }
 
 pub fn handle_disk_bar_pointer(state: &mut State, ev: PointerEvent, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
@@ -133,12 +173,36 @@ pub fn handle_disk_device_menu_action(
         return;
     }
 
+    if action == DiskMenuAction::ToggleAutoMount {
+        if let Some(stable_id) = DiskUiState::block_auto_mount_id(&state.udisks, &block) {
+            let enabled = state.config.disk.toggle_auto_mount_id(stable_id.clone());
+            state.save_config();
+            if enabled {
+                state.disk_ui.manually_unmounted_ids.remove(&stable_id);
+                state.disk_ui.auto_mount_attempted.remove(&path);
+                maybe_run_auto_mount(state, ctx);
+            }
+            state.play_sound(
+                if enabled {
+                    SoundCue::ToggleOn
+                } else {
+                    SoundCue::ToggleOff
+                },
+                ctx,
+            );
+        }
+        return;
+    }
+
     let Ok(dbus) = ctx.dbus() else {
         return;
     };
 
     match action {
         DiskMenuAction::Mount => {
+            if let Some(stable_id) = DiskUiState::block_auto_mount_id(&state.udisks, &block) {
+                state.disk_ui.manually_unmounted_ids.remove(&stable_id);
+            }
             state.disk_ui.set_pending(path.clone(), "mounting");
             if let Err(e) = dbus.udisks().mount(&path, &waywi::dbus::UDisksMountOptions::default()) {
                 state.disk_ui.pending_ops.remove(&path);
@@ -146,14 +210,16 @@ pub fn handle_disk_device_menu_action(
             }
         }
         DiskMenuAction::Unmount { force } => {
+            state.disk_ui.record_manual_unmount(&state.udisks, &block);
             state.disk_ui.set_pending(path.clone(), "unmounting");
             if let Err(e) = dbus.udisks().unmount(&path, force, true) {
                 state.disk_ui.pending_ops.remove(&path);
                 state.disk_ui.last_error = Some(e.to_string());
             }
         }
-        DiskMenuAction::UnlockPrompt => {}
+        DiskMenuAction::ToggleAutoMount | DiskMenuAction::UnlockPrompt => {}
         DiskMenuAction::Lock => {
+            state.disk_ui.record_manual_unmount(&state.udisks, &block);
             let lock_path = if block.is_encrypted {
                 Some(block.object_path.clone())
             } else {
@@ -168,6 +234,7 @@ pub fn handle_disk_device_menu_action(
             }
         }
         DiskMenuAction::Eject => {
+            state.disk_ui.record_manual_unmount(&state.udisks, &block);
             if let Some(drive) = state.udisks.drive_for_block(&block) {
                 let drive_path = drive.object_path.clone();
                 state.disk_ui.set_pending(drive_path.clone(), "ejecting");
@@ -178,6 +245,7 @@ pub fn handle_disk_device_menu_action(
             }
         }
         DiskMenuAction::PowerOff => {
+            state.disk_ui.record_manual_unmount(&state.udisks, &block);
             if let Some(drive) = state.udisks.drive_for_block(&block) {
                 let drive_path = drive.object_path.clone();
                 state

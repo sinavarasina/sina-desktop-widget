@@ -820,10 +820,18 @@ fn build_kind_content(
                 let info = format!("{} · {ip}", i.name);
                 match i.kind {
                     NetInterfaceKind::Wifi => {
+                        let iwd_wifi = crate::app::wifi::WifiUiState::active_interface_wifi(
+                            &state.iwd,
+                            &i.name,
+                        );
                         let ssid = nm_dev
                             .and_then(|d| d.active_ssid.as_deref())
+                            .or_else(|| iwd_wifi.as_ref().map(|(s, _, _)| s.as_str()))
                             .unwrap_or("Wi-Fi");
-                        let sig = nm_dev.and_then(|d| d.strength).unwrap_or(0);
+                        let sig = nm_dev
+                            .and_then(|d| d.strength)
+                            .or_else(|| iwd_wifi.as_ref().map(|(_, p, _)| *p))
+                            .unwrap_or(0);
                         (info, "Wi-Fi Signal", format!("{ssid} ({sig}%)"))
                     }
                     _ => {

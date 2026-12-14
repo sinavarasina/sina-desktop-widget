@@ -1,7 +1,9 @@
 //! Live settings mutation, dynamic zero-idle-RAM wallpaper loading, and TOML config persistence.
 
+use waywi::dbus::PortalReducedMotion;
 use waywi::prelude::*;
 
+use crate::app::clipboard::{ClipboardPrivacyMode, ClipboardSecretMode};
 use crate::app::config::{
     DesktopPoseMode, MemoryProfile, MetricPlacement, RendererMode, RightMetricId, SettingStepperId,
     SettingToggleId, SettingsDropdown, SettingsSection, WallpaperConfig, WallpaperFit,
@@ -10,6 +12,7 @@ use crate::app::config::{
 use crate::app::handlers::events::scroll_direction_y;
 use crate::app::handlers::init::load_embedded_wallpaper;
 use crate::app::state::{SoundCue, State};
+use crate::app::visualizer::{VisualizerMode, VisualizerPalette};
 use crate::widgets::quick_menu::settings::{
     settings_list_content_height, settings_list_view_h, settings_rail_content_height,
     settings_rail_view_h,
@@ -135,6 +138,23 @@ pub fn handle_toggle_setting(state: &mut State, id: SettingToggleId, ctx: &mut E
                 !state.config.general.screenshot_save_default;
             state.screenshot.save_to_file = state.config.general.screenshot_save_default;
             state.config.general.screenshot_save_default
+        }
+        SettingToggleId::DiskAutoMountRemovable => {
+            state.config.disk.auto_mount_removable = !state.config.disk.auto_mount_removable;
+            if state.config.disk.auto_mount_removable {
+                state.disk_ui.auto_mount_attempted.clear();
+                crate::app::handlers::disk::maybe_run_auto_mount(state, ctx);
+            }
+            state.config.disk.auto_mount_removable
+        }
+        SettingToggleId::RespectReducedMotion => {
+            state.config.general.respect_reduced_motion =
+                !state.config.general.respect_reduced_motion;
+            crate::app::anim::set_reduced_motion(
+                state.config.general.respect_reduced_motion
+                    && state.portal_settings.reduced_motion == PortalReducedMotion::Reduced,
+            );
+            state.config.general.respect_reduced_motion
         }
         SettingToggleId::XdgSoundsEnabled => {
             state.config.audio.xdg_sounds_enabled = !state.config.audio.xdg_sounds_enabled;
@@ -265,6 +285,7 @@ pub fn handle_cycle_metric_placement(
         match id {
             RightMetricId::Audio => state.audio_ui.close_popup(),
             RightMetricId::Disk => state.disk_ui.close_popup(),
+            RightMetricId::Wifi => state.wifi_ui.close_popup(),
             RightMetricId::Bluetooth => state.bt_ui.close_popup(),
             RightMetricId::Cpu
             | RightMetricId::Memory
@@ -340,6 +361,17 @@ pub fn handle_step_setting(
             state.sounds.apply_config(&state.config.audio);
             diff
         }
+        SettingStepperId::VisualizerGainPct => {
+            let cur = i32::from(state.config.audio.visualizer_gain_pct);
+            let next = (cur + delta * 10).clamp(70, 150) as u16;
+            let diff = next != state.config.audio.visualizer_gain_pct;
+            state.config.audio.visualizer_gain_pct = next;
+            state.visualizer.gain_pct = next;
+            if diff {
+                state.visualizer.frame_seq = state.visualizer.frame_seq.wrapping_add(1);
+            }
+            diff
+        }
         SettingStepperId::DesktopScalePct => {
             let cur = i32::from(state.config.sprite.desktop_scale_pct);
             let next = (cur + delta * 5).clamp(70, 115) as u16;
@@ -393,11 +425,34 @@ pub fn handle_select_dropdown(
 ) {
     state.settings_ui.open_dropdown = None;
     match dropdown {
+        SettingsDropdown::ClipboardSecretMode => {
+            let mode = ClipboardSecretMode::from_index(index);
+            state.config.general.clipboard_secret_mode = mode;
+            if state.clipboard.privacy_mode == ClipboardPrivacyMode::Paused {
+                if mode == ClipboardSecretMode::NoMemorySaved {
+                    state.clipboard.purge_and_zeroize_secrets();
+                }
+            } else {
+                state.clipboard.set_privacy_mode(mode.to_privacy_mode());
+            }
+        }
         SettingsDropdown::Renderer => {
             state.config.general.renderer = RendererMode::from_index(index);
         }
         SettingsDropdown::MemoryProfile => {
             state.config.general.memory_profile = MemoryProfile::from_index(index);
+        }
+        SettingsDropdown::VisualizerMode => {
+            let mode = VisualizerMode::from_index(index);
+            state.config.widgets.visualizer_mode = mode;
+            state.visualizer.mode = mode;
+            state.visualizer.frame_seq = state.visualizer.frame_seq.wrapping_add(1);
+        }
+        SettingsDropdown::VisualizerPalette => {
+            let palette = VisualizerPalette::from_index(index);
+            state.config.audio.visualizer_palette = palette;
+            state.visualizer.palette = palette;
+            state.visualizer.frame_seq = state.visualizer.frame_seq.wrapping_add(1);
         }
         SettingsDropdown::WallpaperFit => {
             state.config.wallpaper.fit = WallpaperFit::from_index(index);
@@ -545,6 +600,20 @@ pub fn handle_reset_defaults(state: &mut State, ctx: &mut EffectCtx<'_, crate::a
 
     state.clock_alt = state.config.general.clock_alt_default;
     state.visualizer.mode = state.config.widgets.visualizer_mode;
+    state.visualizer.palette = state.config.audio.visualizer_palette;
+    state.visualizer.gain_pct = state.config.audio.visualizer_gain_pct;
+    state.visualizer.frame_seq = state.visualizer.frame_seq.wrapping_add(1);
+    state.clipboard.max_entries = usize::from(state.config.general.clipboard_max_items);
+    state.clipboard.mask_secrets = state.config.general.clipboard_mask_secrets;
+    state
+        .clipboard
+        .set_privacy_mode(state.config.general.clipboard_secret_mode.to_privacy_mode());
+    state.screenshot.copy_to_clipboard = state.config.general.screenshot_copy_default;
+    state.screenshot.save_to_file = state.config.general.screenshot_save_default;
+    crate::app::anim::set_reduced_motion(
+        state.config.general.respect_reduced_motion
+            && state.portal_settings.reduced_motion == PortalReducedMotion::Reduced,
+    );
     state.sounds.apply_config(&state.config.audio);
     state
         .quick_menu
@@ -624,6 +693,33 @@ pub fn handle_config_hot_reload(
 
     if prev.audio != state.config.audio {
         state.sounds.apply_config(&state.config.audio);
+        if prev.audio.visualizer_palette != state.config.audio.visualizer_palette
+            || prev.audio.visualizer_gain_pct != state.config.audio.visualizer_gain_pct
+        {
+            state.visualizer.palette = state.config.audio.visualizer_palette;
+            state.visualizer.gain_pct = state.config.audio.visualizer_gain_pct;
+            state.visualizer.frame_seq = state.visualizer.frame_seq.wrapping_add(1);
+        }
+    }
+    if prev.general.respect_reduced_motion != state.config.general.respect_reduced_motion {
+        crate::app::anim::set_reduced_motion(
+            state.config.general.respect_reduced_motion
+                && state.portal_settings.reduced_motion == PortalReducedMotion::Reduced,
+        );
+    }
+    if prev.general.clipboard_secret_mode != state.config.general.clipboard_secret_mode {
+        let mode = state.config.general.clipboard_secret_mode;
+        if state.clipboard.privacy_mode == ClipboardPrivacyMode::Paused {
+            if mode == ClipboardSecretMode::NoMemorySaved {
+                state.clipboard.purge_and_zeroize_secrets();
+            }
+        } else {
+            state.clipboard.set_privacy_mode(mode.to_privacy_mode());
+        }
+    }
+    if !prev.disk.auto_mount_removable && state.config.disk.auto_mount_removable {
+        state.disk_ui.auto_mount_attempted.clear();
+        crate::app::handlers::disk::maybe_run_auto_mount(state, ctx);
     }
 
     if prev.wallpaper.enabled != state.config.wallpaper.enabled
@@ -700,6 +796,7 @@ pub fn handle_config_hot_reload(
             match slot.id {
                 RightMetricId::Audio => state.audio_ui.close_popup(),
                 RightMetricId::Disk => state.disk_ui.close_popup(),
+                RightMetricId::Wifi => state.wifi_ui.close_popup(),
                 RightMetricId::Bluetooth => state.bt_ui.close_popup(),
                 RightMetricId::Cpu
                 | RightMetricId::Memory

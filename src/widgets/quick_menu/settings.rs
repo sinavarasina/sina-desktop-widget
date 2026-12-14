@@ -4,12 +4,14 @@
 
 use waywi::prelude::*;
 
+use crate::app::clipboard::ClipboardSecretMode;
 use crate::app::config::{
     CONFIG_FILE_NAME, DesktopPoseMode, MemoryProfile, MetricPlacement, QUICK_MENU_POSE_LABELS,
     RendererMode, RightMetricSlot, SettingStepperId, SettingToggleId, SettingsDropdown,
     SettingsSection, WallpaperFit,
 };
 use crate::app::state::{HoverTarget, Msg, State};
+use crate::app::visualizer::{VisualizerMode, VisualizerPalette};
 use crate::theme::{
     BLUE, CRUST, GREEN, MANTLE, MAUVE, OVERLAY0, RED, SUBTEXT1, SURFACE0, SURFACE1, TEXT, font_ui,
     font_ui_semibold,
@@ -65,8 +67,8 @@ pub fn settings_rail_content_height() -> f32 {
 #[must_use]
 pub fn settings_list_content_height(state: &State) -> f32 {
     let (base_rows, subsections): (usize, usize) = match state.settings_ui.active_section {
-        SettingsSection::General => (13, 3),
-        SettingsSection::Audio => (6, 2),
+        SettingsSection::General => (16, 3),
+        SettingsSection::Audio => (9, 3),
         SettingsSection::Desktop => (10, 2),
         SettingsSection::Bar => (10 + state.config.widgets.right_metrics.len(), 2),
     };
@@ -86,9 +88,18 @@ pub fn settings_list_content_height(state: &State) -> f32 {
         state.settings_ui.active_section,
         state.settings_ui.open_dropdown,
     ) {
+        (SettingsSection::General, Some(SettingsDropdown::ClipboardSecretMode)) => {
+            ClipboardSecretMode::ALL.len()
+        }
         (SettingsSection::General, Some(SettingsDropdown::Renderer)) => RendererMode::ALL.len(),
         (SettingsSection::General, Some(SettingsDropdown::MemoryProfile)) => {
             MemoryProfile::ALL.len()
+        }
+        (SettingsSection::Audio, Some(SettingsDropdown::VisualizerMode)) => {
+            VisualizerMode::ALL.len()
+        }
+        (SettingsSection::Audio, Some(SettingsDropdown::VisualizerPalette)) => {
+            VisualizerPalette::ALL.len()
         }
         (SettingsSection::Desktop, Some(SettingsDropdown::WallpaperFit)) => WallpaperFit::ALL.len(),
         (SettingsSection::Desktop, Some(SettingsDropdown::DesktopPose)) => {
@@ -432,6 +443,28 @@ fn build_general_rows(state: &State) -> Vec<Element<Msg>> {
             SettingStepperId::PowerCountdownSecs,
         ),
         subsection_header("gen-clip-tools", "CLIPBOARD & TOOLKIT"),
+        dropdown_row(
+            state,
+            65,
+            "Secret Mode",
+            g.clipboard_secret_mode.label(),
+            SettingsDropdown::ClipboardSecretMode,
+        ),
+    ];
+    if state.settings_ui.open_dropdown == Some(SettingsDropdown::ClipboardSecretMode) {
+        let labels: Vec<&'static str> = ClipboardSecretMode::ALL
+            .iter()
+            .map(|m| m.label())
+            .collect();
+        rows.push(dropdown_options_block(
+            state,
+            SettingsDropdown::ClipboardSecretMode,
+            &labels,
+            g.clipboard_secret_mode.index(),
+            175,
+        ));
+    }
+    rows.extend([
         toggle_row(
             state,
             60,
@@ -467,7 +500,21 @@ fn build_general_rows(state: &State) -> Vec<Element<Msg>> {
             &zoom_pct_label,
             SettingStepperId::ZoomDefaultPct,
         ),
+        toggle_row(
+            state,
+            66,
+            "Auto-Mount USB",
+            state.config.disk.auto_mount_removable,
+            SettingToggleId::DiskAutoMountRemovable,
+        ),
         subsection_header("gen-cfg", "RUNTIME & CONFIG"),
+        toggle_row(
+            state,
+            67,
+            "Reduced Motion",
+            g.respect_reduced_motion,
+            SettingToggleId::RespectReducedMotion,
+        ),
         dropdown_row(
             state,
             6,
@@ -475,7 +522,7 @@ fn build_general_rows(state: &State) -> Vec<Element<Msg>> {
             g.renderer.label(),
             SettingsDropdown::Renderer,
         ),
-    ];
+    ]);
 
     if state.settings_ui.open_dropdown == Some(SettingsDropdown::Renderer) {
         let labels: Vec<&'static str> = RendererMode::ALL.iter().map(|r| r.label()).collect();
@@ -527,8 +574,9 @@ fn build_general_rows(state: &State) -> Vec<Element<Msg>> {
 fn build_audio_rows(state: &State) -> Vec<Element<Msg>> {
     let a = &state.config.audio;
     let vol_label = format!("{}%", a.sound_volume_pct);
+    let gain_label = format!("{}%", a.visualizer_gain_pct);
     let theme_label = marquee_slice(&state.sounds.detected_theme, 16, 0);
-    vec![
+    let mut rows = vec![
         subsection_header("audio-engine", "SOUND ENGINE"),
         toggle_row(
             state,
@@ -568,7 +616,53 @@ fn build_audio_rows(state: &State) -> Vec<Element<Msg>> {
             MAUVE,
             Msg::SettingsPreviewSound,
         ),
-    ]
+        subsection_header("audio-viz", "VISUALIZER"),
+        dropdown_row(
+            state,
+            16,
+            "Visualizer Mode",
+            state.config.widgets.visualizer_mode.label(),
+            SettingsDropdown::VisualizerMode,
+        ),
+    ];
+    if state.settings_ui.open_dropdown == Some(SettingsDropdown::VisualizerMode) {
+        let labels: Vec<&'static str> = VisualizerMode::ALL.iter().map(|m| m.label()).collect();
+        rows.push(dropdown_options_block(
+            state,
+            SettingsDropdown::VisualizerMode,
+            &labels,
+            state.config.widgets.visualizer_mode.index(),
+            150,
+        ));
+    }
+    rows.push(dropdown_row(
+        state,
+        17,
+        "Visualizer Palette",
+        a.visualizer_palette.label(),
+        SettingsDropdown::VisualizerPalette,
+    ));
+    if state.settings_ui.open_dropdown == Some(SettingsDropdown::VisualizerPalette) {
+        let labels: Vec<&'static str> = VisualizerPalette::ALL
+            .iter()
+            .map(|p| p.label())
+            .collect();
+        rows.push(dropdown_options_block(
+            state,
+            SettingsDropdown::VisualizerPalette,
+            &labels,
+            a.visualizer_palette.index(),
+            160,
+        ));
+    }
+    rows.push(stepper_row(
+        state,
+        18,
+        "Visualizer Gain",
+        &gain_label,
+        SettingStepperId::VisualizerGainPct,
+    ));
+    rows
 }
 
 fn build_desktop_rows(state: &State) -> Vec<Element<Msg>> {

@@ -50,15 +50,19 @@ pub fn handle_bluetooth_agent_event(
 }
 
 pub fn handle_bt_bar_pointer(state: &mut State, ev: PointerEvent, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
-    if ev.button == Some(MouseButton::Left) {
-        state.bt_ui.popup_left_x = (ev.position.x.get() - 140.0).max(8.0);
-        state.bt_ui.toggle_popup();
-        let cue = if state.bt_ui.is_popup_open() {
-            SoundCue::MenuPopup
-        } else {
-            SoundCue::MenuPopdown
-        };
-        state.play_sound(cue, ctx);
+    match ev.button {
+        Some(MouseButton::Left) => {
+            state.bt_ui.popup_left_x = (ev.position.x.get() - 140.0).max(8.0);
+            state.bt_ui.toggle_popup();
+            let cue = if state.bt_ui.is_popup_open() {
+                SoundCue::MenuPopup
+            } else {
+                SoundCue::MenuPopdown
+            };
+            state.play_sound(cue, ctx);
+        }
+        Some(MouseButton::Right) => handle_bt_toggle_power(state, ctx),
+        _ => {}
     }
 }
 
@@ -287,78 +291,4 @@ pub fn handle_bt_popup_scroll(state: &mut State, sc: ScrollEvent) {
     };
     let max_idx = state.bluetooth.devices.len().saturating_sub(1);
     state.bt_ui.scroll_index = next.min(max_idx);
-}
-
-pub fn handle_dbus_action_result(state: &mut State, res: DbusActionResult, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
-    let had_error = res.error.is_some();
-    if let DbusActionReply::TrayMenu(layout) = res.reply {
-        if let Some(pending) = state.pending_tray_menu.take() {
-            if pending.bus_name == layout.service && pending.menu_path == layout.menu_path {
-                if !layout.items.is_empty() {
-                    state.tray_menu = Some(crate::app::types::TrayMenuPopup {
-                        service: pending.service,
-                        bus_name: pending.bus_name,
-                        menu_path: pending.menu_path,
-                        anchor_x: pending.anchor_x,
-                        items: layout.items,
-                    });
-                } else if let Ok(dbus) = ctx.dbus() {
-                    let _ = dbus
-                        .tray()
-                        .context_menu(&pending.bus_name, &pending.object_path, 0, 0);
-                }
-            } else {
-                state.pending_tray_menu = Some(pending);
-            }
-        }
-        return;
-    }
-    if res.lane == DbusActionLane::Desktop
-        && had_error
-        && let Some(pending) = state.pending_tray_menu.take()
-        && pending.bus_name == res.target
-    {
-        if let Ok(dbus) = ctx.dbus() {
-            let _ = dbus
-                .tray()
-                .context_menu(&pending.bus_name, &pending.object_path, 0, 0);
-        }
-        return;
-    }
-    if matches!(
-        res.lane,
-        DbusActionLane::BluetoothDevice | DbusActionLane::BluetoothAdapter
-    ) {
-        state.bt_ui.pending_ops.remove(&res.target);
-        state.bt_ui.last_error = res.error.map(|e| clean_dbus_error(&e));
-    } else if res.target.starts_with("/org/freedesktop/UDisks2/") {
-        state.disk_ui.pending_ops.remove(&res.target);
-        state.disk_ui.last_error = res.error.map(|e| clean_dbus_error(&e));
-        if state.disk_ui.last_error.is_none()
-            && let Ok(mounts) = waywi::system::disk::read_disk_mounts()
-        {
-            state.apply_disk_mounts(mounts);
-        }
-    } else if res.target.starts_with("/org/freedesktop/login1") {
-        state.quick_menu.power_error = res.error.map(|e| clean_dbus_error(&e));
-    }
-    if had_error {
-        state.play_sound(SoundCue::DialogError, ctx);
-    }
-}
-
-fn clean_dbus_error(raw: &str) -> String {
-    let trimmed = raw
-        .trim_start_matches("D-Bus error: ")
-        .trim_start_matches("Filesystem.Mount failed: ")
-        .trim_start_matches("Filesystem.Unmount failed: ")
-        .trim_start_matches("Drive.Eject failed: ")
-        .trim_start_matches("Drive.PowerOff failed: ")
-        .trim_start_matches("Encrypted.Unlock failed: ")
-        .trim_start_matches("Encrypted.Lock failed: ");
-    if let Some((_, msg)) = trimmed.split_once(": ") {
-        msg.trim().to_owned()
-    } else {
-        trimmed.trim().to_owned()
-    }
 }

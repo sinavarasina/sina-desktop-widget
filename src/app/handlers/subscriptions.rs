@@ -53,12 +53,42 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
         subs.push(System::privacy().every(Duration::from_secs(2), Msg::PrivacySampled));
     }
     if state.config.widgets.show_clipboard {
-        subs.push(Clipboard::subscribe_selection(
-            ClipboardSelection::Clipboard,
+        subs.push(Clipboard::subscribe_with(
+            ClipboardWatchOptions::new()
+                .selection(ClipboardSelection::Clipboard)
+                .sensitive_policy(state.clipboard.sensitive_policy()),
             |ev| Msg::ClipboardEvent(Box::new(ev)),
         ));
     }
-    subs.push(Dbus::network_manager(Msg::NetworkManagerUpdated));
+    subs.push(Dbus::watch_name(
+        DbusBus::System,
+        "org.freedesktop.NetworkManager",
+        Msg::NetworkStackNameOwner,
+    ));
+    subs.push(Dbus::watch_name(
+        DbusBus::System,
+        "net.connman.iwd",
+        Msg::NetworkStackNameOwner,
+    ));
+    subs.push(Dbus::watch_name(
+        DbusBus::System,
+        "org.freedesktop.network1",
+        Msg::NetworkStackNameOwner,
+    ));
+    match state.net_stack.primary_wifi() {
+        waywi::dbus::PrimaryWifiBackend::NetworkManager => {
+            subs.push(Dbus::network_manager(Msg::NetworkManagerUpdated));
+        }
+        waywi::dbus::PrimaryWifiBackend::Iwd => {
+            subs.push(Dbus::iwd(Msg::IwdUpdated));
+            #[cfg(not(test))]
+            subs.push(Dbus::iwd_agent(|ev| Msg::IwdAgentEvent(Box::new(ev))));
+        }
+        waywi::dbus::PrimaryWifiBackend::None => {}
+    }
+    if state.net_stack.networkd_running {
+        subs.push(Dbus::networkd(Msg::NetworkdUpdated));
+    }
     subs.push(Dbus::bluetooth(Msg::BluetoothUpdated));
     subs.push(Dbus::bluetooth_agent(|ev| {
         Msg::BluetoothAgentEvent(Box::new(ev))
@@ -66,6 +96,8 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
     subs.push(Dbus::udisks(Msg::UDisksUpdated));
     subs.push(Dbus::logind(Msg::LogindEvent));
     subs.push(Dbus::power_profiles(Msg::PowerProfilesUpdated));
+    subs.push(Dbus::portal_settings(Msg::PortalSettingsUpdated));
+    subs.push(Dbus::memory_monitor(Msg::LowMemoryWarning));
     #[cfg(not(test))]
     subs.push(Dbus::polkit_agent(|ev| Msg::PolkitAgentEvent(Box::new(ev))));
     subs.push(Idle::notify(IDLE_TRIM_TIMEOUT, Msg::UserIdle));
@@ -180,6 +212,32 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
             "bt-pending-tick",
             Duration::from_millis(280),
             Msg::BtPendingTick,
+        ));
+    }
+    if state.wifi_ui.has_pending_ops() || state.iwd.devices.iter().any(|d| d.scanning) {
+        subs.push(Timer::every(
+            "wifi-pending-tick",
+            Duration::from_millis(280),
+            Msg::WifiPendingTick,
+        ));
+    }
+    if state.wifi_ui.is_popup_open() || (!bar_occluded && state.wifi_bar_needs_marquee()) {
+        subs.push(Timer::every(
+            "wifi-marquee",
+            Duration::from_millis(240),
+            Msg::WifiMarqueeTick,
+        ));
+    }
+    if state.share_picker.is_active() && !state.share_picker.is_selecting_region() {
+        subs.push(ForeignToplevel::subscribe(|snap| {
+            Msg::SharePicker(crate::share_picker::state::PickerMsg::ToplevelsUpdated(snap))
+        }));
+    }
+    if state.share_picker.is_popup_open() {
+        subs.push(Timer::every(
+            "share-picker-marquee",
+            Duration::from_millis(220),
+            Msg::SharePickerMarqueeTick,
         ));
     }
     if state.disk_ui.has_pending_ops() {

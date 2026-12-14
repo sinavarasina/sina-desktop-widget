@@ -9,7 +9,7 @@ use crate::app::disk::{DiskMenuAction, DiskUiState};
 use crate::app::state::{HoverTarget, Msg, State};
 use crate::theme::{
     BLUE, CRUST, GREEN, MANTLE, MAUVE, OVERLAY0, POPUP_TOP_MARGIN, RED, SUBTEXT1, SURFACE0,
-    SURFACE1, TEXT, font_ui, font_ui_bold, font_ui_semibold,
+    SURFACE1, TEAL, TEXT, font_ui, font_ui_bold, font_ui_semibold,
 };
 use crate::widgets::text::marquee_slice;
 
@@ -286,7 +286,7 @@ fn build_header(
 
     let mut left_row = row()
         .size((Length::Auto, DISK_HEADER_HEIGHT.logical_px()))
-        .gap(8.logical_px())
+        .gap(6.logical_px())
         .align(Align::Center)
         .child(
             Text::new(format!(
@@ -296,7 +296,16 @@ fn build_header(
             .font(font_ui_bold())
             .font_size(12.logical_px())
             .color(MAUVE),
-        );
+        )
+        .child(header_btn(
+            "disk-auto-toggle-btn",
+            "Auto",
+            HoverTarget::DiskAutoMountToggle,
+            state.hovered == HoverTarget::DiskAutoMountToggle,
+            state.config.disk.auto_mount_removable,
+            TEAL,
+            Msg::DiskToggleAutoMount,
+        ));
 
     if sys_count > 0 {
         left_row = left_row.child(header_btn(
@@ -657,6 +666,20 @@ fn build_device_menu(state: &State, block: &UDisksBlockDevice, idx: usize) -> El
                 Msg::DiskDeviceMenuAction {
                     path: block.object_path.clone(),
                     action: DiskMenuAction::Unmount { force: true },
+                },
+            ));
+        }
+        if let Some(stable_id) = DiskUiState::block_auto_mount_id(&state.udisks, block) {
+            let is_auto = state.config.disk.has_auto_mount_id(&stable_id);
+            menu_row = menu_row.child(menu_btn(
+                "disk-menu-auto-mount",
+                if is_auto { "Auto*" } else { "Auto" },
+                HoverTarget::DiskMenuAutoMount,
+                state.hovered == HoverTarget::DiskMenuAutoMount,
+                if is_auto { TEAL } else { SUBTEXT1 },
+                Msg::DiskDeviceMenuAction {
+                    path: block.object_path.clone(),
+                    action: DiskMenuAction::ToggleAutoMount,
                 },
             ));
         }

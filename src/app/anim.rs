@@ -1,8 +1,23 @@
 //! Reusable VSync animation controller backed by `waywi::animation::{Motion, TransitionSpec}`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use waywi::prelude::*;
+
+static REDUCED_MOTION: AtomicBool = AtomicBool::new(false);
+
+/// Updates the global reduced-motion preference applied to all [`RevealAnim`] transitions.
+pub fn set_reduced_motion(enabled: bool) {
+    REDUCED_MOTION.store(enabled, Ordering::Relaxed);
+}
+
+/// Returns whether reduced motion is currently active for [`RevealAnim`] transitions.
+#[inline]
+#[must_use]
+pub fn is_reduced_motion() -> bool {
+    REDUCED_MOTION.load(Ordering::Relaxed)
+}
 
 /// Standard popup/panel reveal duration matching the sharp Catppuccin Mocha feel.
 pub const POPUP_ANIM_DURATION: Duration = Duration::from_millis(180);
@@ -47,7 +62,11 @@ impl RevealAnim {
         }
         self.open = open;
         let target = if open { 1.0 } else { 0.0 };
-        self.motion.retarget(target, self.spec, Instant::now());
+        if is_reduced_motion() {
+            self.motion.snap_to(target);
+        } else {
+            self.motion.retarget(target, self.spec, Instant::now());
+        }
     }
 
     pub fn toggle(&mut self) -> bool {

@@ -23,16 +23,19 @@ pub enum VisualizerMode {
     Oscilloscope,
     StereoVu,
     Wave,
+    LedLadder,
+    MinimalDots,
 }
 
 impl VisualizerMode {
-    #[cfg(test)]
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Bars,
         Self::Mirror,
         Self::Oscilloscope,
         Self::StereoVu,
         Self::Wave,
+        Self::LedLadder,
+        Self::MinimalDots,
     ];
 
     #[must_use]
@@ -43,6 +46,26 @@ impl VisualizerMode {
             Self::Oscilloscope => 2,
             Self::StereoVu => 3,
             Self::Wave => 4,
+            Self::LedLadder => 5,
+            Self::MinimalDots => 6,
+        }
+    }
+
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self.id_u8() as usize
+    }
+
+    #[must_use]
+    pub const fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => Self::Mirror,
+            2 => Self::Oscilloscope,
+            3 => Self::StereoVu,
+            4 => Self::Wave,
+            5 => Self::LedLadder,
+            6 => Self::MinimalDots,
+            _ => Self::Bars,
         }
     }
 
@@ -54,6 +77,8 @@ impl VisualizerMode {
             Self::Oscilloscope => "oscilloscope",
             Self::StereoVu => "vu",
             Self::Wave => "wave",
+            Self::LedLadder => "led",
+            Self::MinimalDots => "dots",
         }
     }
 
@@ -65,6 +90,8 @@ impl VisualizerMode {
             "oscilloscope" | "osc" | "scope" => Some(Self::Oscilloscope),
             "vu" | "stereo" | "stereo_vu" | "meter" => Some(Self::StereoVu),
             "wave" | "area" | "curve" => Some(Self::Wave),
+            "led" | "led_ladder" | "ladder" | "blocks" => Some(Self::LedLadder),
+            "dots" | "minimal_dots" | "peaks" | "minimal" => Some(Self::MinimalDots),
             _ => None,
         }
     }
@@ -77,6 +104,8 @@ impl VisualizerMode {
             Self::Oscilloscope => "Oscilloscope",
             Self::StereoVu => "Stereo VU",
             Self::Wave => "Wave Spectrum",
+            Self::LedLadder => "LED Ladder",
+            Self::MinimalDots => "Minimal Peaks",
         }
     }
 
@@ -87,18 +116,22 @@ impl VisualizerMode {
             Self::Mirror => Self::Oscilloscope,
             Self::Oscilloscope => Self::StereoVu,
             Self::StereoVu => Self::Wave,
-            Self::Wave => Self::Bars,
+            Self::Wave => Self::LedLadder,
+            Self::LedLadder => Self::MinimalDots,
+            Self::MinimalDots => Self::Bars,
         }
     }
 
     #[must_use]
     pub const fn prev(self) -> Self {
         match self {
-            Self::Bars => Self::Wave,
+            Self::Bars => Self::MinimalDots,
             Self::Mirror => Self::Bars,
             Self::Oscilloscope => Self::Mirror,
             Self::StereoVu => Self::Oscilloscope,
             Self::Wave => Self::StereoVu,
+            Self::LedLadder => Self::Wave,
+            Self::MinimalDots => Self::LedLadder,
         }
     }
 
@@ -106,6 +139,70 @@ impl VisualizerMode {
     #[must_use]
     pub const fn needs_pcm(self) -> bool {
         !matches!(self, Self::StereoVu)
+    }
+}
+
+/// Curated Catppuccin Mocha color palettes for the bar audio visualizer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum VisualizerPalette {
+    #[default]
+    MochaGradient,
+    MauveMono,
+    MinimalNeutral,
+}
+
+impl VisualizerPalette {
+    pub const ALL: [Self; 3] = [Self::MochaGradient, Self::MauveMono, Self::MinimalNeutral];
+
+    #[must_use]
+    pub const fn id_u8(self) -> u8 {
+        match self {
+            Self::MochaGradient => 0,
+            Self::MauveMono => 1,
+            Self::MinimalNeutral => 2,
+        }
+    }
+
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self.id_u8() as usize
+    }
+
+    #[must_use]
+    pub const fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => Self::MauveMono,
+            2 => Self::MinimalNeutral,
+            _ => Self::MochaGradient,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::MochaGradient => "mocha",
+            Self::MauveMono => "mauve",
+            Self::MinimalNeutral => "neutral",
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::MochaGradient => "Mocha Gradient",
+            Self::MauveMono => "Mauve Mono",
+            Self::MinimalNeutral => "Minimal Neutral",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "mocha" | "gradient" | "mocha_gradient" => Some(Self::MochaGradient),
+            "mauve" | "mono" | "mauve_mono" => Some(Self::MauveMono),
+            "neutral" | "minimal" | "minimal_neutral" => Some(Self::MinimalNeutral),
+            _ => None,
+        }
     }
 }
 
@@ -188,6 +285,9 @@ pub fn fft_radix2_512(re: &mut [f32; FFT_SIZE], im: &mut [f32; FFT_SIZE]) {
 /// Real-time smoothed spectrum, waveform, and stereo VU meter state.
 pub struct VisualizerState {
     pub mode: VisualizerMode,
+    pub palette: VisualizerPalette,
+    /// Input gain percentage (`70..=150`, default `100`).
+    pub gain_pct: u16,
     /// Smoothed normalized magnitude per logarithmic frequency band (`0.0..=1.0`).
     pub bands: [f32; VIZ_BANDS],
     /// Falling peak-hold caps per band (`0.0..=1.0`).
@@ -216,6 +316,8 @@ impl Default for VisualizerState {
     fn default() -> Self {
         Self {
             mode: VisualizerMode::Bars,
+            palette: VisualizerPalette::MochaGradient,
+            gain_pct: 100,
             bands: [0.0; VIZ_BANDS],
             band_peaks: [0.0; VIZ_BANDS],
             scope: [0.0; SCOPE_POINTS],
@@ -280,11 +382,12 @@ impl VisualizerState {
         self.presence = (self.presence + 0.35).min(1.0);
         self.last_decay_tick = None;
 
+        let gain = (f32::from(self.gain_pct.clamp(70, 150)) / 100.0).clamp(0.7, 1.5);
         // Smooth stereo VU meter (logarithmic perceptual curve from -54 dBFS..0 dBFS).
-        let target_l = amplitude_to_meter(frame.rms_left.max(frame.peak_left * 0.55));
-        let target_r = amplitude_to_meter(frame.rms_right.max(frame.peak_right * 0.55));
-        let peak_l = amplitude_to_meter(frame.peak_left);
-        let peak_r = amplitude_to_meter(frame.peak_right);
+        let target_l = (amplitude_to_meter(frame.rms_left.max(frame.peak_left * 0.55)) * gain).min(1.0);
+        let target_r = (amplitude_to_meter(frame.rms_right.max(frame.peak_right * 0.55)) * gain).min(1.0);
+        let peak_l = (amplitude_to_meter(frame.peak_left) * gain).min(1.0);
+        let peak_r = (amplitude_to_meter(frame.peak_right) * gain).min(1.0);
 
         self.vu_left = smooth_level(self.vu_left, target_l, 0.65, 0.22);
         self.vu_right = smooth_level(self.vu_right, target_r, 0.65, 0.22);
@@ -306,8 +409,18 @@ impl VisualizerState {
                 self.extract_mono_window(&frame.pcm, channels, total_frames);
                 match self.mode {
                     VisualizerMode::Oscilloscope => self.update_oscilloscope(total_frames),
-                    VisualizerMode::Bars | VisualizerMode::Mirror | VisualizerMode::Wave => {
+                    VisualizerMode::Bars
+                    | VisualizerMode::Mirror
+                    | VisualizerMode::Wave
+                    | VisualizerMode::LedLadder
+                    | VisualizerMode::MinimalDots => {
                         self.update_fft_bands(frame.sample_rate.max(8_000));
+                        if (gain - 1.0).abs() > 0.01 {
+                            for i in 0..VIZ_BANDS {
+                                self.bands[i] = (self.bands[i] * gain).min(1.0);
+                                self.band_peaks[i] = self.band_peaks[i].max(self.bands[i]).min(1.0);
+                            }
+                        }
                     }
                     VisualizerMode::StereoVu => {}
                 }
@@ -570,8 +683,10 @@ mod tests {
             m = m.next();
         }
         assert_eq!(m, VisualizerMode::Bars);
-        assert_eq!(m.prev(), VisualizerMode::Wave);
+        assert_eq!(m.prev(), VisualizerMode::MinimalDots);
         assert!(!VisualizerMode::StereoVu.needs_pcm());
         assert!(VisualizerMode::Oscilloscope.needs_pcm());
+        assert!(VisualizerMode::LedLadder.needs_pcm());
+        assert!(VisualizerMode::MinimalDots.needs_pcm());
     }
 }

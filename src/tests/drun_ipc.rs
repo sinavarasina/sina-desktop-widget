@@ -22,6 +22,7 @@ fn sample_desktop_entry(id: &str, name: &str) -> DesktopEntry {
         icon: None,
         categories: Vec::new(),
         keywords: Vec::new(),
+        mime_types: Vec::new(),
         terminal: false,
         no_display: false,
         hidden: false,

@@ -68,7 +68,16 @@ pub fn build_tray(state: &State) -> Element<Msg> {
                 .key(("tray-item", idx))
                 .size((18.logical_px(), 18.logical_px()))
                 .fill(item_bg)
-                .corner_radius(4.logical_px())
+                .border_sides(BorderSides::per_side(
+                    Border::NONE,
+                    Border::NONE,
+                    if is_hovered {
+                        Border::new(2.logical_px(), MAUVE)
+                    } else {
+                        Border::NONE
+                    },
+                    Border::NONE,
+                ))
                 .padding((0.logical_px(), 1.logical_px()))
                 .align(Align::Center)
                 .justify(Justify::Center)

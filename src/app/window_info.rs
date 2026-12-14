@@ -316,6 +316,7 @@ mod tests {
             icon: None,
             categories: categories.iter().map(|s| (*s).to_owned()).collect(),
             keywords: Vec::new(),
+            mime_types: Vec::new(),
             terminal: false,
             no_display: false,
             hidden: false,

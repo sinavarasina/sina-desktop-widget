@@ -19,6 +19,7 @@ waywi = { version = "0.4", features = [
     "cursor-shape",
     "idle-inhibit",
     "screencopy",
+    "foreign-toplevel",
     "tablet",
     "ime",
     "idle-notify",

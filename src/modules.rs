@@ -34,6 +34,7 @@ use crate::widgets::telemetry_popup::build_telemetry_popup_surface;
 use crate::widgets::tooltip::build_tooltip_surface;
 use crate::widgets::tray_menu::build_tray_menu_surface;
 use crate::widgets::wallpaper::build_wallpaper_surface;
+use crate::widgets::wifi_popup::build_wifi_popup_surface;
 use crate::widgets::zoom_overlay::build_zoom_surface;
 
 pub fn build_surfaces(state: &State) -> Surfaces<Msg> {
@@ -69,6 +70,15 @@ pub fn build_surfaces(state: &State) -> Surfaces<Msg> {
     if state.clipboard.is_popup_visible() {
         surfaces.push(build_clipboard_popup_surface(state));
     }
+    if state.share_picker.is_selecting_region()
+        && let Some(region_surface) = crate::share_picker::view::build_daemon_region_surface(state)
+    {
+        surfaces.push(region_surface);
+    } else if state.share_picker.is_popup_visible()
+        && let Some(picker_surface) = crate::share_picker::view::build_daemon_popup_surface(state)
+    {
+        surfaces.push(picker_surface);
+    }
     if state.mpris.is_popup_visible() {
         surfaces.push(build_mpris_popup_surface(state));
     }
@@ -84,7 +94,10 @@ pub fn build_surfaces(state: &State) -> Surfaces<Msg> {
     if state.telemetry_graph.is_popup_visible() {
         surfaces.push(build_telemetry_popup_surface(state));
     }
-    if state.calendar_open {
+    if state.wifi_ui.is_popup_visible() {
+        surfaces.push(build_wifi_popup_surface(state));
+    }
+    if state.calendar_open || state.calendar_anim.is_visible() {
         surfaces.push(build_calendar_tooltip_surface(state));
     }
     if state.quick_menu.is_popup_visible() {

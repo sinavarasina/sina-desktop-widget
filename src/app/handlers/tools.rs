@@ -659,21 +659,36 @@ pub fn handle_screenshot_preview_open(state: &mut State, ctx: &EffectCtx<'_, Msg
         std::fs::write(&tmp, &preview.png_bytes).ok().map(|()| tmp)
     };
     if let Some(path) = target_path {
-        let _ = spawn_detached("xdg-open", [path.as_os_str()]);
+        let opened_via_portal = ctx.dbus().is_ok_and(|dbus| {
+            dbus.portal()
+                .open_file_uri(&path, &PortalOpenUriOptions::default())
+                .is_ok()
+        });
+        if !opened_via_portal {
+            let _ = spawn_detached("xdg-open", [path.as_os_str()]);
+        }
     }
     state.screenshot.dismiss_preview();
     state.play_sound(SoundCue::TabChanged, ctx);
 }
 
 pub fn handle_screenshot_preview_folder(state: &mut State, ctx: &EffectCtx<'_, Msg>) {
-    if let Some(dir) = state
+    if let Some(saved) = state
         .screenshot
         .preview
         .as_ref()
         .and_then(|p| p.saved_path.as_deref())
-        .and_then(std::path::Path::parent)
     {
-        let _ = spawn_detached("xdg-open", [dir.as_os_str()]);
+        let opened_natively = ctx.dbus().is_ok_and(|dbus| {
+            dbus.file_manager().show_item_paths(&[saved], "").is_ok()
+                || dbus
+                    .portal()
+                    .open_directory(saved, &PortalOpenUriOptions::default())
+                    .is_ok()
+        });
+        if !opened_natively && let Some(dir) = saved.parent() {
+            let _ = spawn_detached("xdg-open", [dir.as_os_str()]);
+        }
         state.screenshot.dismiss_preview();
         state.play_sound(SoundCue::TabChanged, ctx);
     }

@@ -22,10 +22,9 @@ pub enum HoverTarget {
     None,
     Logo,
     SysInfo,
-    ActiveWs,
-    InactiveWs(i32),
-    NamedWs(usize),
-    SpecialWs(usize),
+    Workspace(i32),
+    NamedWs(u64),
+    SpecialWs(u64),
     WindowScroll,
     WindowInfo,
     Notifications,
@@ -67,13 +66,29 @@ pub enum HoverTarget {
     BtMenuConnect,
     BtMenuTrust,
     BtMenuForget,
+    WifiPower,
+    WifiScan,
+    WifiApToggle,
+    WifiHiddenToggle,
+    WifiNetwork(usize),
+    WifiMenuConnect,
+    WifiMenuAutoConnect,
+    WifiMenuForget,
+    WifiPromptEcho,
+    WifiPromptSubmit,
+    WifiPromptCancel,
+    WifiApEcho,
+    WifiApSubmit,
+    WifiApStop,
     DiskRefresh,
     DiskSystemToggle,
+    DiskAutoMountToggle,
     DiskUnlockSubmit,
     DiskUnlockCancel,
     DiskDevice(usize),
     DiskMenuMount,
     DiskMenuForceUnmount,
+    DiskMenuAutoMount,
     DiskMenuCrypt,
     DiskMenuEject,
     DiskMenuPowerOff,
@@ -91,7 +106,11 @@ pub enum HoverTarget {
     MixerStreamRouteDevice(u32, u32),
     TrayItem(usize),
     TrayMenuItem(i32),
-    TrayMenuClose,
+    TrayMenuBack,
+    CalPrevMonth,
+    CalToday,
+    CalNextMonth,
+    CalToggleMode,
     Wireplumber,
     Cpu,
     Memory,
@@ -99,6 +118,7 @@ pub enum HoverTarget {
     ExpandSign,
     Gpu,
     Disk,
+    Wifi,
     Bluetooth,
     TelemetryTab(TelemetryGraphKind),
     ClockMenu,
@@ -170,6 +190,7 @@ impl HoverTarget {
             Self::Network => Some(RightMetricId::Network),
             Self::Gpu => Some(RightMetricId::Gpu),
             Self::Disk => Some(RightMetricId::Disk),
+            Self::Wifi => Some(RightMetricId::Wifi),
             Self::Bluetooth => Some(RightMetricId::Bluetooth),
             _ => None,
         }
@@ -185,7 +206,9 @@ impl HoverTarget {
         let clock_shift = if clock_alt { 148.0 } else { 0.0 };
         match self {
             Self::Clock => 8.0,
-            Self::Gpu | Self::Disk | Self::Bluetooth | Self::ExpandSign => 78.0 + clock_shift,
+            Self::Gpu | Self::Disk | Self::Wifi | Self::Bluetooth | Self::ExpandSign => {
+                78.0 + clock_shift
+            }
             Self::Network => 145.0 + clock_shift,
             Self::Memory => 205.0 + clock_shift,
             Self::Cpu => 255.0 + clock_shift,
@@ -220,6 +243,24 @@ pub struct TrayMenuPopup {
     pub menu_path: String,
     pub anchor_x: f32,
     pub items: Vec<TrayMenuItem>,
+    /// Active submenu navigation stack `(parent_id, label, items)` for nested DBusMenu levels.
+    pub submenu_stack: Vec<(i32, String, Vec<TrayMenuItem>)>,
+    /// Parent item ID currently awaiting an asynchronous `dbus.tray().submenu_layout(...)` reply.
+    pub pending_submenu_parent: Option<i32>,
+}
+
+impl TrayMenuPopup {
+    #[must_use]
+    pub fn active_items(&self) -> &[TrayMenuItem] {
+        self.submenu_stack
+            .last()
+            .map_or(self.items.as_slice(), |(_, _, items)| items.as_slice())
+    }
+
+    #[must_use]
+    pub fn active_submenu_title(&self) -> Option<&str> {
+        self.submenu_stack.last().map(|(_, title, _)| title.as_str())
+    }
 }
 
 /// Pending asynchronous `com.canonical.dbusmenu` layout fetch triggered on tray right-click.

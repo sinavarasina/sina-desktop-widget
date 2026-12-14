@@ -1,11 +1,13 @@
-//! Icon-anchored DBusMenu tray popup with Catppuccin hover highlighting.
+//! Sharp `0px` Catppuccin Mocha DBusMenu tray popup with click-outside backdrop,
+//! `Escape` dismissal, and async nested submenu navigation.
 
 use waywi::dbus::TrayMenuItem;
 use waywi::prelude::*;
 
 use crate::app::state::{HoverTarget, Msg, State, TrayMenuPopup};
 use crate::theme::{
-    CRUST, MAUVE, OVERLAY0, POPUP_TOP_MARGIN, SUBTEXT0, SURFACE0, TEXT, font_ui, font_ui_semibold,
+    CRUST, MANTLE, MAUVE, OVERLAY0, POPUP_TOP_MARGIN, SUBTEXT1, SURFACE0, SURFACE1, TEXT, font_ui,
+    font_ui_semibold,
 };
 
 fn format_menu_label(item: &TrayMenuItem) -> String {
@@ -29,32 +31,82 @@ fn format_menu_label(item: &TrayMenuItem) -> String {
 /// Computes the horizontal margin and width so tests can verify anchor alignment deterministically.
 #[must_use]
 pub fn tray_menu_left_and_width(menu: &TrayMenuPopup, bar_width: f32) -> (f32, f32) {
-    let max_chars = menu
-        .items
+    let items = menu.active_items();
+    let title_chars = menu
+        .active_submenu_title()
+        .map_or(0, |t| t.chars().count() + 4);
+    let max_chars = items
         .iter()
         .filter(|i| i.visible && !i.is_separator)
         .map(|i| format_menu_label(i).chars().count())
         .max()
         .unwrap_or(12)
-        .max("Close Menu".len());
+        .max(title_chars)
+        .max(14);
     let w = (max_chars as f32 * 7.4 + 36.0).max(200.0);
-    let max_left = (bar_width - w - 4.0).max(4.0);
-    let left = (menu.anchor_x - w * 0.5).clamp(4.0, max_left);
+    let max_left = (bar_width - w - 8.0).max(8.0);
+    let left = (menu.anchor_x - w * 0.5).clamp(8.0, max_left);
     (left, w)
 }
 
 pub fn build_tray_menu_surface(state: &State, menu: &TrayMenuPopup) -> Surface<Msg> {
-    let visible_items: Vec<&TrayMenuItem> = menu.items.iter().filter(|i| i.visible).collect();
+    let visible_items: Vec<&TrayMenuItem> = menu
+        .active_items()
+        .iter()
+        .filter(|i| i.visible)
+        .collect();
     let (left_margin, w) = tray_menu_left_and_width(menu, state.bar_width);
-    let row_w = w - 12.0;
+    let row_w = w - 2.0;
 
     let mut card = column()
-        .size(Size::auto())
+        .key("tray-menu-card")
+        .size((w.logical_px(), Length::Auto))
         .fill(CRUST)
-        .corner_radius(6.logical_px())
-        .border(1.logical_px(), OVERLAY0)
-        .padding((4.logical_px(), 6.logical_px()))
-        .gap(2.logical_px());
+        .border(1.logical_px(), SURFACE1)
+        .padding((3.logical_px(), 0.logical_px()))
+        .gap(1.logical_px());
+
+    if let Some(sub_title) = menu.active_submenu_title() {
+        let back_hovered = state.hovered == HoverTarget::TrayMenuBack;
+        card = card
+            .child(
+                row()
+                    .key("tray-menu-back")
+                    .size((row_w.logical_px(), 24.logical_px()))
+                    .fill(if back_hovered { SURFACE0 } else { MANTLE })
+                    .border_sides(BorderSides::per_side(
+                        Border::NONE,
+                        Border::NONE,
+                        Border::new(1.logical_px(), SURFACE1),
+                        if back_hovered {
+                            Border::new(2.logical_px(), MAUVE)
+                        } else {
+                            Border::NONE
+                        },
+                    ))
+                    .padding((0.logical_px(), 8.logical_px()))
+                    .gap(6.logical_px())
+                    .align(Align::Center)
+                    .cursor(CursorShape::Pointer)
+                    .on_hover(Msg::Hover(HoverTarget::TrayMenuBack))
+                    .on_leave(Msg::Leave(HoverTarget::TrayMenuBack))
+                    .on_click(Msg::TrayMenuBack)
+                    .child(
+                        Text::new("\u{25c2}")
+                            .font(font_ui_semibold())
+                            .font_size(10.logical_px())
+                            .color(MAUVE),
+                    )
+                    .child(
+                        Text::new(sub_title.to_owned())
+                            .font(font_ui_semibold())
+                            .font_size(10.5.logical_px())
+                            .color(if back_hovered { TEXT } else { SUBTEXT1 })
+                            .ellipsis()
+                            .max_lines(1),
+                    ),
+            );
+    }
 
     for item in visible_items {
         if item.is_separator {
@@ -83,10 +135,19 @@ pub fn build_tray_menu_surface(state: &State, menu: &TrayMenuPopup) -> Surface<M
 
         let mut item_row = row()
             .key(("tray-menu-item", item_id))
-            .size((row_w.logical_px(), 22.logical_px()))
+            .size((row_w.logical_px(), 24.logical_px()))
             .fill(row_bg)
-            .corner_radius(4.logical_px())
-            .padding((0.logical_px(), 8.logical_px()))
+            .border_sides(BorderSides::per_side(
+                Border::NONE,
+                Border::NONE,
+                Border::NONE,
+                if hovered {
+                    Border::new(2.logical_px(), MAUVE)
+                } else {
+                    Border::NONE
+                },
+            ))
+            .padding((0.logical_px(), 9.logical_px()))
             .align(Align::Center)
             .child(
                 Text::new(label)
@@ -105,50 +166,36 @@ pub fn build_tray_menu_surface(state: &State, menu: &TrayMenuPopup) -> Surface<M
                 .on_hover(Msg::Hover(HoverTarget::TrayMenuItem(item_id)))
                 .on_leave(Msg::Leave(HoverTarget::TrayMenuItem(item_id)))
                 .on_click(Msg::TrayMenuClick { item_id });
-        } else {
-            item_row = item_row.on_click(Msg::CloseTrayMenu);
         }
 
         card = card.child(item_row);
     }
 
-    let close_hovered = state.hovered == HoverTarget::TrayMenuClose;
-    card = card.child(
-        row()
-            .key("tray-menu-close")
-            .size((row_w.logical_px(), 20.logical_px()))
-            .fill(if close_hovered {
-                SURFACE0
-            } else {
-                Color::TRANSPARENT
-            })
-            .corner_radius(4.logical_px())
-            .padding((0.logical_px(), 8.logical_px()))
-            .align(Align::Center)
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(HoverTarget::TrayMenuClose))
-            .on_leave(Msg::Leave(HoverTarget::TrayMenuClose))
-            .on_click(Msg::CloseTrayMenu)
-            .child(
-                Text::new("Close Menu")
-                    .font(font_ui())
-                    .font_size(10.logical_px())
-                    .color(if close_hovered { TEXT } else { SUBTEXT0 }),
-            ),
-    );
+    let positioned_card = stack()
+        .key("tray-menu-box")
+        .position(Position::absolute(
+            left_margin.logical_px(),
+            POPUP_TOP_MARGIN.logical_px(),
+        ))
+        .size(Size::auto())
+        .on_pointer_down(|_| None)
+        .child(card);
+
+    let backdrop = stack()
+        .key("tray-menu-backdrop")
+        .size(Size::fill())
+        .on_pointer_down(|_| Some(Msg::CloseTrayMenu))
+        .child(positioned_card);
 
     Surface::floating("bar-tray-menu", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
-        .anchor(Anchor::TOP | Anchor::LEFT)
-        .margin(Edges::top_left(
-            POPUP_TOP_MARGIN.logical_px(),
-            left_margin.logical_px(),
-        ))
-        .size(Size::auto())
+        .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
+        .size(state.viewport_size())
         .input_mode(InputMode::Full)
-        .keyboard_interactivity(KeyboardInteractivity::None)
+        .keyboard_interactivity(KeyboardInteractivity::OnDemand)
         .background(Color::TRANSPARENT)
         .on_close(Msg::CloseTrayMenu)
-        .child(card)
+        .on_key(|ev| (ev.key == Key::Escape).then_some(Msg::CloseTrayMenu))
+        .child(backdrop)
 }

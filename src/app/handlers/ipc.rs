@@ -78,6 +78,13 @@ pub fn close_other_overlays(state: &mut State, keep: Option<&str>) {
     if keep != Some("bluetooth") {
         state.bt_ui.close_popup();
     }
+    if keep != Some("wifi") {
+        state.wifi_ui.close_popup();
+    }
+    if keep != Some("share_picker") {
+        // Hide only — never cancel a pending XDPH share request when switching popups!
+        state.share_picker.hide_popup();
+    }
     if keep != Some("disk") {
         state.disk_ui.close_popup();
     }
@@ -87,8 +94,8 @@ pub fn close_other_overlays(state: &mut State, keep: Option<&str>) {
     if keep != Some("telemetry") {
         state.telemetry_graph.close();
     }
-    if keep != Some("calendar") {
-        state.calendar_open = false;
+    if keep != Some("calendar") && state.calendar_open {
+        state.close_calendar();
     }
     if keep != Some("annotate") && state.annotate.is_active() {
         let ws = state.active_workspace_key();
@@ -242,6 +249,18 @@ pub fn handle_ipc_control(
             }
             play_overlay_transition(state, was_open, state.bt_ui.is_popup_open(), ctx);
         }
+        IpcTarget::Wifi => {
+            let was_open = state.wifi_ui.is_popup_open();
+            let next = resolve_next(was_open, action);
+            if next {
+                super::wifi::open_wifi_popup(state, None, ctx);
+            } else {
+                super::wifi::close_wifi_popup_with_cancel(state, ctx);
+                if was_open {
+                    state.play_sound(SoundCue::MenuPopdown, ctx);
+                }
+            }
+        }
         IpcTarget::Disk => {
             let was_open = state.disk_ui.is_popup_open();
             let next = resolve_next(was_open, action);
@@ -316,9 +335,9 @@ pub fn handle_ipc_control(
             let next = resolve_next(was_open, action);
             if next {
                 close_other_overlays(state, Some("calendar"));
-                state.calendar_open = true;
+                state.open_calendar();
             } else {
-                state.calendar_open = false;
+                state.close_calendar();
             }
             play_overlay_transition(state, was_open, state.calendar_open, ctx);
         }

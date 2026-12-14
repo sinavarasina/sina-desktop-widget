@@ -2,6 +2,7 @@
 
 mod app;
 mod modules;
+mod share_picker;
 mod theme;
 mod widgets;
 
@@ -40,7 +41,19 @@ impl Application for SinaDesktopWidget {
 }
 
 fn main() {
+    let argv0_is_picker = std::env::args()
+        .next()
+        .and_then(|s| {
+            std::path::Path::new(&s)
+                .file_name()
+                .map(|f| f.to_string_lossy().contains("share-picker"))
+        })
+        .unwrap_or(false);
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if argv0_is_picker {
+        share_picker::run_share_picker(&args);
+        return;
+    }
     if !args.is_empty() {
         let first = args[0].as_str();
         if matches!(first, "help" | "-h" | "--help") {
@@ -49,6 +62,10 @@ fn main() {
         }
         if matches!(first, "version" | "-V" | "--version") {
             println!("sina-desktop-widget {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        if matches!(first, "--share-picker" | "share-picker") {
+            share_picker::run_share_picker(&args[1..]);
             return;
         }
         let cmd = args.join(" ");

@@ -6,7 +6,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use waywi::desktop::icons::XdgIconLookup;
 use waywi::prelude::*;
-use waywi::dbus::{PowerProfileSnapshot, TrayStatus};
+use waywi::dbus::{
+    DetectedNetworkStack, IwdSnapshot, NetworkdSnapshot, PowerProfileSnapshot, TrayStatus,
+};
 use waywi::system::{
     BrightnessSnapshot, CpuSnapshot, DiskMount, DiskSnapshot, GpuSnapshot, LocalDateTime,
     MemorySnapshot, NetworkSnapshot, TimeFormat, shift_year_month,
@@ -43,6 +45,7 @@ pub use super::types::{
     ActiveSliderDrag, AudioControlTarget, HoverTarget, PendingTrayMenu, TrayEntry, TrayMenuPopup,
 };
 pub use super::visualizer::VisualizerState;
+pub use super::wifi::WifiUiState;
 pub use super::window_info::WindowInfoState;
 pub use super::zoom::ZoomState;
 
@@ -77,6 +80,7 @@ pub struct State {
     pub clipboard: ClipboardState,
     pub polkit: PolkitUiState,
     pub force_kill: ForceKillState,
+    pub share_picker: crate::share_picker::host::SharePickerHost,
     pub privacy: PrivacySnapshot,
     pub has_camera_hw: bool,
     pub caffeine_active: bool,
@@ -89,6 +93,7 @@ pub struct State {
     pub active_drag: Option<ActiveSliderDrag>,
     pub brightness: Option<BrightnessSnapshot>,
     pub power_profiles: Option<PowerProfileSnapshot>,
+    pub portal_settings: PortalSettingsSnapshot,
     pub blink_phase: bool,
 
     pub audio: Option<Arc<AudioSnapshot>>,
@@ -104,7 +109,11 @@ pub struct State {
     pub memory: Option<MemorySnapshot>,
 
     pub network: Option<NetworkSnapshot>,
+    pub net_stack: DetectedNetworkStack,
     pub nm: Option<NetworkManagerSnapshot>,
+    pub iwd: IwdSnapshot,
+    pub networkd: Option<NetworkdSnapshot>,
+    pub wifi_ui: WifiUiState,
     pub telemetry_graph: TelemetryGraphState,
 
     pub disk_used_gb: f64,
@@ -122,6 +131,7 @@ pub struct State {
     pub now: LocalDateTime,
     pub clock_alt: bool,
     pub calendar_open: bool,
+    pub calendar_anim: RevealAnim,
     pub cal_year_mode: bool,
     pub cal_month_offset: i32,
     pub clock_menu_anim: RevealAnim,
@@ -196,10 +206,11 @@ impl State {
     /// True when an opaque fullscreen tool (`screenshot`, `color_picker`, or Snapshot `zoom`)
     /// completely covers the bar and desktop wallpaper/sprite underneath.
     #[must_use]
-    pub const fn has_opaque_fullscreen_overlay(&self) -> bool {
+    pub fn has_opaque_fullscreen_overlay(&self) -> bool {
         self.screenshot.should_mount_surface()
             || self.color_picker.should_mount_surface()
             || (self.zoom.should_mount_surface() && !self.zoom.is_live())
+            || self.share_picker.is_selecting_region()
     }
 
     /// True when `Audio::capture` should be subscribed for the right-bar visualizer.
@@ -219,6 +230,7 @@ impl State {
         }
         self.is_animating_drawer()
             || self.is_animating_clock_menu()
+            || self.calendar_anim.is_animating()
             || self.is_animating_reels()
             || self.quick_menu.is_animating_popup()
             || self.desktop_sprite.is_fading()
@@ -227,6 +239,7 @@ impl State {
             || self.mpris.is_animating_popup()
             || self.mpris.is_animating_bar()
             || self.bt_ui.is_animating_popup()
+            || self.wifi_ui.is_animating_popup()
             || self.disk_ui.is_animating_popup()
             || self.audio_ui.is_animating_popup()
             || self.telemetry_graph.is_animating_popup()
@@ -236,6 +249,7 @@ impl State {
             || self.screenshot.is_animating_preview()
             || self.polkit.is_animating()
             || self.force_kill.is_animating()
+            || self.share_picker.is_animating_popup()
             || self.visualizer.is_decaying()
     }
 
@@ -250,6 +264,9 @@ impl State {
         }
         if self.clock_menu_anim.is_animating() {
             self.clock_menu_anim.advance(now);
+        }
+        if self.calendar_anim.is_animating() {
+            self.calendar_anim.advance(now);
         }
         if self.sysinfo.is_animating() {
             self.sysinfo
@@ -287,6 +304,9 @@ impl State {
         }
         if self.bt_ui.is_animating_popup() {
             self.bt_ui.advance_popup_animation(now);
+        }
+        if self.wifi_ui.is_animating_popup() {
+            self.wifi_ui.advance_popup_animation(now);
         }
         if self.disk_ui.is_animating_popup() {
             self.disk_ui.advance_popup_animation(now);
@@ -328,6 +348,9 @@ impl State {
         }
         if self.force_kill.is_animating() {
             self.force_kill.advance_animation(now);
+        }
+        if self.share_picker.is_animating_popup() {
+            self.share_picker.advance_popup_animation(now);
         }
         if self.visualizer.is_decaying() {
             self.visualizer.advance_decay(now);
@@ -418,6 +441,73 @@ impl State {
                 // Brief grace avoids flicker when sliding across `Clock`, `ClockMenu`, and `ClockToolbox`.
                 self.clock_menu_leave_deadline = Some(Instant::now() + Duration::from_millis(140));
             }
+        }
+    }
+
+    pub fn open_calendar(&mut self) {
+        self.calendar_open = true;
+        self.calendar_anim.set_open(true);
+    }
+
+    pub fn close_calendar(&mut self) {
+        self.calendar_open = false;
+        self.calendar_anim.set_open(false);
+    }
+
+    /// True when any dropdown popup, context menu, dialog, or fullscreen overlay is open
+    /// (used to suppress overlapping bar hover tooltips).
+    #[must_use]
+    pub fn has_open_bar_popup(&self) -> bool {
+        self.tray_menu.is_some()
+            || self.notifications.is_center_open()
+            || self.clipboard.is_popup_open()
+            || self.mpris.is_popup_open()
+            || self.bt_ui.is_popup_open()
+            || self.wifi_ui.is_popup_open()
+            || self.disk_ui.is_popup_open()
+            || self.audio_ui.is_popup_open()
+            || self.telemetry_graph.is_popup_open()
+            || self.calendar_open
+            || self.quick_menu.is_popup_open()
+            || self.drun.is_open()
+            || self.polkit.is_open()
+            || self.force_kill.is_open()
+            || self.share_picker.is_popup_open()
+            || self.has_opaque_fullscreen_overlay()
+            || self.annotate.is_active()
+    }
+
+    /// Defense-in-depth hover cleanup: resets `hovered` if a dynamic bar target (workspace,
+    /// tray item, or conditional badge) vanished from state.
+    pub fn sanitize_hover(&mut self) {
+        let valid = match self.hovered {
+            HoverTarget::Workspace(id) => {
+                id == self.active_ws_id
+                    || self
+                        .workspaces
+                        .iter()
+                        .any(|w| !w.is_special() && !w.is_named() && w.id.get() == id)
+            }
+            HoverTarget::NamedWs(key) => self.workspaces.iter().any(|w| {
+                w.is_named() && crate::modules::left::workspaces::workspace_stable_key(w) == key
+            }),
+            HoverTarget::SpecialWs(key) => self.workspaces.iter().any(|w| {
+                w.is_special()
+                    && crate::modules::left::workspaces::workspace_stable_key(w) == key
+                    && (w.windows > 0 || self.active_special.as_deref() == Some(w.name.as_str()))
+            }),
+            HoverTarget::TrayItem(idx) => idx < self.tray_items.len(),
+            HoverTarget::CaffeineBadge => self.caffeine_active,
+            HoverTarget::ActiveToolBadge => {
+                self.zoom.is_live()
+                    || (self.annotate.pinned_visible
+                        && self.annotate.has_strokes(&self.active_workspace_key()))
+            }
+            _ => true,
+        };
+        if !valid {
+            self.hovered = HoverTarget::None;
+            self.hover_anchor_x = None;
         }
     }
 

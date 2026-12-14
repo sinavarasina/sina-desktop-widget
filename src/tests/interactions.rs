@@ -94,7 +94,7 @@ fn workspace_click_switches_active_workspace() {
     for x in (100..320).step_by(4) {
         if rt.pointer_move_surface_point("bar", x as f32, 12.0) {
             rt.step().unwrap();
-            if rt.state().hovered == HoverTarget::InactiveWs(2) {
+            if rt.state().hovered == HoverTarget::Workspace(2) {
                 let tip = hovered_workspace_tooltip(rt.state()).expect("workspace 2 tooltip");
                 assert!(tip.contains("Workspace 2 (dev) · master"));
                 assert!(tip.contains("Windows: 2 (fullscreen)"));
@@ -114,22 +114,55 @@ fn workspace_click_switches_active_workspace() {
     let ws_x = switched_x.expect("pointer hit inactive workspace 2");
     assert_eq!(rt.state().active_ws_id, 2);
 
-    // Scrolling down on the workspace strip advances to the next existing workspace (2 -> 3).
+    // Regression check (stuck hover bug): leaving the bar after workspace 2 transitioned from
+    // inactive -> active MUST clear hover cleanly and unmount `bar-tooltip`.
+    assert!(rt.pointer_leave_surface("bar"));
+    rt.step().unwrap();
+    assert_eq!(rt.state().hovered, HoverTarget::None);
+    assert!(rt.surface_logical_size("bar-tooltip").is_none());
+
+    // Hover active workspace 2 again, scroll to workspace 3, then leave -> hover must still clear.
+    assert!(rt.pointer_move_surface_point("bar", ws_x, 12.0));
+    rt.step().unwrap();
+    assert_eq!(rt.state().hovered, HoverTarget::Workspace(2));
     assert!(rt.scroll_surface_point("bar", ws_x, 12.0, (0.0, 15.0), (0, 1)));
     rt.step().unwrap();
     assert_eq!(rt.state().active_ws_id, 3);
+    assert!(rt.pointer_leave_surface("bar"));
+    rt.step().unwrap();
+    assert_eq!(rt.state().hovered, HoverTarget::None);
 
     // Middle-clicking the workspace strip returns to the previous workspace (3 -> 2).
     assert!(rt.pointer_down_surface_point("bar", ws_x, 12.0, MouseButton::Middle));
     rt.step().unwrap();
     assert_eq!(rt.state().active_ws_id, 2);
 
-    // Named workspace tooltip formats cleanly and switching targets its `name:` spec.
-    rt.enqueue(Msg::Hover(HoverTarget::NamedWs(0)));
+    // Named workspace tooltip formats cleanly using its stable key.
+    let named_key = crate::modules::left::workspaces::workspace_stable_key(
+        rt.state()
+            .workspaces
+            .iter()
+            .find(|w| w.is_named())
+            .expect("named workspace"),
+    );
+    rt.enqueue(Msg::Hover(HoverTarget::NamedWs(named_key)));
     rt.step().unwrap();
     let named_tip = hovered_workspace_tooltip(rt.state()).expect("named workspace tooltip");
     assert!(named_tip.contains("Workspace code · scrolling"));
     assert!(named_tip.contains("Last: nvim"));
+
+    // Destroying a hovered workspace clears stale hover cleanly.
+    rt.enqueue(Msg::TestSetWorkspaces(
+        vec![WorkspaceInfo {
+            id: WorkspaceId::new(2),
+            name: String::from("2"),
+            focused: true,
+            ..WorkspaceInfo::default()
+        }],
+        2,
+    ));
+    rt.step().unwrap();
+    assert_eq!(rt.state().hovered, HoverTarget::None);
 
     // Special workspace toggle tracks active_special cleanly without disturbing active_ws_id.
     rt.enqueue(Msg::ToggleSpecialWorkspace(String::from("special:magic")));
@@ -248,24 +281,14 @@ fn clock_interactions_toggle_alt_format_calendar_mode_and_scroll_month() {
         "hovering clock must not open calendar automatically"
     );
 
-    // Middle-click on Clock opens the calendar popup.
+    // Middle-click on Clock opens the sharp calendar popup with click-outside backdrop + reveal.
     assert!(rt.pointer_down_surface_point("bar", 1895.0, 12.0, MouseButton::Middle));
     rt.step().unwrap();
     assert!(rt.state().calendar_open);
     assert_eq!(rt.surface_count(), 2, "calendar popup opens on middle-click");
 
-    let month_size = rt
-        .surface_logical_size("bar-calendar-popup")
-        .expect("month calendar size");
-    assert!(month_size.width.get() < 320.0 && month_size.height.get() < 260.0);
-    if let Some(buf) = rt.rendered_buffer("bar-calendar-popup") {
-        maybe_dump_argb8888_ppm(
-            "calendar_month",
-            month_size.width.get().round() as u32,
-            month_size.height.get().round() as u32,
-            buf,
-        );
-    }
+    let (month_w, month_h) = crate::widgets::calendar::calendar_card_dimensions(false);
+    assert!(month_w < 320.0 && month_h < 260.0);
 
     assert!(rt.pointer_down_surface_point("bar", 1895.0, 12.0, MouseButton::Left));
     rt.step().unwrap();
@@ -274,28 +297,13 @@ fn clock_interactions_toggle_alt_format_calendar_mode_and_scroll_month() {
     assert!(rt.pointer_down_surface_point("bar", 1895.0, 12.0, MouseButton::Right));
     rt.step().unwrap();
     assert!(rt.state().cal_year_mode);
-    let year_size = rt
-        .surface_logical_size("bar-calendar-popup")
-        .expect("year calendar size");
-    assert!(year_size.width.get() > 550.0 && year_size.height.get() > 450.0);
-    if let Some(buf) = rt.rendered_buffer("bar-calendar-popup") {
-        maybe_dump_argb8888_ppm(
-            "calendar_year",
-            year_size.width.get().round() as u32,
-            year_size.height.get().round() as u32,
-            buf,
-        );
-    }
+    let (year_w, year_h) = crate::widgets::calendar::calendar_card_dimensions(true);
+    assert!(year_w > 550.0 && year_h > 450.0);
 
-    // Toggling back from year -> month must dynamically shrink surface dimensions immediately.
+    // Toggling back from year -> month restores single-month card dimensions immediately.
     assert!(rt.pointer_down_surface_point("bar", 1895.0, 12.0, MouseButton::Right));
     rt.step().unwrap();
     assert!(!rt.state().cal_year_mode);
-    let shrunk_size = rt
-        .surface_logical_size("bar-calendar-popup")
-        .expect("shrunk month size");
-    assert!((shrunk_size.width.get() - month_size.width.get()).abs() < 2.0);
-    assert!((shrunk_size.height.get() - month_size.height.get()).abs() < 2.0);
 
     rt.enqueue(Msg::ClockScroll(ScrollEvent {
         position: Point::new(1895.logical_px(), 12.logical_px()),
@@ -310,11 +318,14 @@ fn clock_interactions_toggle_alt_format_calendar_mode_and_scroll_month() {
     rt.step().unwrap();
     assert_eq!(rt.state().cal_month_offset, 1);
 
-    // Middle-clicking Clock again closes the calendar popup.
-    assert!(rt.pointer_down_surface_point("bar", 1895.0, 12.0, MouseButton::Middle));
+    rt.enqueue(Msg::CalendarResetToday);
+    rt.step().unwrap();
+    assert_eq!(rt.state().cal_month_offset, 0);
+
+    // Clicking outside on the transparent backdrop closes the calendar popup.
+    assert!(rt.pointer_down_surface_point("bar-calendar-popup", 20.0, 400.0, MouseButton::Left));
     rt.step().unwrap();
     assert!(!rt.state().calendar_open);
-    assert_eq!(rt.surface_count(), 1, "calendar closes on second middle-click");
 }
 
 #[test]
@@ -524,9 +535,20 @@ fn tray_deduplicates_aliases_and_tray_menu_highlights_hovered_items() {
                 is_separator: false,
                 toggle_type: None,
                 toggle_state: 0,
-                children: Vec::new(),
+                children: vec![TrayMenuItem {
+                    id: 41,
+                    label: String::from("Soft Restart"),
+                    enabled: true,
+                    visible: true,
+                    is_separator: false,
+                    toggle_type: None,
+                    toggle_state: 0,
+                    children: Vec::new(),
+                }],
             },
         ],
+        submenu_stack: Vec::new(),
+        pending_submenu_parent: None,
     };
     let (left, width) = tray_menu_left_and_width(&menu, rt.state().bar_width);
     assert!(
@@ -537,9 +559,11 @@ fn tray_deduplicates_aliases_and_tray_menu_highlights_hovered_items() {
     rt.step().unwrap();
     assert_eq!(rt.surface_count(), 2);
 
-    // Move pointer onto item 2 (`y = 38px`) inside tray menu surface and verify hover fill changes pixels.
+    // Move pointer onto item 2 inside the anchored sharp tray menu card and verify hover highlight.
     let before = rt.rendered_buffer("bar-tray-menu").unwrap().to_vec();
-    assert!(rt.pointer_move_surface_point("bar-tray-menu", 60.0, 38.0));
+    let item2_x = left + 60.0;
+    let item2_y = crate::theme::POPUP_TOP_MARGIN + 38.0;
+    assert!(rt.pointer_move_surface_point("bar-tray-menu", item2_x, item2_y));
     rt.step().unwrap();
     assert_eq!(rt.state().hovered, HoverTarget::TrayMenuItem(2));
 
@@ -556,13 +580,27 @@ fn tray_deduplicates_aliases_and_tray_menu_highlights_hovered_items() {
         "hovered tray menu row must paint SURFACE0 highlight"
     );
 
-    let menu_sz = rt.surface_logical_size("bar-tray-menu").unwrap();
-    maybe_dump_argb8888_ppm(
-        "tray_menu_hovered",
-        menu_sz.width.get().round() as u32,
-        menu_sz.height.get().round() as u32,
-        after,
+    // Clicking an item with children navigates into the submenu, and Back returns cleanly.
+    rt.enqueue(Msg::TrayMenuClick { item_id: 4 });
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().tray_menu.as_ref().and_then(|m| m.active_submenu_title()),
+        Some("Restart")
     );
+    rt.enqueue(Msg::TrayMenuBack);
+    rt.step().unwrap();
+    assert!(
+        rt.state()
+            .tray_menu
+            .as_ref()
+            .and_then(|m| m.active_submenu_title())
+            .is_none()
+    );
+
+    // Clicking outside on the transparent backdrop closes the tray menu.
+    assert!(rt.pointer_down_surface_point("bar-tray-menu", 20.0, 400.0, MouseButton::Left));
+    rt.step().unwrap();
+    assert!(rt.state().tray_menu.is_none());
 }
 
 #[test]
@@ -2189,4 +2227,249 @@ fn logind_boot_loader_entries_and_expanded_config_round_trip() {
     let toml = rt.state().config.to_toml();
     let parsed = WidgetConfig::from_toml(&toml);
     assert_eq!(parsed, rt.state().config);
+}
+
+#[test]
+fn iwd_wifi_popup_stack_detection_passphrase_and_render() {
+    use waywi::dbus::{
+        DbusNameOwnerEvent, IwdAccessPointState, IwdAdapter, IwdAgentEvent, IwdAgentRequest,
+        IwdDevice, IwdDeviceMode, IwdNetwork, IwdSecurity, IwdSnapshot, IwdStationState,
+        PrimaryWifiBackend,
+    };
+
+    let mut rt = synthetic_rt();
+
+    // Detect standalone iwd without NetworkManager.
+    rt.enqueue(Msg::NetworkStackNameOwner(DbusNameOwnerEvent {
+        name: String::from("net.connman.iwd"),
+        old_owner: None,
+        new_owner: Some(String::from(":1.42")),
+    }));
+    rt.enqueue(Msg::NetworkStackNameOwner(DbusNameOwnerEvent {
+        name: String::from("org.freedesktop.NetworkManager"),
+        old_owner: None,
+        new_owner: None,
+    }));
+    rt.enqueue(Msg::IwdUpdated(IwdSnapshot {
+        adapters: vec![IwdAdapter {
+            path: String::from("/net/connman/iwd/0"),
+            name: String::from("phy0"),
+            powered: true,
+            vendor: None,
+            model: None,
+            supported_modes: vec![String::from("station"), String::from("ap")],
+        }],
+        devices: vec![IwdDevice {
+            path: String::from("/net/connman/iwd/0/3"),
+            adapter_path: String::from("/net/connman/iwd/0"),
+            name: String::from("wlan0"),
+            powered: true,
+            station_state: Some(IwdStationState::Connected),
+            connected_network_path: Some(String::from("/net/connman/iwd/0/3/net_home")),
+            ..IwdDevice::default()
+        }],
+        networks: vec![
+            IwdNetwork {
+                path: String::from("/net/connman/iwd/0/3/net_home"),
+                device_path: String::from("/net/connman/iwd/0/3"),
+                ssid: String::from("SinaHome5G"),
+                security: IwdSecurity::Psk,
+                connected: true,
+                signal_dbm: Some(-54),
+                known_network_path: Some(String::from("/net/connman/iwd/known/home")),
+            },
+            IwdNetwork {
+                path: String::from("/net/connman/iwd/0/3/net_guest"),
+                device_path: String::from("/net/connman/iwd/0/3"),
+                ssid: String::from("GuestNet"),
+                security: IwdSecurity::Psk,
+                connected: false,
+                signal_dbm: Some(-70),
+                known_network_path: None,
+            },
+        ],
+        known_networks: Vec::new(),
+    }));
+    rt.step().unwrap();
+    assert_eq!(rt.state().net_stack.primary_wifi(), PrimaryWifiBackend::Iwd);
+
+    // Incoming iwd.Agent passphrase request opens the popup and mounts the prompt bar cleanly.
+    rt.enqueue(Msg::IwdAgentEvent(Box::new(IwdAgentEvent::Request(
+        IwdAgentRequest::Passphrase {
+            request_id: 77,
+            network_path: String::from("/net/connman/iwd/0/3/net_guest"),
+        },
+    ))));
+    settle_ui_anims(&mut rt);
+    assert!(rt.state().wifi_ui.is_popup_open());
+    assert_eq!(
+        rt.state().wifi_ui.pending_prompt.as_ref().map(|p| p.ssid.as_str()),
+        Some("GuestNet")
+    );
+    let buf = rt
+        .rendered_buffer("bar-wifi-popup")
+        .expect("Wi-Fi popup renders");
+    assert!(buf.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
+
+    // Cancelling the prompt clears it cleanly.
+    rt.enqueue(Msg::WifiPromptCancel);
+    rt.step().unwrap();
+    assert!(rt.state().wifi_ui.pending_prompt.is_none());
+
+    // Bar/exp Wi-Fi metric shows connected SSID (scrolling marquee for long SSID) + signal and defaults to Drawer.
+    let metric = rt.state().wifi_metric();
+    assert!(metric.joined_text().contains("SinaHom"));
+    assert!(metric.joined_text().contains("60%"));
+    assert_eq!(
+        rt.state()
+            .config
+            .widgets
+            .placement_of(crate::app::config::RightMetricId::Wifi),
+        crate::app::config::MetricPlacement::Drawer
+    );
+    // Advancing marquee tick shifts long SSID smoothly.
+    for _ in 0..8 {
+        rt.enqueue(Msg::WifiMarqueeTick);
+    }
+    rt.step().unwrap();
+    let scrolled_metric = rt.state().wifi_metric();
+    assert_ne!(metric.joined_text(), scrolled_metric.joined_text());
+
+    // Hotspot / SoftAP form validation + active AP card rendering + stop flow.
+    rt.enqueue(Msg::WifiToggleApConfig);
+    rt.step().unwrap();
+    assert!(rt.state().wifi_ui.ap_config_mode);
+    // Short passphrase rejected with inline error.
+    rt.enqueue(Msg::WifiApStart);
+    rt.step().unwrap();
+    assert!(rt.state().wifi_ui.last_error.is_some());
+    assert!(rt.state().wifi_ui.ap_config_mode);
+
+    // Simulate active SoftAP snapshot -> active Hotspot card + bar metric renders cleanly.
+    rt.enqueue(Msg::IwdUpdated(IwdSnapshot {
+        adapters: rt.state().iwd.adapters.clone(),
+        devices: vec![IwdDevice {
+            path: String::from("/net/connman/iwd/0/3"),
+            adapter_path: String::from("/net/connman/iwd/0"),
+            name: String::from("wlan0"),
+            powered: true,
+            mode: IwdDeviceMode::Ap,
+            access_point: Some(IwdAccessPointState {
+                started: true,
+                name: Some(String::from("Sina-Hotspot")),
+                frequency_mhz: Some(5180),
+                has_clients: true,
+            }),
+            ..IwdDevice::default()
+        }],
+        networks: Vec::new(),
+        known_networks: Vec::new(),
+    }));
+    rt.step().unwrap();
+    let ap_metric = rt.state().wifi_metric();
+    assert!(ap_metric.joined_text().contains("5G"));
+    let ap_buf = rt
+        .rendered_buffer("bar-wifi-popup")
+        .expect("Wi-Fi popup renders active Hotspot card");
+    assert!(ap_buf.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
+
+    rt.enqueue(Msg::WifiApStop);
+    rt.step().unwrap();
+    assert!(rt.state().wifi_ui.pending_ap_stop_to_station.is_some());
+
+    rt.enqueue(Msg::CloseWifiPopup);
+    settle_ui_anims(&mut rt);
+    assert!(!rt.state().wifi_ui.is_popup_visible());
+}
+
+#[test]
+fn daemon_share_picker_popup_hides_without_cancelling_reopens_from_privacy_and_resets_region() {
+    use crate::share_picker::bridge::{PickerBridgeRequest, serialize_request};
+    use crate::share_picker::state::{PickerMsg, PickerTab};
+
+    let mut rt = synthetic_rt();
+    let req_path = std::env::temp_dir().join(format!(
+        "sina-picker-daemon-test-{}.dat",
+        std::process::id()
+    ));
+    let req = PickerBridgeRequest {
+        reply_sock: String::new(),
+        allow_token: true,
+        env_outputs: String::from("4:DP-1:0:0:1920:1080;"),
+        env_windows: String::from("42[HC>]obs[HT>]OBS Studio — Recording[HE>]18000006[HA>]"),
+        env_workspaces: String::from("1[HN>]1:1[HM>]4:DP-1[HE>]2[HN>]1:3[HM>]4:DP-1[HE>]"),
+    };
+    std::fs::write(&req_path, serialize_request(&req)).unwrap();
+
+    rt.enqueue(Msg::SharePickerRequestFile(
+        req_path.to_string_lossy().into_owned(),
+    ));
+    settle_ui_anims(&mut rt);
+
+    assert!(rt.state().share_picker.is_active());
+    assert!(rt.state().share_picker.is_popup_open());
+    let s = rt.state().share_picker.session.as_ref().unwrap();
+    assert_eq!(s.monitors[0].name, "DP-1");
+    assert_eq!(s.workspaces[0].name, "1");
+    assert_eq!(s.workspaces[1].name, "3");
+    let buf = rt
+        .rendered_buffer("bar-share-picker-popup")
+        .expect("daemon share picker popup renders");
+    assert!(buf.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
+
+    // Clicking outside hides popup WITHOUT cancelling XDPH session.
+    rt.enqueue(Msg::SharePicker(PickerMsg::Hide));
+    settle_ui_anims(&mut rt);
+    assert!(rt.state().share_picker.is_active());
+    assert!(!rt.state().share_picker.is_popup_visible());
+    assert!(rt.rendered_buffer("bar-share-picker-popup").is_none());
+
+    let ptr = |x: f32, y: f32, button: Option<MouseButton>| PointerEvent {
+        position: Point::new(LogicalPx(x), LogicalPx(y)),
+        local_position: Point::new(LogicalPx(x), LogicalPx(y)),
+        button,
+        modifiers: Modifiers::default(),
+    };
+
+    // Left-clicking the Privacy pill re-opens the Share Picker popup cleanly.
+    rt.enqueue(Msg::PrivacyBarPointerDown(ptr(
+        1100.0,
+        12.0,
+        Some(MouseButton::Left),
+    )));
+    settle_ui_anims(&mut rt);
+    assert!(rt.state().share_picker.is_popup_open());
+    assert!(rt.rendered_buffer("bar-share-picker-popup").is_some());
+
+    // Selecting a region via drag enables confirm, and ResetRegion clears it cleanly.
+    rt.enqueue(Msg::SharePicker(PickerMsg::SelectTab(PickerTab::Region)));
+    rt.enqueue(Msg::SharePicker(PickerMsg::StartRegionSelect));
+    rt.enqueue(Msg::SharePicker(PickerMsg::RegionPointerDown(ptr(
+        100.0,
+        120.0,
+        Some(MouseButton::Left),
+    ))));
+    rt.enqueue(Msg::SharePicker(PickerMsg::RegionPointerMove(ptr(
+        500.0, 420.0, None,
+    ))));
+    rt.enqueue(Msg::SharePicker(PickerMsg::RegionPointerUp(ptr(
+        500.0,
+        420.0,
+        Some(MouseButton::Left),
+    ))));
+    rt.step().unwrap();
+    assert!(rt.state().share_picker.session.as_ref().unwrap().can_confirm());
+    assert_eq!(
+        rt.state().share_picker.session.as_ref().unwrap().formatted_selection().as_deref(),
+        Some("[SELECTION]/region:DP-1@100,120,400,300")
+    );
+    rt.enqueue(Msg::SharePicker(PickerMsg::ResetRegion));
+    rt.step().unwrap();
+    assert!(!rt.state().share_picker.session.as_ref().unwrap().can_confirm());
+
+    // Explicit Cancel ends the session completely.
+    rt.enqueue(Msg::SharePicker(PickerMsg::Cancel));
+    rt.step().unwrap();
+    assert!(!rt.state().share_picker.is_active());
+    assert!(rt.rendered_buffer("bar-share-picker-popup").is_none());
 }

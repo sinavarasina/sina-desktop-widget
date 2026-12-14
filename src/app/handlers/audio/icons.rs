@@ -287,6 +287,7 @@ mod tests {
             icon: icon.map(str::to_owned),
             categories: Vec::new(),
             keywords: Vec::new(),
+            mime_types: Vec::new(),
             terminal: false,
             no_display: false,
             hidden: false,

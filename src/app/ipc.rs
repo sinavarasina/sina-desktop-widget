@@ -11,6 +11,7 @@ sina-desktop-widget — Native Wayland desktop bar & widget suite (WayWi)
 
 USAGE:
   sina-desktop-widget                       Start the desktop widget daemon
+  sina-desktop-widget --share-picker        Run standalone Hyprland XDPH share picker
   sina-desktop-widget [ACTION] <TARGET>     Send an IPC command to the running instance
   sina-desktop-widget help | -h | --help    Show this help message
   sina-desktop-widget version | -V          Show version information
@@ -29,6 +30,7 @@ WIDGET TARGETS (with aliases):
   visualizer    (viz, spectrum)             Audio FFT visualizer toggle
   volume        (audio, mixer, vol)         Audio mixer & routing popup
   bluetooth     (bt)                        Bluetooth device manager popup
+  wifi          (wlan, wireless)            Wi-Fi manager popup (iwd)
   disk          (disks, udisks, storage)    Mounted disks & UDisks2 popup
   mpris         (media, player)             Media player controller popup
   quick         (quickmenu, menu, power)    Quick Menu / Settings / Power drawer
@@ -71,6 +73,7 @@ pub enum IpcTarget {
     Visualizer,
     Volume,
     Bluetooth,
+    Wifi,
     Disk,
     Mpris,
     QuickMenu,
@@ -87,7 +90,15 @@ pub enum IpcTarget {
 /// Parses a single newline-trimmed command from `Control::socket` into an application `Msg`.
 #[must_use]
 pub fn parse_ipc_command(raw: &str) -> Option<Msg> {
-    let trimmed = raw.trim().to_ascii_lowercase();
+    let raw_trimmed = raw.trim();
+    if let Some(req_path) = raw_trimmed.strip_prefix(crate::share_picker::bridge::SHARE_PICKER_IPC_PREFIX) {
+        let p = req_path.trim();
+        if !p.is_empty() {
+            return Some(Msg::SharePickerRequestFile(p.to_owned()));
+        }
+        return None;
+    }
+    let trimmed = raw_trimmed.to_ascii_lowercase();
     if trimmed.is_empty() {
         return None;
     }
@@ -150,6 +161,7 @@ pub fn parse_ipc_command(raw: &str) -> Option<Msg> {
         "visualizer" | "viz" | "spectrum" => IpcTarget::Visualizer,
         "volume" | "audio" | "mixer" | "vol" => IpcTarget::Volume,
         "bluetooth" | "bt" => IpcTarget::Bluetooth,
+        "wifi" | "wlan" | "wireless" => IpcTarget::Wifi,
         "disk" | "disks" | "udisks" | "storage" => IpcTarget::Disk,
         "mpris" | "media" | "player" => IpcTarget::Mpris,
         "quick" | "quickmenu" | "menu" | "power" => IpcTarget::QuickMenu,

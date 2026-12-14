@@ -6,6 +6,7 @@
 use waywi::dbus::PowerProfileKind;
 use waywi::prelude::*;
 
+use crate::app::clipboard::ClipboardPrivacyMode;
 use crate::app::config::SettingToggleId;
 use crate::app::handlers::quick_settings::active_brightness_target;
 use crate::app::notifications::NotificationMode;
@@ -44,6 +45,7 @@ struct QsTileSpec {
     active: bool,
     accent: Color,
     msg: Msg,
+    right_msg: Option<Msg>,
 }
 
 fn collect_qs_tiles(state: &State) -> Vec<QsTileSpec> {
@@ -61,6 +63,7 @@ fn collect_qs_tiles(state: &State) -> Vec<QsTileSpec> {
         active: state.caffeine_active,
         accent: PEACH,
         msg: Msg::ToggleCaffeine,
+        right_msg: None,
     });
 
     // 2. 3-state Notification / DND mode (Off -> No Sound -> DND)
@@ -77,9 +80,35 @@ fn collect_qs_tiles(state: &State) -> Vec<QsTileSpec> {
         active: notif_active,
         accent: notif_accent,
         msg: Msg::NotifCycleMode,
+        right_msg: None,
     });
 
-    // 3. Bluetooth adapter toggle
+    // 3. Wi-Fi quick toggle (Left-click: radio power, Right-click: open Wi-Fi popup)
+    if let Some(wifi_dev) = crate::app::wifi::WifiUiState::primary_device(&state.iwd) {
+        let (wifi_status, wifi_accent) = if !wifi_dev.powered {
+            (String::from("Off"), TEAL)
+        } else if wifi_dev.ap_started {
+            (
+                format!("AP · {}", wifi_dev.ap_ssid.as_deref().unwrap_or("Hotspot")),
+                PEACH,
+            )
+        } else if let Some(ssid) = wifi_dev.connected_ssid {
+            (ssid, TEAL)
+        } else {
+            (String::from("On"), TEAL)
+        };
+        tiles.push(QsTileSpec {
+            icon: "\u{f1eb}",
+            title: "Wi-Fi",
+            status: wifi_status,
+            active: wifi_dev.powered,
+            accent: wifi_accent,
+            msg: Msg::WifiTogglePower,
+            right_msg: Some(Msg::WifiOpenPopup),
+        });
+    }
+
+    // 4. Bluetooth adapter toggle (Left-click: adapter power, Right-click: open Bluetooth popup)
     let bt_on = state.bluetooth.adapters.iter().any(|a| a.powered);
     let bt_connected = state
         .bluetooth
@@ -101,27 +130,30 @@ fn collect_qs_tiles(state: &State) -> Vec<QsTileSpec> {
         active: bt_on,
         accent: BLUE,
         msg: Msg::BtTogglePower,
+        right_msg: Some(Msg::IpcControl {
+            action: crate::app::ipc::IpcAction::Open,
+            target: crate::app::ipc::IpcTarget::Bluetooth,
+        }),
     });
 
-    // 4. Clipboard Private (Incognito) mode
+    // 5. 3-state Clipboard Privacy mode (Masked -> No Secrets -> Paused)
+    let clip_mode = state.clipboard.privacy_mode;
+    let (clip_active, clip_accent) = match clip_mode {
+        ClipboardPrivacyMode::Masked => (false, MAUVE),
+        ClipboardPrivacyMode::NoSecrets => (true, TEAL),
+        ClipboardPrivacyMode::Paused => (true, MAUVE),
+    };
     tiles.push(QsTileSpec {
-        icon: if state.clipboard.incognito {
-            "\u{f023}"
-        } else {
-            "\u{f132}"
-        },
+        icon: clip_mode.icon(),
         title: "Private Clip",
-        status: if state.clipboard.incognito {
-            String::from("Paused")
-        } else {
-            String::from("Recording")
-        },
-        active: state.clipboard.incognito,
-        accent: MAUVE,
-        msg: Msg::ClipboardToggleIncognito,
+        status: String::from(clip_mode.label()),
+        active: clip_active,
+        accent: clip_accent,
+        msg: Msg::ClipboardCyclePrivacyMode,
+        right_msg: None,
     });
 
-    // 5. System Power Profile (when power-profiles-daemon / tuned-ppd exposes profiles)
+    // 6. System Power Profile (when power-profiles-daemon / tuned-ppd exposes profiles)
     if let Some(pp) = state.power_profiles.as_ref()
         && !pp.profiles.is_empty()
     {
@@ -138,10 +170,11 @@ fn collect_qs_tiles(state: &State) -> Vec<QsTileSpec> {
             active,
             accent,
             msg: Msg::QsCyclePowerProfile,
+            right_msg: None,
         });
     }
 
-    // 6. Foreground Booster toggle
+    // 7. Foreground Booster toggle
     let booster_on = state.config.general.foreground_booster;
     tiles.push(QsTileSpec {
         icon: "\u{f135}",
@@ -154,9 +187,10 @@ fn collect_qs_tiles(state: &State) -> Vec<QsTileSpec> {
         active: booster_on,
         accent: TEAL,
         msg: Msg::SettingsToggle(SettingToggleId::ForegroundBooster),
+        right_msg: None,
     });
 
-    // 7. Audio Visualizer toggle
+    // 8. Audio Visualizer toggle
     let viz_on = state.config.widgets.show_visualizer;
     tiles.push(QsTileSpec {
         icon: "\u{f080}",
@@ -169,9 +203,10 @@ fn collect_qs_tiles(state: &State) -> Vec<QsTileSpec> {
         active: viz_on,
         accent: MAUVE,
         msg: Msg::SettingsToggle(SettingToggleId::WidgetVisualizer),
+        right_msg: None,
     });
 
-    // 8. System XDG Sound Effects toggle
+    // 9. System XDG Sound Effects toggle
     let sfx_on = state.config.audio.xdg_sounds_enabled;
     tiles.push(QsTileSpec {
         icon: if sfx_on { "\u{f028}" } else { "\u{f0581}" },
@@ -184,6 +219,7 @@ fn collect_qs_tiles(state: &State) -> Vec<QsTileSpec> {
         active: sfx_on,
         accent: GREEN,
         msg: Msg::SettingsToggle(SettingToggleId::XdgSoundsEnabled),
+        right_msg: None,
     });
 
     tiles
@@ -434,7 +470,7 @@ fn build_tile(state: &State, idx: usize, spec: &QsTileSpec) -> Element<Msg> {
                 .max_lines(1),
         );
 
-    row()
+    let mut tile = row()
         .key(("qs-tile", idx))
         .size((TILE_W.logical_px(), TILE_H.logical_px()))
         .fill(bg)
@@ -450,10 +486,21 @@ fn build_tile(state: &State, idx: usize, spec: &QsTileSpec) -> Element<Msg> {
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
-        .on_click(spec.msg.clone())
         .child(icon_badge)
-        .child(labels)
-        .into()
+        .child(labels);
+
+    if let Some(right_msg) = spec.right_msg.clone() {
+        let left_msg = spec.msg.clone();
+        tile = tile.on_pointer_down(move |ev| match ev.button {
+            Some(MouseButton::Left) => Some(left_msg.clone()),
+            Some(MouseButton::Right) => Some(right_msg.clone()),
+            _ => None,
+        });
+    } else {
+        tile = tile.on_click(spec.msg.clone());
+    }
+
+    tile.into()
 }
 
 fn build_scroll_track(content_w: f32, scroll_x: f32, max_scroll: f32) -> Element<Msg> {

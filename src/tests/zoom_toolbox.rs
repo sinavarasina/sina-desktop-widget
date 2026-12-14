@@ -1115,14 +1115,35 @@ fn audio_visualizer_renders_all_five_modes_switches_on_click_and_filters_self_pr
     }
     assert_eq!(rt.state().visualizer.mode, VisualizerMode::Bars);
 
-    // Right-click steps backward.
+    // Right-click steps backward (wraps to MinimalDots).
     rt.enqueue(Msg::VisualizerPointerDown(ptr_ev(
         1200.0,
         12.0,
         Some(MouseButton::Right),
     )));
     rt.step().unwrap();
-    assert_eq!(rt.state().visualizer.mode, VisualizerMode::Wave);
+    assert_eq!(rt.state().visualizer.mode, VisualizerMode::MinimalDots);
+
+    // Config dropdowns & gain stepper update visualizer palette, mode, and gain live.
+    rt.enqueue(Msg::SettingsSelectDropdown {
+        dropdown: crate::app::config::SettingsDropdown::VisualizerPalette,
+        index: 2,
+    });
+    rt.enqueue(Msg::SettingsStep {
+        id: crate::app::config::SettingStepperId::VisualizerGainPct,
+        delta: 2,
+    });
+    rt.enqueue(Msg::AudioCaptureFrame(frame));
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().visualizer.palette,
+        crate::app::visualizer::VisualizerPalette::MinimalNeutral
+    );
+    assert_eq!(rt.state().visualizer.gain_pct, 120);
+    let bar_neutral = rt
+        .rendered_buffer("bar")
+        .expect("bar renders MinimalDots in MinimalNeutral palette");
+    assert!(bar_neutral.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
 
     // PrivacySnapshot transparently reports active audio capture while visualizer is running.
     rt.enqueue(Msg::PrivacySampled(PrivacySnapshot {
@@ -1303,6 +1324,107 @@ fn clipboard_privacy_blocks_password_managers_masks_secrets_and_gates_reveal() {
     assert!(rt.state().clipboard.entries.is_empty());
     assert_eq!(rt.state().clipboard.blocked_sensitive_count, 0);
     assert_eq!(rt.state().clipboard.last_privacy_hint, None);
+
+    // 7. Restore Masked mode; password-manager payload is stored masked and Copy requires Polkit auth.
+    rt.enqueue(Msg::ClipboardToggleIncognito);
+    rt.enqueue(Msg::ClipboardEvent(Box::new(ClipboardEvent::Changed(
+        ClipboardSnapshot {
+            selection: ClipboardSelection::Clipboard,
+            mime_types: vec![
+                String::from("x-kde-passwordManagerHint"),
+                String::from("text/plain;charset=utf-8"),
+            ],
+            text: Some(String::from("hunter2-secret-pass")),
+            bytes: b"hunter2-secret-pass".to_vec(),
+            primary_mime: Some(String::from("text/plain;charset=utf-8")),
+            cleared: false,
+            sensitive: true,
+            privacy_hint: Some(ClipboardPrivacyHint::PasswordManager),
+        },
+    ))));
+    rt.step().unwrap();
+    assert_eq!(rt.state().clipboard.entries.len(), 1);
+    let pw_id = rt.state().clipboard.entries[0].id;
+    assert!(rt.state().clipboard.entries[0].is_masked());
+    assert!(
+        rt.state().clipboard.entries[0]
+            .preview_line()
+            .contains("Password Manager")
+    );
+    assert!(
+        !rt.state().clipboard.entries[0]
+            .preview_line()
+            .contains("hunter2")
+    );
+
+    // Clicking Copy on a masked entry requests Polkit auth with `ClipboardAuthAction::Copy`.
+    rt.enqueue(Msg::ClipboardCopyEntry(pw_id));
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state()
+            .clipboard
+            .pending_auth
+            .as_ref()
+            .map(|p| (p.id, p.action)),
+        Some((pw_id, crate::app::clipboard::ClipboardAuthAction::Copy))
+    );
+    rt.enqueue(Msg::DbusActionOutcome(DbusActionResult {
+        lane: DbusActionLane::System,
+        bus: DbusBus::System,
+        operation: String::from("Authority.CheckAuthorization"),
+        target: String::from(crate::app::handlers::clipboard::CLIPBOARD_POLKIT_ACTION_ID),
+        reply: DbusActionReply::PolkitAuth(Box::new(PolkitAuthResult {
+            is_authorized: true,
+            is_challenge: false,
+            details: std::collections::HashMap::new(),
+        })),
+        error: None,
+    }));
+    rt.step().unwrap();
+    assert!(rt.state().clipboard.pending_auth.is_none());
+
+    // 8. 3-state Quick Settings cycle: Masked -> NoSecrets (purges & zeroizes secrets) -> Paused -> Masked.
+    rt.enqueue(Msg::ClipboardCyclePrivacyMode);
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().clipboard.privacy_mode,
+        crate::app::clipboard::ClipboardPrivacyMode::NoSecrets
+    );
+    assert!(
+        rt.state().clipboard.entries.is_empty(),
+        "switching to NoSecrets must immediately purge & zeroize stored credentials"
+    );
+    rt.enqueue(Msg::ClipboardEvent(Box::new(ClipboardEvent::Changed(
+        ClipboardSnapshot {
+            selection: ClipboardSelection::Clipboard,
+            mime_types: vec![String::from("text/plain;charset=utf-8")],
+            text: Some(raw_key.clone()),
+            bytes: raw_key.as_bytes().to_vec(),
+            primary_mime: Some(String::from("text/plain;charset=utf-8")),
+            cleared: false,
+            sensitive: false,
+            privacy_hint: None,
+        },
+    ))));
+    rt.step().unwrap();
+    assert!(
+        rt.state().clipboard.entries.is_empty(),
+        "NoSecrets mode must drop heuristic secrets before storing"
+    );
+    rt.enqueue(Msg::ClipboardCyclePrivacyMode);
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().clipboard.privacy_mode,
+        crate::app::clipboard::ClipboardPrivacyMode::Paused
+    );
+    assert!(rt.state().clipboard.incognito);
+    rt.enqueue(Msg::ClipboardCyclePrivacyMode);
+    rt.step().unwrap();
+    assert_eq!(
+        rt.state().clipboard.privacy_mode,
+        crate::app::clipboard::ClipboardPrivacyMode::Masked
+    );
+    assert!(!rt.state().clipboard.incognito);
 }
 
 #[test]

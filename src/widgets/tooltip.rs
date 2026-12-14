@@ -1,14 +1,21 @@
-//! Intrinsically sized floating hover tooltip surface (`Size::auto()`, zero truncation).
+//! Sharp `0px` Catppuccin Mocha floating hover tooltip surface (`Size::auto()`, zero truncation).
 
 use waywi::prelude::*;
 
 use crate::app::state::{HoverTarget, Msg, State};
 use crate::modules::left::workspaces::hovered_workspace_tooltip;
 use crate::modules::status_pill::privacy_tooltip;
-use crate::theme::{CRUST, POPUP_TOP_MARGIN, SURFACE1, TEXT, font_ui};
+use crate::theme::{
+    CRUST, MAUVE, POPUP_TOP_MARGIN, SUBTEXT1, SURFACE1, TEXT, font_ui, font_ui_semibold,
+};
 
-/// Builds the floating hover tooltip surface for the currently hovered target.
+/// Builds the floating hover tooltip surface for the currently hovered bar target.
+/// Suppressed automatically while any modal popup or overlay menu is open.
 pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
+    if state.has_open_bar_popup() {
+        return None;
+    }
+
     let (body, left_anchor_margin) = match state.hovered {
         HoverTarget::SysInfo => (
             state
@@ -21,10 +28,7 @@ pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
                     .clamp(8.0, (state.bar_width - 120.0).max(8.0)),
             ),
         ),
-        HoverTarget::ActiveWs
-        | HoverTarget::InactiveWs(_)
-        | HoverTarget::NamedWs(_)
-        | HoverTarget::SpecialWs(_) => (
+        HoverTarget::Workspace(_) | HoverTarget::NamedWs(_) | HoverTarget::SpecialWs(_) => (
             hovered_workspace_tooltip(state)?,
             Some(
                 state
@@ -52,6 +56,7 @@ pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
         HoverTarget::Network => (state.network_metric().tooltip, None),
         HoverTarget::Gpu => (state.gpu_metric().tooltip, None),
         HoverTarget::Disk => (state.disk_metric().tooltip, None),
+        HoverTarget::Wifi => (state.wifi_metric().tooltip, None),
         HoverTarget::Bluetooth => (state.bluetooth_metric().tooltip, None),
         HoverTarget::PrivacyStatus => (privacy_tooltip(state), None),
         HoverTarget::VisualizerBar => (
@@ -63,9 +68,12 @@ pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
         ),
         HoverTarget::ClipboardBar => {
             let n = state.clipboard.entries.len();
+            let mode = state.clipboard.privacy_mode.label();
             let caff = if state.caffeine_active { "ON" } else { "OFF" };
             (
-                format!("Clipboard ({n} items)\nLeft-click: history · Right-click: Awake ({caff})"),
+                format!(
+                    "Clipboard ({n}) · {mode}\nLeft-click: history · Right-click: Awake ({caff})"
+                ),
                 None,
             )
         }
@@ -132,24 +140,28 @@ pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
     let mut card = column()
         .size(Size::auto())
         .fill(CRUST)
-        .corner_radius(6.logical_px())
-        .border(1.logical_px(), SURFACE1)
-        .shadow(BoxShadow::new(
-            0.logical_px(),
-            4.logical_px(),
-            10.logical_px(),
-            Color::rgba(0, 0, 0, 110),
+        .border_sides(BorderSides::per_side(
+            Border::new(1.logical_px(), SURFACE1),
+            Border::new(1.logical_px(), SURFACE1),
+            Border::new(1.logical_px(), SURFACE1),
+            Border::new(2.logical_px(), MAUVE),
         ))
-        .padding((8.logical_px(), 10.logical_px()))
+        .padding((7.logical_px(), 10.logical_px()))
         .gap(2.logical_px());
-    for line in body.lines() {
+
+    for (line_idx, line) in body.lines().enumerate() {
         let display_line = if line.is_empty() { " " } else { line };
+        let is_title = line_idx == 0;
         card = card.child(
             Text::new(display_line.to_owned())
-                .font(font_ui())
+                .font(if is_title {
+                    font_ui_semibold()
+                } else {
+                    font_ui()
+                })
                 .font_size(11.logical_px())
                 .line_height(1.2)
-                .color(TEXT),
+                .color(if is_title { TEXT } else { SUBTEXT1 }),
         );
     }
 
