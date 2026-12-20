@@ -1182,6 +1182,50 @@ fn audio_visualizer_renders_all_five_modes_switches_on_click_and_filters_self_pr
     });
     rt.step().unwrap();
     assert!(rt.state().config.widgets.show_visualizer);
+
+    // Corked/paused or muted playback streams must NOT keep passive Audio::capture subscribed.
+    rt.enqueue(Msg::AudioUpdated(Arc::new(AudioSnapshot {
+        streams: vec![waywi::audio::AudioStream {
+            id: 90,
+            direction: AudioDirection::Output,
+            name: String::from("Paused Browser Tab"),
+            corked: true,
+            volume: AudioVolume {
+                linear: 0.8,
+                muted: false,
+                ..AudioVolume::default()
+            },
+            ..waywi::audio::AudioStream::default()
+        }],
+        ..AudioSnapshot::default()
+    })));
+    rt.step().unwrap();
+    assert!(!rt.state().has_active_audio_output());
+    assert!(!rt.state().should_capture_visualizer());
+
+    // Uncorked, unmuted playback stream immediately activates passive capture.
+    rt.enqueue(Msg::AudioUpdated(Arc::new(AudioSnapshot {
+        streams: vec![waywi::audio::AudioStream {
+            id: 90,
+            direction: AudioDirection::Output,
+            name: String::from("Active Music Stream"),
+            corked: false,
+            volume: AudioVolume {
+                linear: 0.8,
+                muted: false,
+                ..AudioVolume::default()
+            },
+            ..waywi::audio::AudioStream::default()
+        }],
+        ..AudioSnapshot::default()
+    })));
+    rt.enqueue(Msg::SoundAssetsPreloaded(vec![(
+        String::from("audio-volume-change"),
+        None,
+    )]));
+    rt.step().unwrap();
+    assert!(rt.state().has_active_audio_output());
+    assert!(rt.state().should_capture_visualizer());
 }
 
 #[test]

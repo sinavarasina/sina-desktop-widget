@@ -262,12 +262,17 @@ pub fn build_subscriptions(state: &State) -> Subscriptions<Msg> {
         ));
     }
     if state.should_capture_visualizer() {
-        let cfg = AudioCaptureConfig::default()
-            .sample_rate(48_000)
+        let needs_pcm = state.visualizer.mode.needs_pcm();
+        let cfg = AudioCaptureConfig::new()
+            .native_sample_rate()
             .channels(2)
-            .frame_size(crate::app::visualizer::FFT_SIZE)
+            .frame_size(if needs_pcm {
+                crate::app::visualizer::FFT_SIZE
+            } else {
+                crate::app::visualizer::VU_FRAME_SIZE
+            })
             .update_interval(Duration::from_millis(33))
-            .include_pcm(state.visualizer.mode.needs_pcm())
+            .include_pcm(needs_pcm)
             .silence_threshold(2e-4);
         subs.push(Audio::capture(
             "bar-visualizer",

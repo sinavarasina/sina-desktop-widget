@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use waywi::audio::compute_balance_with_map;
 use waywi::prelude::*;
 
 use super::anim::RevealAnim;
@@ -131,10 +130,9 @@ impl AudioSnapshotExt for AudioSnapshot {
     }
 
     fn target_balance(&self, is_source: bool) -> f32 {
-        match self.target_volume(is_source) {
-            Some(v) => compute_balance_with_map(&v.channels, &v.channel_map),
-            None => 0.0,
-        }
+        self.target_volume(is_source)
+            .and_then(AudioVolume::balance)
+            .unwrap_or(0.0)
     }
 
     fn target_card(&self, is_source: bool) -> Option<&AudioCard> {

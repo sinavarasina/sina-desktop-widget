@@ -101,8 +101,18 @@ pub fn handle_mixer_select_device(state: &mut State, id: u32, ctx: &EffectCtx<'_
     if let Some(audio) = &mut state.audio {
         let snap = Arc::make_mut(audio);
         match state.audio_target {
-            AudioControlTarget::Sink => snap.default_sink_id = Some(id),
-            AudioControlTarget::Source => snap.default_source_id = Some(id),
+            AudioControlTarget::Sink => {
+                snap.default_sink_id = Some(id);
+                for sink in &mut snap.sinks {
+                    sink.is_default = sink.id == id;
+                }
+            }
+            AudioControlTarget::Source => {
+                snap.default_source_id = Some(id);
+                for src in &mut snap.sources {
+                    src.is_default = src.id == id;
+                }
+            }
         }
     }
     state.audio_ui.profiles_open = false;
@@ -435,7 +445,7 @@ pub(crate) fn set_master_volume_with_sound(
     }
 }
 
-fn toggle_target_mute(state: &mut State, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
+pub(crate) fn toggle_target_mute(state: &mut State, ctx: &EffectCtx<'_, crate::app::msg::Msg>) {
     if let Ok(ac) = ctx.audio() {
         let target = match state.audio_target {
             AudioControlTarget::Sink => AudioTarget::DefaultSink,

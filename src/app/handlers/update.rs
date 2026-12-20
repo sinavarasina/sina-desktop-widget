@@ -5,8 +5,6 @@ use std::sync::Arc;
 use waywi::dbus::{LowMemorySeverity, PortalReducedMotion};
 use waywi::prelude::*;
 
-use crate::app::audio::AudioSnapshotExt;
-
 use crate::app::config::DesktopPoseMode;
 use crate::app::state::{AudioControlTarget, Msg, SoundCue, State};
 
@@ -691,6 +689,9 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                 state.visualizer.reset_immediate();
             }
         }
+        Msg::SoundAssetsPreloaded(resolved) => {
+            state.sounds.merge_preloaded(resolved);
+        }
         Msg::VisualizerPointerDown(ev) => match ev.button {
             Some(MouseButton::Left) => {
                 state.visualizer.mode = state.visualizer.mode.next();
@@ -723,29 +724,7 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                 state.play_sound(SoundCue::TabChanged, ctx);
             }
             Some(MouseButton::Left) => {
-                if let Ok(ac) = ctx.audio() {
-                    match state.audio_target {
-                        AudioControlTarget::Sink => {
-                            let _ = ac.toggle_mute(AudioTarget::DefaultSink);
-                        }
-                        AudioControlTarget::Source => {
-                            let _ = ac.toggle_mute(AudioTarget::DefaultSource);
-                        }
-                    }
-                }
-                let was_muted = state
-                    .audio
-                    .as_ref()
-                    .and_then(|a| {
-                        a.target_volume(state.audio_target == AudioControlTarget::Source)
-                    })
-                    .is_some_and(|v| v.muted);
-                let cue = if was_muted {
-                    SoundCue::ToggleOn
-                } else {
-                    SoundCue::ToggleOff
-                };
-                state.play_sound(cue, ctx);
+                super::audio::toggle_target_mute(state, ctx);
             }
             _ => {}
         },
@@ -887,7 +866,9 @@ pub fn update_state(state: &mut State, msg: Msg, ctx: &mut EffectCtx<'_, crate::
                         ctx,
                     );
                 }
-                state.play_sound(SoundCue::SystemReady, ctx);
+                state
+                    .sounds
+                    .preload_and_play_ready(state.notifications.mutes_sounds(), ctx);
             }
         }
         Msg::MemorySampled(snap) => {

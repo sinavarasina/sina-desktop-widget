@@ -40,6 +40,30 @@ pub enum SoundCue {
 }
 
 impl SoundCue {
+    /// Complete ordered list of all built-in XDG sound cues for off-thread preloading.
+    pub const ALL: [Self; 20] = [
+        Self::SystemReady,
+        Self::SystemShutdown,
+        Self::DesktopLogout,
+        Self::SuspendStart,
+        Self::DeviceAdded,
+        Self::DeviceRemoved,
+        Self::NetworkConnected,
+        Self::NetworkDisconnected,
+        Self::Bell,
+        Self::WindowUrgent,
+        Self::VolumeChange,
+        Self::MenuPopup,
+        Self::MenuPopdown,
+        Self::ToggleOn,
+        Self::ToggleOff,
+        Self::TabChanged,
+        Self::DialogCancel,
+        Self::DialogError,
+        Self::TrashEmpty,
+        Self::SearchEmpty,
+    ];
+
     /// Ordered XDG Sound Theme event names (`primary` then optional `fallback`).
     #[must_use]
     pub const fn xdg_names(self) -> &'static [&'static str] {
@@ -219,7 +243,74 @@ impl SoundEngine {
         }
     }
 
-    /// Resolves `name` once via `ctx.load_system_sound` (caching hits and misses in O(1)) and
+    /// Looks up a previously resolved XDG theme sound in O(1) (`None` = not yet queried,
+    /// `Some(None)` = cached miss, `Some(Some(asset))` = ready to play).
+    #[cfg(not(test))]
+    #[must_use]
+    pub fn lookup_cached(&mut self, name: &str) -> Option<Option<SoundAsset>> {
+        self.cache.get(name).copied()
+    }
+
+    /// Merges sound assets preloaded off-thread via `EffectCtx::spawn_blocking` into the O(1) cache.
+    pub fn merge_preloaded(&mut self, resolved: Vec<(String, Option<SoundAsset>)>) {
+        #[cfg(not(test))]
+        for (name, asset) in resolved {
+            self.cache.insert(name, asset);
+        }
+        #[cfg(test)]
+        let _ = resolved;
+    }
+
+    /// Preloads all standard [`SoundCue`] XDG theme sounds on WayWi's lazy background blocking
+    /// worker (avoiding UI-thread file I/O and audio decoding) and plays [`SoundCue::SystemReady`]
+    /// once decoded unless muted by DND.
+    pub fn preload_and_play_ready(
+        &mut self,
+        dnd: bool,
+        ctx: &mut EffectCtx<'_, crate::app::msg::Msg>,
+    ) {
+        #[cfg(test)]
+        {
+            self.play(SoundCue::SystemReady, dnd, ctx);
+        }
+        #[cfg(not(test))]
+        {
+            if !self.event_sounds_enabled {
+                return;
+            }
+            let Ok(player) = ctx.player().cloned() else {
+                return;
+            };
+            let play_ready = !dnd;
+            let ready_vol = (SoundCue::SystemReady.volume() * self.volume_scale).clamp(0.0, 1.0);
+            ctx.spawn_blocking(
+                move || {
+                    let mut seen = HashSet::new();
+                    let mut resolved = Vec::new();
+                    let mut ready_asset = None;
+                    for cue in SoundCue::ALL {
+                        for &name in cue.xdg_names() {
+                            if !seen.insert(name) {
+                                continue;
+                            }
+                            let asset = player.load_system_sound(name).ok();
+                            if cue == SoundCue::SystemReady && ready_asset.is_none() {
+                                ready_asset = asset;
+                            }
+                            resolved.push((name.to_owned(), asset));
+                        }
+                    }
+                    if play_ready && let Some(asset) = ready_asset {
+                        player.play_at(asset, ready_vol);
+                    }
+                    resolved
+                },
+                crate::app::msg::Msg::SoundAssetsPreloaded,
+            );
+        }
+    }
+
+    /// Resolves `name` once via `player.load_system_sound` (caching hits and misses in O(1)) and
     /// plays the cached `SoundAsset` at `volume`. Returns `true` if a theme file was found.
     #[cfg(not(test))]
     pub fn play_theme_name_cached(
@@ -447,29 +538,7 @@ mod tests {
 
     #[test]
     fn sound_cues_have_non_empty_xdg_names_and_sane_volumes() {
-        let all = [
-            SoundCue::SystemReady,
-            SoundCue::SystemShutdown,
-            SoundCue::DesktopLogout,
-            SoundCue::SuspendStart,
-            SoundCue::DeviceAdded,
-            SoundCue::DeviceRemoved,
-            SoundCue::NetworkConnected,
-            SoundCue::NetworkDisconnected,
-            SoundCue::Bell,
-            SoundCue::WindowUrgent,
-            SoundCue::VolumeChange,
-            SoundCue::MenuPopup,
-            SoundCue::MenuPopdown,
-            SoundCue::ToggleOn,
-            SoundCue::ToggleOff,
-            SoundCue::TabChanged,
-            SoundCue::DialogCancel,
-            SoundCue::DialogError,
-            SoundCue::TrashEmpty,
-            SoundCue::SearchEmpty,
-        ];
-        for cue in all {
+        for cue in SoundCue::ALL {
             assert!(!cue.xdg_names().is_empty());
             assert!(cue.volume() > 0.0 && cue.volume() <= 1.0);
         }

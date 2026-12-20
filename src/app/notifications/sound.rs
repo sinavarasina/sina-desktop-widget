@@ -143,54 +143,103 @@ const fn preset_for_urgency(urgency: NotificationUrgency) -> SoundPreset {
 }
 
 /// Plays a resolved [`NotificationSoundPlan`] through the O(1)-cached [`SoundEngine`] and WayWi's
-/// native `AudioPlayer`.
+/// native `AudioPlayer`, offloading any cold disk lookup / audio decode onto `ctx.spawn_blocking`.
 #[cfg(not(test))]
 pub fn play_notification_sound(
     plan: &NotificationSoundPlan,
     sounds: &mut SoundEngine,
-    ctx: &EffectCtx<'_, crate::app::msg::Msg>,
+    ctx: &mut EffectCtx<'_, crate::app::msg::Msg>,
 ) {
     if !sounds.event_sounds_enabled || !sounds.notification_sounds_enabled {
         return;
     }
     let vol = (NOTIF_SOUND_VOLUME * sounds.volume_scale).clamp(0.0, 1.0);
+    let Ok(player) = ctx.player().cloned() else {
+        return;
+    };
     match plan {
         NotificationSoundPlan::Silent => {}
         NotificationSoundPlan::File(path) => {
-            if let Ok(player) = ctx.player() {
-                if let Ok(asset) = player.load_file(path) {
-                    player.play_at(asset, vol);
-                } else {
-                    player.play_preset(SoundPreset::Notification, vol);
-                }
-            }
+            let path = path.clone();
+            ctx.spawn_blocking(
+                move || {
+                    if let Ok(asset) = player.load_file(&path) {
+                        player.play_at(asset, vol);
+                    } else {
+                        player.play_preset(SoundPreset::Notification, vol);
+                    }
+                    Vec::new()
+                },
+                crate::app::msg::Msg::SoundAssetsPreloaded,
+            );
         }
         NotificationSoundPlan::CustomThemeName {
             name,
             fallback_preset,
         } => {
-            if !sounds.play_theme_name_cached(name, vol, ctx)
-                && let Ok(player) = ctx.player()
-            {
-                player.play_preset(*fallback_preset, vol);
+            if let Some(cached) = sounds.lookup_cached(name) {
+                match cached {
+                    Some(asset) => player.play_at(asset, vol),
+                    None => player.play_preset(*fallback_preset, vol),
+                }
+                return;
             }
+            let name = name.clone();
+            let fallback = *fallback_preset;
+            ctx.spawn_blocking(
+                move || {
+                    let asset = player.load_system_sound(&name).ok();
+                    match asset {
+                        Some(sound) => player.play_at(sound, vol),
+                        None => player.play_preset(fallback, vol),
+                    }
+                    vec![(name, asset)]
+                },
+                crate::app::msg::Msg::SoundAssetsPreloaded,
+            );
         }
         NotificationSoundPlan::ThemeName {
             primary,
             fallback_theme,
             fallback_preset,
         } => {
-            if sounds.play_theme_name_cached(primary, vol, ctx) {
+            let primary_cached = sounds.lookup_cached(primary);
+            if let Some(Some(asset)) = primary_cached {
+                player.play_at(asset, vol);
                 return;
             }
-            if let Some(fb) = fallback_theme
-                && sounds.play_theme_name_cached(fb, vol, ctx)
-            {
+            let fb_cached = fallback_theme.and_then(|fb| sounds.lookup_cached(fb));
+            if let Some(Some(asset)) = fb_cached {
+                player.play_at(asset, vol);
                 return;
             }
-            if let Ok(player) = ctx.player() {
+            if primary_cached.is_some() && (fallback_theme.is_none() || fb_cached.is_some()) {
                 player.play_preset(*fallback_preset, vol);
+                return;
             }
+            let primary = (*primary).to_owned();
+            let fallback_theme = fallback_theme.map(str::to_owned);
+            let fallback = *fallback_preset;
+            ctx.spawn_blocking(
+                move || {
+                    let mut resolved = Vec::with_capacity(2);
+                    let mut chosen = player.load_system_sound(&primary).ok();
+                    resolved.push((primary, chosen));
+                    if chosen.is_none()
+                        && let Some(fb) = fallback_theme
+                    {
+                        let fb_asset = player.load_system_sound(&fb).ok();
+                        chosen = fb_asset;
+                        resolved.push((fb, fb_asset));
+                    }
+                    match chosen {
+                        Some(sound) => player.play_at(sound, vol),
+                        None => player.play_preset(fallback, vol),
+                    }
+                    resolved
+                },
+                crate::app::msg::Msg::SoundAssetsPreloaded,
+            );
         }
     }
 }
@@ -199,7 +248,7 @@ pub fn play_notification_sound(
 pub fn play_notification_sound(
     _plan: &NotificationSoundPlan,
     _sounds: &mut SoundEngine,
-    _ctx: &EffectCtx<'_, crate::app::msg::Msg>,
+    _ctx: &mut EffectCtx<'_, crate::app::msg::Msg>,
 ) {
     let _ = NOTIF_SOUND_VOLUME;
 }

@@ -191,15 +191,15 @@ impl State {
         self.sysinfo.is_animating() || self.window_info.is_animating()
     }
 
-    /// True when any playback audio stream or playing MPRIS session is active, allowing the
-    /// on-demand `Audio::capture` worker to run only while audio can actually be produced.
+    /// True when any active (uncorked, unmuted) playback audio stream or playing MPRIS session is
+    /// present, allowing the passive on-demand `Audio::capture` worker to run only while audio can
+    /// actually be produced.
     #[must_use]
     pub fn has_active_audio_output(&self) -> bool {
         self.mpris.is_playing()
             || self.audio.as_ref().is_some_and(|a| {
-                a.streams
-                    .iter()
-                    .any(|s| s.direction == AudioDirection::Output && !s.volume.muted)
+                a.playback_streams()
+                    .any(|s| !s.corked && !s.volume.muted)
             })
     }
 

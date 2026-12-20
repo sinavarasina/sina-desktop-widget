@@ -255,6 +255,7 @@ pub enum Msg {
     TrayBlinkTick,
     AudioUpdated(Arc<AudioSnapshot>),
     AudioCaptureFrame(AudioCaptureFrame),
+    SoundAssetsPreloaded(Vec<(String, Option<SoundAsset>)>),
     VisualizerPointerDown(PointerEvent),
     AudioPointerDown(PointerEvent),
     AudioScroll(ScrollEvent),

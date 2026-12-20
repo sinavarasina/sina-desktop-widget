@@ -1,7 +1,5 @@
 //! Hyprland, tray, and audio input event handlers.
 
-use std::sync::Arc;
-
 use waywi::prelude::*;
 
 use crate::app::audio::AudioSnapshotExt;
@@ -240,46 +238,17 @@ pub fn handle_audio_scroll(state: &mut State, sc: ScrollEvent, ctx: &EffectCtx<'
     if step == 0 {
         return;
     }
-    match state.audio_target {
-        AudioControlTarget::Sink => {
-            let current = state
-                .audio
-                .as_ref()
-                .and_then(|a| a.target_volume(false))
-                .map_or(0.5, |v| v.linear);
-            let next = (current + (step as f32) * 0.01).clamp(0.0, 1.5);
-            if let Ok(ac) = ctx.audio() {
-                let _ = ac.set_volume(AudioTarget::DefaultSink, next);
-            }
-            if let Some(audio) = &mut state.audio
-                && let Some(dev) = Arc::make_mut(audio).default_device_mut(false)
-            {
-                dev.volume.linear = next;
-            }
-        }
-        AudioControlTarget::Source => {
-            let current = state
-                .audio
-                .as_ref()
-                .and_then(|a| a.target_volume(true))
-                .map_or(0.5, |v| v.linear);
-            let next = (current + (step as f32) * 0.01).clamp(0.0, 1.5);
-            if let Ok(ac) = ctx.audio() {
-                let _ = ac.set_volume(AudioTarget::DefaultSource, next);
-            }
-            if let Some(audio) = &mut state.audio
-                && let Some(dev) = Arc::make_mut(audio).default_device_mut(true)
-            {
-                dev.volume.linear = next;
-            }
-        }
-    }
+    let is_source = state.audio_target == AudioControlTarget::Source;
+    let current = state
+        .audio
+        .as_ref()
+        .and_then(|a| a.target_volume(is_source))
+        .map_or(0.5, |v| v.linear);
+    let next = (current + (step as f32) * 0.01).clamp(0.0, 1.5);
     let muted = state
         .audio
         .as_ref()
-        .and_then(|a| a.target_volume(state.audio_target == AudioControlTarget::Source))
+        .and_then(|a| a.target_volume(is_source))
         .is_some_and(|v| v.muted);
-    if !muted {
-        state.play_sound(SoundCue::VolumeChange, ctx);
-    }
+    super::audio::set_master_volume_with_sound(state, next, !muted, ctx);
 }

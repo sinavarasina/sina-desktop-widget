@@ -1,5 +1,7 @@
-//! Zero-allocation real-time audio DSP (512-point radix-2 Cooley-Tukey FFT, logarithmic band
-//! spectrum, zero-crossing oscilloscope, and stereo VU metering) for the right-bar visualizer.
+//! Zero-allocation real-time audio DSP (adaptive radix-2 Cooley-Tukey FFT up to 2048 points,
+//! Parseval-normalized logarithmic band spectrum, rate-normalized zero-crossing oscilloscope, and
+//! stereo VU metering) for the right-bar visualizer across native PipeWire/PulseAudio/ALSA sample
+//! rates (`8 kHz..=384 kHz`).
 
 use std::f32::consts::TAU;
 use std::sync::OnceLock;
@@ -7,8 +9,15 @@ use std::time::Instant;
 
 use waywi::prelude::AudioCaptureFrame;
 
-/// FFT window size in samples (power of 2; ~10.6 ms @ 48 kHz, ~93.75 Hz/bin).
-pub const FFT_SIZE: usize = 512;
+/// Maximum FFT window size in samples (power of 2; ~42.7 ms @ 48 kHz / ~10.7 ms @ 192 kHz,
+/// yielding ~23.4 Hz/bin @ 48 kHz and ~93.75 Hz/bin @ 192 kHz).
+pub const FFT_SIZE: usize = 2048;
+/// Capture window size in frames for header-only `StereoVu` mode (`include_pcm = false`).
+pub const VU_FRAME_SIZE: usize = 1024;
+/// Minimum power-of-2 FFT window supported when shorter PCM frames arrive.
+const MIN_FFT_SIZE: usize = 64;
+/// Target oscilloscope time window in milliseconds across all native sample rates.
+const SCOPE_WINDOW_MS: u64 = 11;
 /// Number of logarithmically spaced frequency bands rendered by bar/wave modes.
 pub const VIZ_BANDS: usize = 16;
 /// Number of waveform vertices plotted by the oscilloscope mode.
@@ -246,23 +255,38 @@ fn fft_tables() -> &'static FftTables {
     })
 }
 
-/// In-place 512-point radix-2 Cooley-Tukey FFT (zero heap allocations).
-pub fn fft_radix2_512(re: &mut [f32; FFT_SIZE], im: &mut [f32; FFT_SIZE]) {
+/// In-place power-of-2 radix-2 Cooley-Tukey FFT (`2..=FFT_SIZE`, zero heap allocations).
+pub fn fft_radix2(re: &mut [f32], im: &mut [f32]) {
+    let n = re.len();
+    debug_assert_eq!(n, im.len());
+    debug_assert!((2..=FFT_SIZE).contains(&n) && n.is_power_of_two());
+
     let tables = fft_tables();
-    for (i, &rev) in tables.bit_rev.iter().enumerate() {
-        let j = rev as usize;
-        if i < j {
-            re.swap(i, j);
-            im.swap(i, j);
+    if n == FFT_SIZE {
+        for (i, &rev) in tables.bit_rev.iter().enumerate() {
+            let j = rev as usize;
+            if i < j {
+                re.swap(i, j);
+                im.swap(i, j);
+            }
+        }
+    } else {
+        let shift = usize::BITS - n.trailing_zeros();
+        for i in 0..n {
+            let j = i.reverse_bits() >> shift;
+            if i < j {
+                re.swap(i, j);
+                im.swap(i, j);
+            }
         }
     }
 
     let mut len = 2;
-    while len <= FFT_SIZE {
+    while len <= n {
         let half = len / 2;
         let step = FFT_SIZE / len;
         let mut base = 0;
-        while base < FFT_SIZE {
+        while base < n {
             for k in 0..half {
                 let tw = k * step;
                 let wr = tables.cos_twiddle[tw];
@@ -406,15 +430,18 @@ impl VisualizerState {
             let channels = usize::from(frame.channels.max(1));
             let total_frames = frame.pcm.len() / channels;
             if total_frames >= 32 {
-                self.extract_mono_window(&frame.pcm, channels, total_frames);
+                let sample_rate = effective_sample_rate(frame.sample_rate);
+                let valid_frames = self.extract_mono_window(&frame.pcm, channels, total_frames);
                 match self.mode {
-                    VisualizerMode::Oscilloscope => self.update_oscilloscope(total_frames),
+                    VisualizerMode::Oscilloscope => {
+                        self.update_oscilloscope(valid_frames, sample_rate)
+                    }
                     VisualizerMode::Bars
                     | VisualizerMode::Mirror
                     | VisualizerMode::Wave
                     | VisualizerMode::LedLadder
                     | VisualizerMode::MinimalDots => {
-                        self.update_fft_bands(frame.sample_rate.max(8_000));
+                        self.update_fft_bands(valid_frames, sample_rate);
                         if (gain - 1.0).abs() > 0.01 {
                             for i in 0..VIZ_BANDS {
                                 self.bands[i] = (self.bands[i] * gain).min(1.0);
@@ -464,73 +491,109 @@ impl VisualizerState {
         }
     }
 
-    fn extract_mono_window(&mut self, pcm: &[f32], channels: usize, total_frames: usize) {
+    fn extract_mono_window(&mut self, pcm: &[f32], channels: usize, total_frames: usize) -> usize {
         let take = total_frames.min(FFT_SIZE);
         let start_frame = total_frames - take;
-        // Zero-pad leading slots if fewer than FFT_SIZE frames arrived.
-        let pad = FFT_SIZE - take;
-        self.mono_buf[..pad].fill(0.0);
         if channels == 1 {
-            for i in 0..take {
+            for (i, slot) in self.mono_buf.iter_mut().enumerate().take(take) {
                 let s = pcm[start_frame + i];
-                self.mono_buf[pad + i] = if s.is_finite() { s } else { 0.0 };
+                *slot = if s.is_finite() { s } else { 0.0 };
             }
         } else {
-            for i in 0..take {
+            for (i, slot) in self.mono_buf.iter_mut().enumerate().take(take) {
                 let base = (start_frame + i) * channels;
                 let l = pcm[base];
                 let r = pcm[base + 1];
                 let m = 0.5 * (l + r);
-                self.mono_buf[pad + i] = if m.is_finite() { m } else { 0.0 };
+                *slot = if m.is_finite() { m } else { 0.0 };
             }
         }
+        take
     }
 
-    fn update_oscilloscope(&mut self, valid_frames: usize) {
-        let take = valid_frames.min(FFT_SIZE);
-        let start = FFT_SIZE - take;
-        let window = &self.mono_buf[start..];
+    fn update_oscilloscope(&mut self, valid_frames: usize, sample_rate: u32) {
+        let window = &self.mono_buf[..valid_frames];
+        // Normalize visible waveform span to ~11 ms across 44.1..384 kHz so rate switches never
+        // alias or jump the trace zoom level.
+        let target_span = (((u64::from(sample_rate) * SCOPE_WINDOW_MS) / 1_000) as usize)
+            .clamp(SCOPE_POINTS.min(valid_frames), valid_frames);
+        let slice_len = (target_span + target_span / 2).min(valid_frames);
+        let tail = &window[valid_frames - slice_len..];
 
-        // Rising zero-crossing trigger in the first half for a rock-steady waveform trace.
-        let search_end = (window.len().saturating_sub(SCOPE_POINTS * 2)).max(1);
-        let mut trigger = 0usize;
-        for i in 1..search_end {
-            if window[i - 1] <= 0.0 && window[i] > 0.0 {
-                trigger = i;
-                break;
+        // Rising zero-crossing trigger for a rock-steady waveform trace.
+        let (trigger, plot_len) = if tail.len() > target_span {
+            let max_trigger = tail.len() - target_span;
+            let mut trig = 0usize;
+            for i in 1..=max_trigger {
+                if tail[i - 1] <= 0.0 && tail[i] > 0.0 {
+                    trig = i;
+                    break;
+                }
             }
-        }
-        let span = (window.len() - trigger).max(1);
-        let step = (span as f32 / SCOPE_POINTS as f32).max(1.0);
+            (trig, target_span)
+        } else {
+            let search_end = tail
+                .len()
+                .saturating_sub(SCOPE_POINTS * 2)
+                .min(tail.len() / 3)
+                .max(1);
+            let mut trig = 0usize;
+            for i in 1..search_end {
+                if tail[i - 1] <= 0.0 && tail[i] > 0.0 {
+                    trig = i;
+                    break;
+                }
+            }
+            (trig, (tail.len() - trig).max(1))
+        };
+        let segment = &tail[trigger..trigger + plot_len];
+        let step = (segment.len() as f32 / SCOPE_POINTS as f32).max(1.0);
 
         // Gentle auto-gain so quiet music remains legible while loud peaks stay bounded.
         let mut peak = 0.15_f32;
-        for &s in window {
+        for &s in segment {
             peak = peak.max(s.abs());
         }
         let gain = (0.92 / peak).min(3.5);
 
         for (i, slot) in self.scope.iter_mut().enumerate() {
-            let idx = (trigger + (i as f32 * step) as usize).min(window.len() - 1);
-            let target = (window[idx] * gain).clamp(-1.0, 1.0);
+            let idx = ((i as f32 * step) as usize).min(segment.len() - 1);
+            let target = (segment[idx] * gain).clamp(-1.0, 1.0);
             *slot = *slot * 0.25 + target * 0.75;
         }
     }
 
-    fn update_fft_bands(&mut self, sample_rate: u32) {
-        let tables = fft_tables();
-        for i in 0..FFT_SIZE {
-            self.fft_re[i] = self.mono_buf[i] * tables.hann[i];
-            self.fft_im[i] = 0.0;
+    fn update_fft_bands(&mut self, valid_frames: usize, sample_rate: u32) {
+        let clamped = valid_frames.min(FFT_SIZE);
+        if clamped < MIN_FFT_SIZE {
+            return;
         }
-        fft_radix2_512(&mut self.fft_re, &mut self.fft_im);
+        let fft_len = 1usize << clamped.ilog2();
+        let src = &self.mono_buf[valid_frames - fft_len..valid_frames];
+        let tables = fft_tables();
 
+        if fft_len == FFT_SIZE {
+            for i in 0..FFT_SIZE {
+                self.fft_re[i] = src[i] * tables.hann[i];
+                self.fft_im[i] = 0.0;
+            }
+        } else {
+            let denom = (fft_len - 1) as f32;
+            for i in 0..fft_len {
+                let hann = 0.5 * (1.0 - (TAU * i as f32 / denom).cos());
+                self.fft_re[i] = src[i] * hann;
+                self.fft_im[i] = 0.0;
+            }
+        }
+        fft_radix2(&mut self.fft_re[..fft_len], &mut self.fft_im[..fft_len]);
+
+        let half_n = fft_len / 2;
         let nyquist = (sample_rate as f32) * 0.5;
-        let hz_per_bin = (sample_rate as f32) / (FFT_SIZE as f32);
+        let hz_per_bin = (sample_rate as f32) / (fft_len as f32);
         let min_hz = 55.0_f32.min(nyquist * 0.1);
         let max_hz = 14_500.0_f32.min(nyquist * 0.92).max(min_hz * 2.0);
         let log_ratio = (max_hz / min_hz).ln();
-        let inv_scale = 2.0 / (FFT_SIZE as f32);
+        let inv_scale = 2.0 / (fft_len as f32);
 
         for band in 0..VIZ_BANDS {
             let t0 = band as f32 / VIZ_BANDS as f32;
@@ -538,22 +601,21 @@ impl VisualizerState {
             let f0 = min_hz * (t0 * log_ratio).exp();
             let f1 = min_hz * (t1 * log_ratio).exp();
 
-            let bin0 = ((f0 / hz_per_bin).floor() as usize).clamp(1, FFT_SIZE / 2 - 1);
-            let bin1 = ((f1 / hz_per_bin).ceil() as usize).clamp(bin0 + 1, FFT_SIZE / 2);
+            let bin0 = ((f0 / hz_per_bin).round() as usize).clamp(1, half_n - 1);
+            let bin1 = ((f1 / hz_per_bin).round() as usize).clamp(bin0 + 1, half_n);
 
-            let mut max_mag = 0.0_f32;
+            // Parseval-normalized band RMS stays consistent across FFT sizes and native rates.
+            let mut sum_sq = 0.0_f32;
             for k in bin0..bin1 {
-                let mag = (self.fft_re[k] * self.fft_re[k] + self.fft_im[k] * self.fft_im[k])
-                    .sqrt()
-                    * inv_scale;
-                if mag > max_mag {
-                    max_mag = mag;
-                }
+                let re = self.fft_re[k] * inv_scale;
+                let im = self.fft_im[k] * inv_scale;
+                sum_sq += re * re + im * im;
             }
+            let band_mag = sum_sq.sqrt();
 
-            // Mild high-frequency tilt compensation so cymbals/vocals match bass energy visually.
-            let tilt = 1.0 + 1.35 * t0;
-            let level = amplitude_to_meter(max_mag * tilt * 2.2);
+            // Mild high-frequency tilt compensation so vocals/cymbals balance bass visually.
+            let tilt = 1.0 + 0.35 * t0;
+            let level = amplitude_to_meter(band_mag * tilt * 2.0);
 
             self.bands[band] = smooth_level(self.bands[band], level, 0.68, 0.24);
             if self.bands[band] >= self.band_peaks[band] {
@@ -562,6 +624,20 @@ impl VisualizerState {
                 self.band_peaks[band] = (self.band_peaks[band] - 0.022).max(self.bands[band]);
             }
         }
+    }
+}
+
+/// Normalizes a capture frame sample rate to WayWi's valid `8_000..=384_000` Hz range.
+#[inline]
+const fn effective_sample_rate(rate: u32) -> u32 {
+    if rate == 0 {
+        48_000
+    } else if rate < 8_000 {
+        8_000
+    } else if rate > 384_000 {
+        384_000
+    } else {
+        rate
     }
 }
 
@@ -591,13 +667,78 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fft_detects_1khz_sine_in_matching_logarithmic_band() {
+    fn fft_detects_1khz_sine_consistently_across_native_sample_rates() {
+        for &(sr, frame_count) in &[
+            (44_100_u32, FFT_SIZE),
+            (48_000, FFT_SIZE),
+            (88_200, FFT_SIZE),
+            (96_000, FFT_SIZE),
+            (192_000, FFT_SIZE),
+            (384_000, FFT_SIZE),
+            (48_000, 512),
+        ] {
+            let mut viz = VisualizerState::default();
+            let freq = 1_000.0_f32;
+            let mut pcm = Vec::with_capacity(frame_count * 2);
+            for i in 0..frame_count {
+                let s = (TAU * freq * (i as f32) / (sr as f32)).sin() * 0.8;
+                pcm.push(s);
+                pcm.push(s);
+            }
+            let frame = AudioCaptureFrame {
+                peak_left: 0.8,
+                peak_right: 0.8,
+                rms_left: 0.56,
+                rms_right: 0.56,
+                peak_db: -1.9,
+                silent: false,
+                sample_rate: sr,
+                channels: 2,
+                pcm: Arc::from(pcm),
+            };
+            for _ in 0..4 {
+                viz.ingest_frame(&frame);
+            }
+
+            // 1 kHz sits cleanly in band 8 of 16 spanning 55 Hz..14.5 kHz regardless of native rate.
+            let peak_band = viz
+                .bands
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .map(|(i, _)| i)
+                .unwrap();
+            assert!(
+                (7..=9).contains(&peak_band),
+                "sr={sr} n={frame_count}: expected 1kHz peak in bands 7..=9, got band {peak_band} ({:?})",
+                viz.bands
+            );
+            assert!(
+                viz.bands[peak_band] > 0.5,
+                "sr={sr} n={frame_count}: peak band too weak: {}",
+                viz.bands[peak_band]
+            );
+            assert!(
+                viz.bands[0] < viz.bands[peak_band] * 0.35,
+                "sr={sr} n={frame_count}: unexpected bass bleed: {:?}",
+                viz.bands
+            );
+            assert!(
+                viz.bands[VIZ_BANDS - 1] < viz.bands[peak_band] * 0.35,
+                "sr={sr} n={frame_count}: unexpected treble bleed: {:?}",
+                viz.bands
+            );
+        }
+    }
+
+    #[test]
+    fn fft_preserves_bass_resolution_at_hires_192khz() {
         let mut viz = VisualizerState::default();
-        let sr = 48_000.0_f32;
-        let freq = 1_000.0_f32;
+        let sr = 192_000_u32;
+        let freq = 100.0_f32;
         let mut pcm = Vec::with_capacity(FFT_SIZE * 2);
         for i in 0..FFT_SIZE {
-            let s = (TAU * freq * (i as f32) / sr).sin() * 0.8;
+            let s = (TAU * freq * (i as f32) / (sr as f32)).sin() * 0.8;
             pcm.push(s);
             pcm.push(s);
         }
@@ -608,7 +749,7 @@ mod tests {
             rms_right: 0.56,
             peak_db: -1.9,
             silent: false,
-            sample_rate: 48_000,
+            sample_rate: sr,
             channels: 2,
             pcm: Arc::from(pcm),
         };
@@ -616,7 +757,6 @@ mod tests {
             viz.ingest_frame(&frame);
         }
 
-        // 1 kHz sits cleanly in the middle bands (~band 7-9 of 16 spanning 55Hz..14.5kHz).
         let peak_band = viz
             .bands
             .iter()
@@ -625,13 +765,52 @@ mod tests {
             .map(|(i, _)| i)
             .unwrap();
         assert!(
-            (6..=10).contains(&peak_band),
-            "expected 1kHz peak around bands 6..=10, got band {peak_band} ({:?})",
+            peak_band <= 2,
+            "expected 100 Hz bass peak in bands 0..=2 at 192 kHz, got band {peak_band} ({:?})",
             viz.bands
         );
         assert!(viz.bands[peak_band] > 0.5);
-        assert!(viz.bands[0] < viz.bands[peak_band] * 0.35);
-        assert!(viz.bands[VIZ_BANDS - 1] < viz.bands[peak_band] * 0.35);
+        assert!(viz.bands[8] < 0.15, "mid band should stay quiet: {:?}", viz.bands);
+    }
+
+    #[test]
+    fn oscilloscope_normalizes_window_across_native_sample_rates() {
+        for sr in [44_100_u32, 48_000, 96_000, 192_000] {
+            let mut viz = VisualizerState {
+                mode: VisualizerMode::Oscilloscope,
+                ..VisualizerState::default()
+            };
+            let mut pcm = Vec::with_capacity(FFT_SIZE * 2);
+            for i in 0..FFT_SIZE {
+                let s = (TAU * 200.0 * (i as f32) / (sr as f32)).sin() * 0.7;
+                pcm.push(s);
+                pcm.push(s);
+            }
+            let frame = AudioCaptureFrame {
+                peak_left: 0.7,
+                peak_right: 0.7,
+                rms_left: 0.5,
+                rms_right: 0.5,
+                peak_db: -3.1,
+                silent: false,
+                sample_rate: sr,
+                channels: 2,
+                pcm: Arc::from(pcm),
+            };
+            for _ in 0..3 {
+                viz.ingest_frame(&frame);
+            }
+            let max_abs = viz.scope.iter().fold(0.0_f32, |acc, &v| acc.max(v.abs()));
+            assert!(
+                max_abs > 0.5 && max_abs <= 1.0,
+                "sr={sr}: expected bounded active waveform, max_abs={max_abs}"
+            );
+            assert!(
+                viz.scope[0] >= -0.2,
+                "sr={sr}: rising zero-crossing trigger should start near/above 0, got {}",
+                viz.scope[0]
+            );
+        }
     }
 
     #[test]

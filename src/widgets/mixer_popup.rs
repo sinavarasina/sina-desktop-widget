@@ -192,17 +192,10 @@ fn build_master_card(state: &State) -> Element<Msg> {
         state.audio_ui.marquee_tick,
     );
 
-    let muted = state
-        .audio
-        .as_ref()
-        .and_then(|a| a.target_volume(is_source))
-        .is_some_and(|v| v.muted);
-    let master_linear = state
-        .audio
-        .as_ref()
-        .and_then(|a| a.target_volume(is_source))
-        .map_or(0.0, |v| v.linear);
-    let pct = (master_linear * 100.0).clamp(0.0, 150.0).round() as u16;
+    let target_vol = state.audio.as_ref().and_then(|a| a.target_volume(is_source));
+    let muted = target_vol.is_some_and(|v| v.muted);
+    let master_linear = target_vol.map_or(0.0, |v| v.linear);
+    let pct = target_vol.map_or(0.0, AudioVolume::percent).round() as u16;
     let fill_w = MIXER_TRACK_WIDTH * master_linear.clamp(0.0, 1.0);
     let footer_row = build_master_footer(state, !out_active);
 
@@ -508,6 +501,7 @@ struct AppRow {
     id: u32,
     name: String,
     linear: f32,
+    percent: u16,
     muted: bool,
     icon: Option<ImageAsset>,
     capture: bool,
@@ -542,6 +536,7 @@ fn build_app_rows(state: &State, max_body_height: f32) -> (Vec<Element<Msg>>, f3
                     id: c.id,
                     name,
                     linear: c.volume.linear,
+                    percent: c.volume.percent().round() as u16,
                     muted: c.volume.muted,
                     icon: state.audio_ui.capture_icons.get(&c.id).copied().flatten(),
                     capture: true,
@@ -555,6 +550,7 @@ fn build_app_rows(state: &State, max_body_height: f32) -> (Vec<Element<Msg>>, f3
                     id: s.id,
                     name,
                     linear: s.volume.linear,
+                    percent: s.volume.percent().round() as u16,
                     muted: s.volume.muted,
                     icon: state.audio_ui.stream_icons.get(&s.id).copied().flatten(),
                     capture: false,
@@ -625,7 +621,7 @@ fn build_app_row(
     devices: &[AudioDevice],
     default_dev_id: Option<u32>,
 ) -> Element<Msg> {
-    let pct = (r.linear * 100.0).clamp(0.0, 150.0).round() as u16;
+    let pct = r.percent;
     let ratio = r.linear.clamp(0.0, 1.0);
     let fill_w = MIXER_TRACK_WIDTH * ratio;
     let direction = if r.capture {
