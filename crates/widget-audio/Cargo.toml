@@ -1,0 +1,15 @@
+[package]
+name = "widget-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "PipeWire audio metric, per-app volume mixer, device/port/profile routing, and L/R balance popup"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

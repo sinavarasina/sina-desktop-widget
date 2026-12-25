@@ -1,0 +1,17 @@
+[package]
+name = "widget-notifications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Freedesktop desktop notifications daemon, bar pill, ticker, and Notification Center widget"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

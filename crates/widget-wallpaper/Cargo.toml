@@ -1,0 +1,18 @@
+[package]
+name = "widget-wallpaper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Wayland Layer::Background wallpaper widget with zero-retention SHM and optional embedded fallback"
+
+[lints]
+workspace = true
+
+[features]
+default = []
+embedded-wallpaper = []
+
+[dependencies]
+sina-core.workspace = true
+waywi.workspace = true

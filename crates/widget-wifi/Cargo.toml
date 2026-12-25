@@ -1,0 +1,20 @@
+[package]
+name = "widget-wifi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Dual-backend iwd & NetworkManager Wi-Fi widget with band/frequency inspection, hotspot, VPN, and Quick Settings tile"
+
+[lints]
+workspace = true
+
+[features]
+default = ["wifi-iwd", "wifi-nm"]
+wifi-iwd = []
+wifi-nm = []
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

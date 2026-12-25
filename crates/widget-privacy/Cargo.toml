@@ -1,0 +1,15 @@
+[package]
+name = "widget-privacy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Right-bar capability-gated hardware privacy indicators, share picker badge, and active tool badge"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

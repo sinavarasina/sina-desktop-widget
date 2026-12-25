@@ -2153,12 +2153,53 @@ dependencies = [
 ]
 
 [[package]]
-name = "sina-desktop-widget"
-version = "0.1.0"
+name = "sina-core"
+version = "0.2.0"
 dependencies = [
- "png",
- "serde",
- "serde_json",
+ "waywi",
+]
+
+[[package]]
+name = "sina-shell"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+ "widget-annotate",
+ "widget-audio",
+ "widget-battery",
+ "widget-bluetooth",
+ "widget-clipboard",
+ "widget-clock",
+ "widget-color-picker",
+ "widget-desktop-sprite",
+ "widget-disk",
+ "widget-drun",
+ "widget-force-kill",
+ "widget-mpris",
+ "widget-notifications",
+ "widget-polkit",
+ "widget-privacy",
+ "widget-quick-menu",
+ "widget-screenshot",
+ "widget-share-picker",
+ "widget-sysinfo",
+ "widget-telemetry",
+ "widget-tray",
+ "widget-visualizer",
+ "widget-wallpaper",
+ "widget-wifi",
+ "widget-window-info",
+ "widget-workspaces",
+ "widget-zoom",
+]
+
+[[package]]
+name = "sina-ui"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
  "waywi",
 ]
 
@@ -3258,6 +3299,250 @@ dependencies = [
  "raw-window-handle",
  "static_assertions",
  "web-sys",
+]
+
+[[package]]
+name = "widget-annotate"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-audio"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-battery"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-bluetooth"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-clipboard"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-clock"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-color-picker"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "waywi",
+]
+
+[[package]]
+name = "widget-desktop-sprite"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "waywi",
+]
+
+[[package]]
+name = "widget-disk"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-drun"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-force-kill"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-mpris"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-notifications"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-polkit"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-privacy"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-quick-menu"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-screenshot"
+version = "0.2.0"
+dependencies = [
+ "png",
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-share-picker"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-sysinfo"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-telemetry"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-tray"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-visualizer"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-wallpaper"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "waywi",
+]
+
+[[package]]
+name = "widget-wifi"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-window-info"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-workspaces"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-zoom"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "waywi",
 ]
 
 [[package]]

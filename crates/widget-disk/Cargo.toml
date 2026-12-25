@@ -1,0 +1,15 @@
+[package]
+name = "widget-disk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "UDisks2 disk & LUKS management widget, metric, storage settings, and popup"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

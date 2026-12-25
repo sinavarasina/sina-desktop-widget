@@ -1,0 +1,17 @@
+[package]
+name = "widget-share-picker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Hyprland XDPH share picker widget and standalone fallback runner for sina-desktop-widget"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true
+serde.workspace = true
+serde_json.workspace = true

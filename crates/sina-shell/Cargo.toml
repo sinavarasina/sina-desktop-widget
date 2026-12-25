@@ -1,0 +1,115 @@
+[package]
+name = "sina-shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Main MVU shell glue binary registering modular desktop widgets"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "sina-desktop-widget"
+path = "src/main.rs"
+
+[features]
+default = ["core-widgets", "embedded-assets", "widget-desktop-sprite"]
+
+core-widgets = [
+    "widget-workspaces",
+    "widget-sysinfo",
+    "widget-window-info",
+    "widget-notifications",
+    "widget-privacy",
+    "widget-visualizer",
+    "widget-mpris",
+    "widget-clipboard",
+    "widget-tray",
+    "widget-audio",
+    "widget-telemetry",
+    "widget-battery",
+    "widget-wifi",
+    "wifi-iwd",
+    "wifi-nm",
+    "widget-bluetooth",
+    "widget-disk",
+    "widget-clock",
+    "widget-drun",
+    "widget-annotate",
+    "widget-zoom",
+    "widget-color-picker",
+    "widget-screenshot",
+    "widget-polkit",
+    "widget-force-kill",
+    "widget-share-picker",
+    "widget-wallpaper",
+    "widget-quick-menu",
+]
+
+embedded-logo = ["widget-workspaces?/embedded-logo"]
+embedded-wallpaper = ["widget-wallpaper?/embedded-wallpaper"]
+embedded-assets = ["embedded-logo", "embedded-wallpaper"]
+wifi-iwd = ["widget-wifi?/wifi-iwd"]
+wifi-nm = ["widget-wifi?/wifi-nm"]
+
+widget-workspaces = ["dep:widget-workspaces"]
+widget-sysinfo = ["dep:widget-sysinfo"]
+widget-window-info = ["dep:widget-window-info"]
+widget-notifications = ["dep:widget-notifications"]
+widget-privacy = ["dep:widget-privacy"]
+widget-visualizer = ["dep:widget-visualizer"]
+widget-mpris = ["dep:widget-mpris"]
+widget-clipboard = ["dep:widget-clipboard"]
+widget-tray = ["dep:widget-tray"]
+widget-audio = ["dep:widget-audio"]
+widget-telemetry = ["dep:widget-telemetry"]
+widget-battery = ["dep:widget-battery"]
+widget-wifi = ["dep:widget-wifi"]
+widget-bluetooth = ["dep:widget-bluetooth"]
+widget-disk = ["dep:widget-disk"]
+widget-clock = ["dep:widget-clock"]
+widget-drun = ["dep:widget-drun"]
+widget-annotate = ["dep:widget-annotate"]
+widget-zoom = ["dep:widget-zoom"]
+widget-color-picker = ["dep:widget-color-picker"]
+widget-screenshot = ["dep:widget-screenshot"]
+widget-polkit = ["dep:widget-polkit"]
+widget-force-kill = ["dep:widget-force-kill"]
+widget-share-picker = ["dep:widget-share-picker"]
+widget-wallpaper = ["dep:widget-wallpaper"]
+widget-desktop-sprite = ["dep:widget-desktop-sprite"]
+widget-quick-menu = ["dep:widget-quick-menu"]
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true
+
+widget-workspaces = { workspace = true, optional = true }
+widget-sysinfo = { workspace = true, optional = true }
+widget-window-info = { workspace = true, optional = true }
+widget-notifications = { workspace = true, optional = true }
+widget-privacy = { workspace = true, optional = true }
+widget-visualizer = { workspace = true, optional = true }
+widget-mpris = { workspace = true, optional = true }
+widget-clipboard = { workspace = true, optional = true }
+widget-tray = { workspace = true, optional = true }
+widget-audio = { workspace = true, optional = true }
+widget-telemetry = { workspace = true, optional = true }
+widget-battery = { workspace = true, optional = true }
+widget-wifi = { workspace = true, optional = true }
+widget-bluetooth = { workspace = true, optional = true }
+widget-disk = { workspace = true, optional = true }
+widget-clock = { workspace = true, optional = true }
+widget-drun = { workspace = true, optional = true }
+widget-annotate = { workspace = true, optional = true }
+widget-zoom = { workspace = true, optional = true }
+widget-color-picker = { workspace = true, optional = true }
+widget-screenshot = { workspace = true, optional = true }
+widget-polkit = { workspace = true, optional = true }
+widget-force-kill = { workspace = true, optional = true }
+widget-share-picker = { workspace = true, optional = true }
+widget-wallpaper = { workspace = true, optional = true }
+widget-desktop-sprite = { workspace = true, optional = true }
+widget-quick-menu = { workspace = true, optional = true }

@@ -1,0 +1,15 @@
+[package]
+name = "widget-clock"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Right-edge clock pill with hover-revealed menu trigger and 1M/12M calendar popup"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

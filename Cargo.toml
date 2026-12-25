@@ -1,10 +1,47 @@
-[package]
-name = "sina-desktop-widget"
-version = "0.1.0"
-edition = "2024"
-description = "Native WayWi desktop widget suite (bar, notification center, launcher, OSD)"
+[workspace]
+resolver = "2"
+members = [
+    "crates/*",
+]
+default-members = ["crates/sina-shell"]
 
-[dependencies]
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+
+[workspace.dependencies]
+sina-core = { path = "crates/sina-core" }
+sina-ui = { path = "crates/sina-ui" }
+widget-workspaces = { path = "crates/widget-workspaces", default-features = false }
+widget-sysinfo = { path = "crates/widget-sysinfo" }
+widget-window-info = { path = "crates/widget-window-info" }
+widget-notifications = { path = "crates/widget-notifications" }
+widget-privacy = { path = "crates/widget-privacy" }
+widget-visualizer = { path = "crates/widget-visualizer" }
+widget-mpris = { path = "crates/widget-mpris" }
+widget-clipboard = { path = "crates/widget-clipboard" }
+widget-tray = { path = "crates/widget-tray" }
+widget-audio = { path = "crates/widget-audio" }
+widget-telemetry = { path = "crates/widget-telemetry" }
+widget-battery = { path = "crates/widget-battery" }
+widget-wifi = { path = "crates/widget-wifi", default-features = false }
+widget-bluetooth = { path = "crates/widget-bluetooth" }
+widget-disk = { path = "crates/widget-disk" }
+widget-clock = { path = "crates/widget-clock" }
+widget-drun = { path = "crates/widget-drun" }
+widget-annotate = { path = "crates/widget-annotate" }
+widget-zoom = { path = "crates/widget-zoom" }
+widget-color-picker = { path = "crates/widget-color-picker" }
+widget-screenshot = { path = "crates/widget-screenshot" }
+widget-polkit = { path = "crates/widget-polkit" }
+widget-force-kill = { path = "crates/widget-force-kill" }
+widget-share-picker = { path = "crates/widget-share-picker" }
+widget-wallpaper = { path = "crates/widget-wallpaper", default-features = false }
+widget-desktop-sprite = { path = "crates/widget-desktop-sprite" }
+widget-quick-menu = { path = "crates/widget-quick-menu" }
+
 waywi = { version = "0.4.2", features = [
     "renderer-gpu",
     "renderer-software",
@@ -32,3 +69,56 @@ waywi = { version = "0.4.2", features = [
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unsafe_attr_outside_unsafe = "deny"
+static_mut_refs = "deny"
+unused_must_use = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+elided_lifetimes_in_paths = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+
+# Safety, Panics, & Resource Hygiene
+undocumented_unsafe_blocks = "deny"
+await_holding_lock = "deny"
+multiple_unsafe_ops_per_block = "warn"
+unwrap_used = "warn"
+panic_in_result_fn = "warn"
+mem_forget = "warn"
+exit = "warn"
+rc_mutex = "warn"
+
+# Numeric & Float Hygiene
+cast_lossless = "warn"
+float_cmp = "warn"
+
+# Memory, Ownership, & Performance
+result_large_err = "warn"
+large_enum_variant = "warn"
+large_types_passed_by_value = "warn"
+trivially_copy_pass_by_ref = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+implicit_clone = "warn"
+inefficient_to_string = "warn"
+needless_collect = "warn"
+
+# Layout, Readability, & Library Hygiene
+mod_module_files = "warn"
+wildcard_imports = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+fn_params_excessive_bools = "warn"
+manual_let_else = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2

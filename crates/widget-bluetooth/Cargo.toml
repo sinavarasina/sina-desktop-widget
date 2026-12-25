@@ -1,0 +1,15 @@
+[package]
+name = "widget-bluetooth"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "BlueZ Bluetooth management widget, metric, Quick Settings tile, and pairing popup"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

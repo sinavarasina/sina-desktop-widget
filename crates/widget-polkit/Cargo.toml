@@ -1,0 +1,15 @@
+[package]
+name = "widget-polkit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Native PolicyKit1 authentication agent widget for sina-desktop-widget"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

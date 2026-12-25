@@ -1,0 +1,15 @@
+[package]
+name = "widget-drun"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Top-bar drun application launcher widget for sina-desktop-widget"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

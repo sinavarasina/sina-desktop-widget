@@ -1,0 +1,217 @@
+//! Bluetooth management popup state and BlueZ pairing agent state.
+
+use std::collections::HashMap;
+use std::time::Instant;
+
+use sina_core::anim::RevealAnim;
+use waywi::prelude::*;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingPairingPrompt {
+    pub request_id: u64,
+    pub device_path: String,
+    pub label: String,
+    pub needs_pin: bool,
+    pub needs_passkey: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BtDeviceMenuAction {
+    ToggleConnect,
+    ToggleTrust,
+    Forget,
+}
+
+#[derive(Debug, Default)]
+pub struct BluetoothUiState {
+    pub popup_anim: RevealAnim,
+    pub popup_left_x: f32,
+    pub scroll_index: usize,
+    /// Object path of the device whose context menu (Connect / Trust / Forget) is open.
+    pub menu_path: Option<String>,
+    pub pending_prompt: Option<PendingPairingPrompt>,
+    pub pending_ops: HashMap<String, &'static str>,
+    pub anim_tick: u32,
+    pub last_error: Option<String>,
+}
+
+impl BluetoothUiState {
+    #[must_use]
+    pub const fn is_popup_open(&self) -> bool {
+        self.popup_anim.is_open()
+    }
+
+    #[must_use]
+    pub fn popup_progress(&self) -> f32 {
+        self.popup_anim.progress()
+    }
+
+    #[must_use]
+    pub fn is_popup_visible(&self) -> bool {
+        self.popup_anim.is_visible()
+    }
+
+    #[must_use]
+    pub fn is_animating_popup(&self) -> bool {
+        self.popup_anim.is_animating()
+    }
+
+    #[must_use]
+    pub fn has_pending_ops(&self) -> bool {
+        !self.pending_ops.is_empty()
+    }
+
+    pub fn advance_pending_tick(&mut self) {
+        self.anim_tick = self.anim_tick.wrapping_add(1);
+    }
+
+    #[must_use]
+    pub fn pending_dots(&self) -> &'static str {
+        match self.anim_tick % 4 {
+            0 => ".",
+            1 => "..",
+            2 => "...",
+            _ => "",
+        }
+    }
+
+    pub fn set_pending(&mut self, device_path: String, label: &'static str) {
+        self.pending_ops.insert(device_path, label);
+    }
+
+    pub fn clear_settled_pending(&mut self, snap: &BluetoothSnapshot) {
+        self.pending_ops.retain(|path, op| {
+            let Some(dev) = snap.devices.iter().find(|d| d.object_path == *path) else {
+                return *op != "removing";
+            };
+            match *op {
+                "connecting" => !dev.connected,
+                "disconnecting" => dev.connected,
+                "pairing" => !dev.paired && !dev.connected,
+                "removing" => true,
+                _ => false,
+            }
+        });
+    }
+
+    pub fn advance_popup_animation(&mut self, now: Instant) {
+        self.popup_anim.advance(now);
+    }
+
+    pub fn open_popup(&mut self) {
+        self.popup_anim.set_open(true);
+        self.last_error = None;
+    }
+
+    pub fn toggle_popup(&mut self) {
+        self.last_error = None;
+        if !self.popup_anim.toggle() {
+            self.menu_path = None;
+        }
+    }
+
+    pub fn close_popup(&mut self) {
+        self.popup_anim.set_open(false);
+        self.menu_path = None;
+        self.last_error = None;
+    }
+
+    pub fn apply_agent_event(
+        &mut self,
+        ev: BluetoothAgentEvent,
+        snap: &BluetoothSnapshot,
+    ) -> Option<PendingPairingPrompt> {
+        match ev {
+            BluetoothAgentEvent::Request(req) => {
+                let prompt = match req {
+                    BluetoothAgentRequest::RequestConfirmation {
+                        request_id,
+                        device_path,
+                        passkey,
+                    } => PendingPairingPrompt {
+                        request_id,
+                        label: format!(
+                            "Confirm {:06} for {}",
+                            passkey,
+                            device_label(snap, &device_path)
+                        ),
+                        device_path,
+                        needs_pin: false,
+                        needs_passkey: false,
+                    },
+                    BluetoothAgentRequest::RequestAuthorization {
+                        request_id,
+                        device_path,
+                    } => PendingPairingPrompt {
+                        request_id,
+                        label: format!("Authorize {}", device_label(snap, &device_path)),
+                        device_path,
+                        needs_pin: false,
+                        needs_passkey: false,
+                    },
+                    BluetoothAgentRequest::AuthorizeService {
+                        request_id,
+                        device_path,
+                        ..
+                    } => PendingPairingPrompt {
+                        request_id,
+                        label: format!("Allow service for {}", device_label(snap, &device_path)),
+                        device_path,
+                        needs_pin: false,
+                        needs_passkey: false,
+                    },
+                    BluetoothAgentRequest::RequestPinCode {
+                        request_id,
+                        device_path,
+                    } => PendingPairingPrompt {
+                        request_id,
+                        label: format!(
+                            "PIN requested (0000) for {}",
+                            device_label(snap, &device_path)
+                        ),
+                        device_path,
+                        needs_pin: true,
+                        needs_passkey: false,
+                    },
+                    BluetoothAgentRequest::RequestPasskey {
+                        request_id,
+                        device_path,
+                    } => PendingPairingPrompt {
+                        request_id,
+                        label: format!(
+                            "Passkey requested for {}",
+                            device_label(snap, &device_path)
+                        ),
+                        device_path,
+                        needs_pin: false,
+                        needs_passkey: true,
+                    },
+                    _ => return None,
+                };
+                self.pending_prompt = Some(prompt.clone());
+                Some(prompt)
+            }
+            BluetoothAgentEvent::Cancelled | BluetoothAgentEvent::Released => {
+                self.pending_prompt = None;
+                None
+            }
+            _ => None,
+        }
+    }
+}
+
+fn device_label(snap: &BluetoothSnapshot, path: &str) -> String {
+    snap.devices
+        .iter()
+        .find(|d| d.object_path == path)
+        .map(|d| {
+            if !d.alias.trim().is_empty() {
+                d.alias.clone()
+            } else if !d.name.trim().is_empty() {
+                d.name.clone()
+            } else {
+                d.address.clone()
+            }
+        })
+        .unwrap_or_else(|| path.rsplit('/').next().unwrap_or("Device").to_owned())
+}

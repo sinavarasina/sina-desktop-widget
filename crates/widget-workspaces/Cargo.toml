@@ -1,0 +1,19 @@
+[package]
+name = "widget-workspaces"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Launcher logo and Hyprland workspace strip widget for sina-desktop-widget"
+
+[lints]
+workspace = true
+
+[features]
+default = []
+embedded-logo = []
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "widget-quick-menu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Quick Menu, Quick Settings deck, Brightness control, Power menu, Toolbox strip, and dynamic Settings drawer"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

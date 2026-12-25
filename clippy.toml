@@ -1,0 +1,13 @@
+# Workspace-wide Clippy configuration.
+# Keeps production code strict while keeping test ergonomics clean.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+
+disallowed-methods = [
+    { path = "std::env::set_var", reason = "mutating process env is UB with concurrent getenv; inject config/dirs explicitly" },
+    { path = "std::env::remove_var", reason = "mutating process env is UB with concurrent getenv; inject config/dirs explicitly" },
+]

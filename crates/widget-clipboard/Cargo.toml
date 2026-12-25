@@ -1,0 +1,15 @@
+[package]
+name = "widget-clipboard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Wayland clipboard history, secret masking, Polkit-gated reveal/copy, and Caffeine bar pill widget"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true
