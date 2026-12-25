@@ -9,14 +9,14 @@ use crate::theme::{
 
 pub fn build_logo(state: &State) -> Element<Msg> {
     let img: Element<Msg> = if let Some(asset) = state.logo_asset {
-        Image::new(asset)
-            .size((LOGO_MIN_WIDTH.logical_px(), 18.logical_px()))
+        image(asset)
+            .size((px(LOGO_MIN_WIDTH), px(18.0)))
             .fit(ImageFit::Contain)
             .into()
     } else {
-        Text::new("\u{f30d}")
+        text("\u{f30d}")
             .font(font_ui())
-            .font_size(14.logical_px())
+            .font_size(px(14.0))
             .bounds_mode(TextBoundsMode::Optical)
             .color(MAUVE)
             .into()
@@ -24,13 +24,13 @@ pub fn build_logo(state: &State) -> Element<Msg> {
 
     row()
         .key("custom-logo")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, px(BAR_HEIGHT)))
         .fill(CRUST)
         .padding(Edges::new(
-            0.logical_px(),
-            LOGO_PAD_RIGHT.logical_px(),
-            0.logical_px(),
-            LOGO_PAD_LEFT.logical_px(),
+            px(0.0),
+            px(LOGO_PAD_RIGHT),
+            px(0.0),
+            px(LOGO_PAD_LEFT),
         ))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)

@@ -48,10 +48,9 @@ pub fn separator_sized<M: 'static>(
     bg: Color,
     height: f32,
 ) -> Element<M> {
-    Canvas::new(
-        Size::new(SEP_WIDTH.logical_px(), height.logical_px()),
-        move |p| draw_separator(p, shape, fg, bg, height),
-    )
+    canvas(Size::new(px(SEP_WIDTH), px(height)), move |p| {
+        draw_separator(p, shape, fg, bg, height)
+    })
     .cache_key((key, shape, fg, bg, height.to_bits()))
     .key(key)
     .into()
@@ -64,19 +63,16 @@ pub fn slanted_join<M: 'static>(
     right_bg: Color,
     stroke: Color,
 ) -> Element<M> {
-    Canvas::new(
-        Size::new(SEP_WIDTH.logical_px(), BAR_HEIGHT.logical_px()),
-        move |p| {
-            let w = SEP_WIDTH;
-            let h = BAR_HEIGHT;
-            fill_poly(p, left_bg, &[(-0.3, 0.0), (w + 0.3, 0.0), (-0.3, h)]);
-            fill_poly(p, right_bg, &[(w + 0.3, 0.0), (w + 0.3, h), (-0.3, h)]);
-            let mut pb = PathBuilder::new();
-            pb.move_to(0.6.logical_px(), (h - 0.4).logical_px())
-                .line_to((w - 0.6).logical_px(), 0.4.logical_px());
-            p.stroke_path(&pb, 1.1.logical_px(), stroke);
-        },
-    )
+    canvas(Size::new(px(SEP_WIDTH), px(BAR_HEIGHT)), move |p| {
+        let w = SEP_WIDTH;
+        let h = BAR_HEIGHT;
+        fill_poly(p, left_bg, &[(-0.3, 0.0), (w + 0.3, 0.0), (-0.3, h)]);
+        fill_poly(p, right_bg, &[(w + 0.3, 0.0), (w + 0.3, h), (-0.3, h)]);
+        let mut pb = PathBuilder::new();
+        pb.move_to(px(0.6), px(h - 0.4))
+            .line_to(px(w - 0.6), px(0.4));
+        p.stroke_path(&pb, px(1.1), stroke);
+    })
     .cache_key((key, left_bg, right_bg, stroke))
     .key(key)
     .into()
@@ -87,15 +83,7 @@ fn draw_separator(p: &mut Painter<'_>, shape: SepShape, fg: Color, bg: Color, h:
     let mid_y = h * 0.5;
 
     if bg.a > 0 {
-        p.fill_rect(
-            Bounds::new(
-                0.logical_px(),
-                0.logical_px(),
-                w.logical_px(),
-                h.logical_px(),
-            ),
-            bg,
-        );
+        p.fill_rect(Bounds::new(px(0.0), px(0.0), px(w), px(h)), bg);
     }
 
     match shape {
@@ -141,22 +129,22 @@ fn draw_separator(p: &mut Painter<'_>, shape: SepShape, fg: Color, bg: Color, h:
         }
         SepShape::SlashRThin => {
             let mut pb = PathBuilder::new();
-            pb.move_to(0.6.logical_px(), (h - 0.4).logical_px())
-                .line_to((w - 0.6).logical_px(), 0.4.logical_px());
-            p.stroke_path(&pb, 1.1.logical_px(), fg);
+            pb.move_to(px(0.6), px(h - 0.4))
+                .line_to(px(w - 0.6), px(0.4));
+            p.stroke_path(&pb, px(1.1), fg);
         }
         SepShape::SlashLThin => {
             let mut pb = PathBuilder::new();
-            pb.move_to(0.6.logical_px(), 0.4.logical_px())
-                .line_to((w - 0.6).logical_px(), (h - 0.4).logical_px());
-            p.stroke_path(&pb, 1.1.logical_px(), fg);
+            pb.move_to(px(0.6), px(0.4))
+                .line_to(px(w - 0.6), px(h - 0.4));
+            p.stroke_path(&pb, px(1.1), fg);
         }
         SepShape::ArrowLThin => {
             let mut pb = PathBuilder::new();
-            pb.move_to((w - 0.6).logical_px(), 0.6.logical_px())
-                .line_to(1.2.logical_px(), mid_y.logical_px())
-                .line_to((w - 0.6).logical_px(), (h - 0.6).logical_px());
-            p.stroke_path(&pb, 1.15.logical_px(), fg);
+            pb.move_to(px(w - 0.6), px(0.6))
+                .line_to(px(1.2), px(mid_y))
+                .line_to(px(w - 0.6), px(h - 0.6));
+            p.stroke_path(&pb, px(1.15), fg);
         }
     }
 }
@@ -166,9 +154,9 @@ fn fill_poly(p: &mut Painter<'_>, color: Color, pts: &[(f32, f32)]) {
         return;
     };
     let mut pb = PathBuilder::new();
-    pb.move_to(first.0.logical_px(), first.1.logical_px());
+    pb.move_to(px(first.0), px(first.1));
     for &(x, y) in rest {
-        pb.line_to(x.logical_px(), y.logical_px());
+        pb.line_to(px(x), px(y));
     }
     pb.close();
     p.fill_path(&pb, color);

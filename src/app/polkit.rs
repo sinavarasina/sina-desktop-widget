@@ -143,7 +143,7 @@ impl PolkitChallenge {
                 .map_or(0, |s| s.chars().count());
             prefix_chars * "•".len()
         };
-        let metrics = ctx.measure_text_cursor(&display, &font_ui(), 11.5.logical_px(), cursor_byte);
+        let metrics = ctx.measure_text_cursor(&display, &font_ui(), px(11.5), cursor_byte);
         self.cursor_x = metrics.cursor_x.get();
     }
 }

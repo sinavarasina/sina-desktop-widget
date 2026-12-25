@@ -70,7 +70,7 @@ fn collect_visible_cards(
     (&items[start..end], body_height)
 }
 
-pub fn build_notification_center_surface(state: &State) -> Surface<Msg> {
+pub fn build_notification_center_surface(state: &State) -> LayerSurface<Msg> {
     let ease = state.notifications.center_progress();
 
     let start = state.notifications.scroll_index.min(max_notif_scroll_index(
@@ -80,52 +80,51 @@ pub fn build_notification_center_surface(state: &State) -> Surface<Msg> {
     let (visible_slice, body_height) =
         collect_visible_cards(&state.notifications.items, start, state.screen_height);
 
-    let mut list_col = column()
-        .size((Length::Fill, body_height.logical_px()))
-        .gap(CARD_GAP.logical_px())
-        .padding(6.logical_px())
+    let list_col = column()
+        .size((Length::Fill, px(body_height)))
+        .gap(px(CARD_GAP))
+        .padding(px(6.0))
         .clip(true)
-        .on_scroll(|sc| Some(Msg::NotifCenterScroll(sc)));
-
-    if visible_slice.is_empty() {
-        list_col = list_col.child(
-            row()
-                .size((Length::Fill, 48.logical_px()))
-                .align(Align::Center)
-                .padding((0.logical_px(), 10.logical_px()))
-                .child(
-                    Text::new("No notifications")
-                        .font(font_ui())
-                        .font_size(12.logical_px())
-                        .color(OVERLAY0),
-                ),
-        );
-    } else {
-        for item in visible_slice {
-            list_col = list_col.child(build_notification_card(state, item));
-        }
-    }
+        .on_scroll(|sc| Some(Msg::NotifCenterScroll(sc)))
+        .apply(|col| {
+            if visible_slice.is_empty() {
+                col.child(
+                    row()
+                        .size((Length::Fill, px(48.0)))
+                        .align(Align::Center)
+                        .padding((px(0.0), px(10.0)))
+                        .child(
+                            text("No notifications")
+                                .font(font_ui())
+                                .font_size(px(12.0))
+                                .color(OVERLAY0),
+                        ),
+                )
+            } else {
+                col.children(
+                    visible_slice
+                        .iter()
+                        .map(|item| build_notification_card(state, item)),
+                )
+            }
+        });
 
     let full_height = HEADER_HEIGHT + 1.0 + body_height;
     let animated_height = (full_height * ease).max(1.0);
     let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
 
     let card_inner = column()
-        .size((NOTIF_CENTER_WIDTH.logical_px(), full_height.logical_px()))
+        .size((px(NOTIF_CENTER_WIDTH), px(full_height)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(build_header(state))
-        .child(
-            Container::new()
-                .size((Length::Fill, 1.logical_px()))
-                .fill(SURFACE1),
-        )
+        .child(container().size((Length::Fill, px(1.0))).fill(SURFACE1))
         .child(list_col);
 
     let animated_card = stack()
         .key("notification-center-box")
-        .position(Position::absolute(8.logical_px(), animated_y.logical_px()))
-        .size((NOTIF_CENTER_WIDTH.logical_px(), animated_height.logical_px()))
+        .position(Position::absolute(px(8.0), px(animated_y)))
+        .size((px(NOTIF_CENTER_WIDTH), px(animated_height)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(card_inner);
@@ -136,7 +135,7 @@ pub fn build_notification_center_surface(state: &State) -> Surface<Msg> {
         .on_pointer_down(|_| Some(Msg::CloseNotificationCenter))
         .child(animated_card);
 
-    Surface::floating("bar-notification-center", Output::Primary)
+    LayerSurface::floating("bar-notification-center", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)

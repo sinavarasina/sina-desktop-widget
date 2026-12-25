@@ -23,29 +23,28 @@ use workspaces::build_workspaces;
 pub fn build_left_modules(state: &State) -> Container<Msg> {
     let w = &state.config.widgets;
     let layout = state.layout();
-    let mut left_row = row()
+
+    row()
         .key("modules-left")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
-        .align(Align::Center);
-
-    if w.show_logo {
-        left_row = left_row.child(build_logo(state));
-    }
-
-    if w.show_sysinfo && layout.show_sysinfo {
-        left_row = left_row.child(build_sysinfo(state));
-    } else if w.show_logo {
-        left_row = left_row.child(separator(
-            "sep-l-logo-r",
-            SepShape::ArrowR,
-            CRUST,
-            Color::TRANSPARENT,
-        ));
-    }
-
-    if w.show_workspaces {
-        left_row = left_row
-            .child(separator(
+        .size((Length::Auto, px(BAR_HEIGHT)))
+        .align(Align::Center)
+        .child_if(w.show_logo, || build_logo(state))
+        .apply(|r| {
+            if w.show_sysinfo && layout.show_sysinfo {
+                r.child(build_sysinfo(state))
+            } else if w.show_logo {
+                r.child(separator(
+                    "sep-l-logo-r",
+                    SepShape::ArrowR,
+                    CRUST,
+                    Color::TRANSPARENT,
+                ))
+            } else {
+                r
+            }
+        })
+        .when(w.show_workspaces, |r| {
+            r.child(separator(
                 "sep-l-sys-l",
                 SepShape::CurveL,
                 MANTLE,
@@ -57,12 +56,10 @@ pub fn build_left_modules(state: &State) -> Container<Msg> {
                 SepShape::SlashR,
                 MANTLE,
                 Color::TRANSPARENT,
-            ));
-    }
-
-    if w.show_window_info && layout.show_window_title {
-        left_row = left_row
-            .child(separator(
+            ))
+        })
+        .when(w.show_window_info && layout.show_window_title, |r| {
+            r.child(separator(
                 "sep-l-5",
                 SepShape::SlashRThin,
                 SURFACE0,
@@ -74,29 +71,27 @@ pub fn build_left_modules(state: &State) -> Container<Msg> {
                 CRUST,
                 Color::TRANSPARENT,
             ))
-            .child(build_window_scroll(state));
-        if layout.show_window_category {
-            left_row = left_row.child(build_window_info(state));
-        } else {
-            left_row = left_row.child(separator(
-                "sep-l-7-compact",
-                SepShape::SlashR,
-                CRUST,
-                Color::TRANSPARENT,
-            ));
-        }
-    }
-
-    if w.show_notifications {
-        left_row = left_row
-            .child(separator(
+            .child(build_window_scroll(state))
+            .apply(|r| {
+                if layout.show_window_category {
+                    r.child(build_window_info(state))
+                } else {
+                    r.child(separator(
+                        "sep-l-7-compact",
+                        SepShape::SlashR,
+                        CRUST,
+                        Color::TRANSPARENT,
+                    ))
+                }
+            })
+        })
+        .when(w.show_notifications, |r| {
+            r.child(separator(
                 "sep-l-8",
                 SepShape::SlashRThin,
                 SURFACE0,
                 Color::TRANSPARENT,
             ))
-            .child(build_notification_segment(state));
-    }
-
-    left_row
+            .child(build_notification_segment(state))
+        })
 }

@@ -29,26 +29,26 @@ pub fn build_control_box(state: &State) -> Element<Msg> {
         // ImageFit::Cover resolves to a rect larger than the box for non-1:1 art (centered
         // overflow, unclipped); `.clip(true)` keeps the spill inside the square frame.
         stack()
-            .size((ART_POPUP_SIZE.logical_px(), ART_POPUP_SIZE.logical_px()))
+            .size((px(ART_POPUP_SIZE), px(ART_POPUP_SIZE)))
             .clip(true)
             .child(
-                Image::new(img)
-                    .size((ART_POPUP_SIZE.logical_px(), ART_POPUP_SIZE.logical_px()))
+                image(img)
+                    .size((px(ART_POPUP_SIZE), px(ART_POPUP_SIZE)))
                     .fit(ImageFit::Cover),
             )
             .into()
     } else {
         stack()
-            .size((ART_POPUP_SIZE.logical_px(), ART_POPUP_SIZE.logical_px()))
+            .size((px(ART_POPUP_SIZE), px(ART_POPUP_SIZE)))
             .fill(MANTLE)
-            .border(1.logical_px(), SURFACE0)
+            .border(px(1.0), SURFACE0)
             .child(
-                Text::new("\u{f001}")
+                text("\u{f001}")
                     .font(font_ui())
-                    .font_size(20.logical_px())
+                    .font_size(px(20.0))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(MAUVE)
-                    .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                    .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                     .anchor(ElementAnchor::Center),
             )
             .into()
@@ -63,8 +63,8 @@ pub fn build_control_box(state: &State) -> Element<Msg> {
     };
 
     let controls_row = row()
-        .size((Length::Auto, 22.logical_px()))
-        .gap(12.logical_px())
+        .size((Length::Auto, px(22.0)))
+        .gap(px(12.0))
         .align(Align::Center)
         .child(icon_btn(
             "mpris-btn-shuffle",
@@ -139,19 +139,19 @@ pub fn build_control_box(state: &State) -> Element<Msg> {
     );
 
     let right_col = column()
-        .size((META_TEXT_WIDTH.logical_px(), Length::Auto))
-        .gap(4.logical_px())
+        .size((px(META_TEXT_WIDTH), Length::Auto))
+        .gap(px(4.0))
         .child(title_line)
         .child(sub_line)
         .child(controls_row);
 
     row()
         .key("mpris-control-box")
-        .size((MPRIS_POPUP_WIDTH.logical_px(), Length::Auto))
+        .size((px(MPRIS_POPUP_WIDTH), Length::Auto))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .padding((10.logical_px(), 12.logical_px()))
-        .gap(12.logical_px())
+        .border(px(1.0), SURFACE1)
+        .padding((px(10.0), px(12.0)))
+        .gap(px(12.0))
         .align(Align::Center)
         .child(art_elem)
         .child(right_col)
@@ -161,7 +161,7 @@ pub fn build_control_box(state: &State) -> Element<Msg> {
 #[allow(clippy::too_many_arguments)]
 fn build_popup_marquee_line(
     key: &'static str,
-    text: &str,
+    content: &str,
     measured_w: f32,
     scroll_px: f32,
     overflows: bool,
@@ -173,42 +173,38 @@ fn build_popup_marquee_line(
     // Keep `Text` content constant across frames so `TextEngine::buffer_cache` and GPU
     // `resolve_text_quad` achieve 100% cache hits (eliminating CJK fallback reshapes & stutter).
     let make_text = |s: &str, x: f32| {
-        Text::new(s.to_owned())
+        text(s.to_owned())
             .font(font.clone())
-            .font_size(font_size.logical_px())
+            .font_size(px(font_size))
             .color(color)
-            .position(Position::absolute(x.logical_px(), 0.logical_px()))
+            .position(Position::absolute(px(x), px(0.0)))
     };
 
-    let mut line = stack()
+    stack()
         .key(key)
-        .size((META_TEXT_WIDTH.logical_px(), line_h.logical_px()))
-        .clip(true);
-
-    if !overflows {
-        line = line.child(make_text(text, 0.0));
-    } else {
-        let cycle = measured_w + MPRIS_MARQUEE_GAP_PX;
-        let x1 = -scroll_px;
-        let dot_x = measured_w + MPRIS_MARQUEE_GAP_PX * 0.5 - scroll_px;
-        let x2 = cycle - scroll_px;
-        line = line
-            .child(make_text(text, x1))
-            .child(
-                Text::new("\u{2022}")
-                    .font(font_ui())
-                    .font_size((font_size - 1.5).max(8.0).logical_px())
-                    .color(OVERLAY0)
-                    .position(Position::absolute(
-                        dot_x.logical_px(),
-                        (line_h * 0.5).logical_px(),
-                    ))
-                    .anchor(ElementAnchor::Center),
-            )
-            .child(make_text(text, x2));
-    }
-
-    line.into()
+        .size((px(META_TEXT_WIDTH), px(line_h)))
+        .clip(true)
+        .apply(|line| {
+            if !overflows {
+                line.child(make_text(content, 0.0))
+            } else {
+                let cycle = measured_w + MPRIS_MARQUEE_GAP_PX;
+                let x1 = -scroll_px;
+                let dot_x = measured_w + MPRIS_MARQUEE_GAP_PX * 0.5 - scroll_px;
+                let x2 = cycle - scroll_px;
+                line.child(make_text(content, x1))
+                    .child(
+                        text("\u{2022}")
+                            .font(font_ui())
+                            .font_size(px((font_size - 1.5).max(8.0)))
+                            .color(OVERLAY0)
+                            .position(Position::absolute(px(dot_x), px(line_h * 0.5)))
+                            .anchor(ElementAnchor::Center),
+                    )
+                    .child(make_text(content, x2))
+            }
+        })
+        .into()
 }
 
 fn icon_btn(
@@ -228,18 +224,18 @@ fn icon_btn(
     };
     stack()
         .key(key)
-        .size((18.logical_px(), 18.logical_px()))
+        .size((px(18.0), px(18.0)))
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(Msg::MprisAction(action))
         .child(
-            Text::new(glyph)
+            text(glyph)
                 .font(font_ui())
-                .font_size(13.logical_px())
+                .font_size(px(13.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(fg)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         )
         .into()

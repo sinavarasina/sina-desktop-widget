@@ -163,7 +163,7 @@ impl YukiSpriteAssets {
 
         let make_mouth_sheet = |asset: ImageAsset| {
             SpriteSheet::new(asset)
-                .frame_size(spec.mouth_w.logical_px().ceil_u32().max(1), spec.mouth_h.logical_px().ceil_u32().max(1))
+                .frame_size(px(spec.mouth_w).ceil_u32().max(1), px(spec.mouth_h).ceil_u32().max(1))
                 .timed_animation(
                     "react",
                     [
@@ -182,7 +182,7 @@ impl YukiSpriteAssets {
         };
 
         let eye_forward = SpriteSheet::new(eye_fwd_asset)
-            .frame_size(spec.eye_w.logical_px().ceil_u32().max(1), spec.eye_h.logical_px().ceil_u32().max(1))
+            .frame_size(px(spec.eye_w).ceil_u32().max(1), px(spec.eye_h).ceil_u32().max(1))
             .timed_animation(
                 "blink",
                 [
@@ -195,7 +195,7 @@ impl YukiSpriteAssets {
             );
 
         let eye_glance = SpriteSheet::new(eye_glc_asset)
-            .frame_size(spec.eye_w.logical_px().ceil_u32().max(1), spec.eye_h.logical_px().ceil_u32().max(1))
+            .frame_size(px(spec.eye_w).ceil_u32().max(1), px(spec.eye_h).ceil_u32().max(1))
             .timed_animation(
                 "blink",
                 [

@@ -82,7 +82,7 @@ pub fn build_popup_surface(
     state: &State,
     spec: PopupShellSpec,
     content: Element<Msg>,
-) -> Surface<Msg> {
+) -> LayerSurface<Msg> {
     let ease = spec.progress.clamp(0.0, 1.0);
     let animated_h = (spec.full_height * ease).max(1.0);
     let slide_offset = (1.0 - ease) * -14.0;
@@ -92,11 +92,8 @@ pub fn build_popup_surface(
 
     let animated_box = stack()
         .key(spec.box_key)
-        .position(Position::absolute(
-            clamped_x.logical_px(),
-            animated_y.logical_px(),
-        ))
-        .size((spec.width.logical_px(), animated_h.logical_px()))
+        .position(Position::absolute(px(clamped_x), px(animated_y)))
+        .size((px(spec.width), px(animated_h)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(content);
@@ -109,7 +106,7 @@ pub fn build_popup_surface(
         .child(animated_box);
 
     let close_esc = spec.close_msg;
-    Surface::floating(spec.surface_name, Output::Primary)
+    LayerSurface::floating(spec.surface_name, Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -124,7 +121,7 @@ pub fn build_popup_surface(
 /// Standard sharp `0px` Catppuccin Mocha card container (`CRUST` fill + `1px SURFACE1` border).
 pub fn sharp_card_column(width: f32, height: Length) -> Container<Msg> {
     column()
-        .size((width.logical_px(), height))
+        .size((px(width), height))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
 }

@@ -284,13 +284,13 @@ pub fn build_routing_card(state: &State) -> (Element<Msg>, f32) {
     if rows.is_empty() {
         rows.push(
             row()
-                .size((CONTENT_W.logical_px(), ITEM_H.logical_px()))
-                .padding((0.logical_px(), 6.logical_px()))
+                .size((px(CONTENT_W), px(ITEM_H)))
+                .padding((px(0.0), px(6.0)))
                 .align(Align::Center)
                 .child(
-                    Text::new("No routing options")
+                    text("No routing options")
                         .font(font_ui())
-                        .font_size(10.logical_px())
+                        .font_size(px(10.0))
                         .color(OVERLAY0),
                 )
                 .into(),
@@ -298,40 +298,31 @@ pub fn build_routing_card(state: &State) -> (Element<Msg>, f32) {
     }
 
     let list_col = column()
-        .size((CONTENT_W.logical_px(), content_h.logical_px()))
-        .gap(ROW_GAP.logical_px())
-        .position(Position::absolute(0.logical_px(), (-scroll_y).logical_px()))
+        .size((px(CONTENT_W), px(content_h)))
+        .gap(px(ROW_GAP))
+        .position(Position::absolute(px(0.0), px(-scroll_y)))
         .children(rows);
 
-    let mut viewport = stack()
-        .position(Position::absolute(
-            CARD_PAD.logical_px(),
-            CARD_PAD.logical_px(),
-        ))
-        .size((inner_w.logical_px(), view_h.logical_px()))
+    let viewport = stack()
+        .position(Position::absolute(px(CARD_PAD), px(CARD_PAD)))
+        .size((px(inner_w), px(view_h)))
         .child(
             stack()
-                .size((CONTENT_W.logical_px(), view_h.logical_px()))
+                .size((px(CONTENT_W), px(view_h)))
                 .clip(true)
                 .on_scroll(|sc| Some(Msg::MixerRoutingScroll(sc)))
                 .child(list_col),
-        );
-
-    if max_scroll > 0.5 {
-        viewport = viewport.child(build_scrollbar_thumb(
-            inner_w - 2.0,
-            view_h,
-            content_h,
-            scroll_y,
-        ));
-    }
+        )
+        .child_if(max_scroll > 0.5, || {
+            build_scrollbar_thumb(inner_w - 2.0, view_h, content_h, scroll_y)
+        });
 
     let card_h = view_h + CARD_PAD * 2.0;
     let card = stack()
         .key("mixer-routing-card")
-        .size((MIXER_POPUP_WIDTH.logical_px(), card_h.logical_px()))
+        .size((px(MIXER_POPUP_WIDTH), px(card_h)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(viewport)
         .into();
 
@@ -341,25 +332,17 @@ pub fn build_routing_card(state: &State) -> (Element<Msg>, f32) {
 fn subsection_header(key: &'static str, title: &'static str) -> Element<Msg> {
     row()
         .key(key)
-        .size((CONTENT_W.logical_px(), SUBSECTION_H.logical_px()))
-        .gap(6.logical_px())
+        .size((px(CONTENT_W), px(SUBSECTION_H)))
+        .gap(px(6.0))
         .align(Align::Center)
+        .child(container().size((px(2.0), px(9.0))).fill(MAUVE))
         .child(
-            Container::new()
-                .size((2.logical_px(), 9.logical_px()))
-                .fill(MAUVE),
-        )
-        .child(
-            Text::new(title)
+            text(title)
                 .font(font_ui_semibold())
-                .font_size(8.5.logical_px())
+                .font_size(px(8.5))
                 .color(MAUVE),
         )
-        .child(
-            Container::new()
-                .size((Length::Fill, 1.logical_px()))
-                .fill(SURFACE0),
-        )
+        .child(container().size((Length::Fill, px(1.0))).fill(SURFACE0))
         .into()
 }
 
@@ -396,80 +379,70 @@ fn build_select_row(
     let max_chars = if badge.is_some() { 26 } else { 36 };
     let label_text = marquee_slice(label, max_chars, state.audio_ui.marquee_tick);
 
-    let mut item = stack()
+    stack()
         .key(key)
-        .size((CONTENT_W.logical_px(), ITEM_H.logical_px()))
+        .size((px(CONTENT_W), px(ITEM_H)))
         .fill(bg)
         .border_sides(if active {
             BorderSides::per_side(
-                Border::new(1.logical_px(), MAUVE),
-                Border::new(1.logical_px(), MAUVE),
-                Border::new(1.logical_px(), MAUVE),
-                Border::new(2.logical_px(), MAUVE),
+                Border::new(px(1.0), MAUVE),
+                Border::new(px(1.0), MAUVE),
+                Border::new(px(1.0), MAUVE),
+                Border::new(px(2.0), MAUVE),
             )
         } else {
-            BorderSides::all(Border::new(1.logical_px(), border))
+            BorderSides::all(Border::new(px(1.0), border))
         })
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(on_click)
         .child(
-            Text::new(icon)
+            text(icon)
                 .font(font_ui())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if active { MAUVE } else { fg })
-                .position(Position::absolute(
-                    9.logical_px(),
-                    (ITEM_H * 0.5).logical_px(),
-                ))
+                .position(Position::absolute(px(9.0), px(ITEM_H * 0.5)))
                 .anchor(ElementAnchor::CenterLeft),
         )
         .child(
-            Text::new(label_text)
+            text(label_text)
                 .font(if active {
                     font_ui_semibold()
                 } else {
                     font_ui()
                 })
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(fg)
-                .position(Position::absolute(
-                    26.logical_px(),
-                    (ITEM_H * 0.5).logical_px(),
-                ))
+                .position(Position::absolute(px(26.0), px(ITEM_H * 0.5)))
                 .anchor(ElementAnchor::CenterLeft),
-        );
-
-    if let Some(tag) = badge {
-        item = item.child(
-            Text::new(tag)
-                .font(font_ui())
-                .font_size(8.5.logical_px())
-                .color(OVERLAY0)
-                .position(Position::absolute(
-                    (CONTENT_W - 8.0).logical_px(),
-                    (ITEM_H * 0.5).logical_px(),
-                ))
-                .anchor(ElementAnchor::CenterRight),
-        );
-    } else if active {
-        item = item.child(
-            Text::new("\u{f00c}")
-                .font(font_ui())
-                .font_size(9.logical_px())
-                .bounds_mode(TextBoundsMode::Optical)
-                .color(MAUVE)
-                .position(Position::absolute(
-                    (CONTENT_W - 8.0).logical_px(),
-                    (ITEM_H * 0.5).logical_px(),
-                ))
-                .anchor(ElementAnchor::CenterRight),
-        );
-    }
-
-    item.into()
+        )
+        .apply(|item| {
+            if let Some(tag) = badge {
+                item.child(
+                    text(tag)
+                        .font(font_ui())
+                        .font_size(px(8.5))
+                        .color(OVERLAY0)
+                        .position(Position::absolute(px(CONTENT_W - 8.0), px(ITEM_H * 0.5)))
+                        .anchor(ElementAnchor::CenterRight),
+                )
+            } else if active {
+                item.child(
+                    text("\u{f00c}")
+                        .font(font_ui())
+                        .font_size(px(9.0))
+                        .bounds_mode(TextBoundsMode::Optical)
+                        .color(MAUVE)
+                        .position(Position::absolute(px(CONTENT_W - 8.0), px(ITEM_H * 0.5)))
+                        .anchor(ElementAnchor::CenterRight),
+                )
+            } else {
+                item
+            }
+        })
+        .into()
 }
 
 fn build_profile_trigger(state: &State, active_desc: &str) -> Element<Msg> {
@@ -483,14 +456,14 @@ fn build_profile_trigger(state: &State, active_desc: &str) -> Element<Msg> {
     } else {
         SURFACE0
     };
-    let text = marquee_slice(active_desc, 34, state.audio_ui.marquee_tick);
+    let desc_text = marquee_slice(active_desc, 34, state.audio_ui.marquee_tick);
 
     row()
         .key("mixer-profile-toggle")
-        .size((CONTENT_W.logical_px(), ITEM_H.logical_px()))
+        .size((px(CONTENT_W), px(ITEM_H)))
         .fill(if open || hovered { SURFACE0 } else { MANTLE })
-        .border(1.logical_px(), border)
-        .padding((0.logical_px(), 8.logical_px()))
+        .border(px(1.0), border)
+        .padding((px(0.0), px(8.0)))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
         .cursor(CursorShape::Pointer)
@@ -498,15 +471,15 @@ fn build_profile_trigger(state: &State, active_desc: &str) -> Element<Msg> {
         .on_leave(Msg::Leave(HoverTarget::MixerProfileToggle))
         .on_click(Msg::MixerToggleProfiles)
         .child(
-            Text::new(text)
+            text(desc_text)
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(if open { MAUVE } else { TEXT }),
         )
         .child(
-            Text::new(caret)
+            text(caret)
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if open { MAUVE } else { SUBTEXT1 }),
         )
@@ -522,64 +495,61 @@ fn build_profile_options(
     let block_h = (profiles.len() as f32) * PROFILE_OPT_H
         + (profiles.len().saturating_sub(1) as f32) * OPT_GAP;
 
-    let mut col = column()
+    column()
         .key("mixer-profile-options")
-        .size((CONTENT_W.logical_px(), block_h.logical_px()))
-        .gap(OPT_GAP.logical_px());
+        .size((px(CONTENT_W), px(block_h)))
+        .gap(px(OPT_GAP))
+        .children(profiles.iter().enumerate().map(|(idx, prof)| {
+            let target = HoverTarget::MixerProfile(idx);
+            let hovered = state.hovered == target;
+            let selected = prof.name == active_name;
+            let label = if prof.description.is_empty() {
+                prof.name.as_str()
+            } else {
+                prof.description.as_str()
+            };
+            let display = marquee_slice(label, 36, state.audio_ui.marquee_tick);
+            let bg = if selected || hovered { SURFACE0 } else { CRUST };
+            let border = if selected {
+                MAUVE
+            } else if hovered {
+                SURFACE1
+            } else {
+                SURFACE0
+            };
 
-    for (idx, prof) in profiles.iter().enumerate() {
-        let target = HoverTarget::MixerProfile(idx);
-        let hovered = state.hovered == target;
-        let selected = prof.name == active_name;
-        let label = if prof.description.is_empty() {
-            prof.name.as_str()
-        } else {
-            prof.description.as_str()
-        };
-        let display = marquee_slice(label, 36, state.audio_ui.marquee_tick);
-        let bg = if selected || hovered { SURFACE0 } else { CRUST };
-        let border = if selected {
-            MAUVE
-        } else if hovered {
-            SURFACE1
-        } else {
-            SURFACE0
-        };
-
-        let opt = row()
-            .key(("mixer-prof-opt", idx))
-            .size((CONTENT_W.logical_px(), PROFILE_OPT_H.logical_px()))
-            .fill(bg)
-            .border(1.logical_px(), border)
-            .padding((0.logical_px(), 10.logical_px()))
-            .align(Align::Center)
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(target))
-            .on_leave(Msg::Leave(target))
-            .on_click(Msg::MixerSelectProfile {
-                card_id,
-                profile_name: prof.name.clone(),
-            })
-            .child(
-                Text::new(display)
-                    .font(if selected {
-                        font_ui_semibold()
-                    } else {
-                        font_ui()
-                    })
-                    .font_size(9.logical_px())
-                    .color(if selected {
-                        MAUVE
-                    } else if hovered {
-                        TEXT
-                    } else {
-                        SUBTEXT1
-                    }),
-            );
-        col = col.child(opt);
-    }
-
-    col.into()
+            row()
+                .key(("mixer-prof-opt", idx))
+                .size((px(CONTENT_W), px(PROFILE_OPT_H)))
+                .fill(bg)
+                .border(px(1.0), border)
+                .padding((px(0.0), px(10.0)))
+                .align(Align::Center)
+                .cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(target))
+                .on_leave(Msg::Leave(target))
+                .on_click(Msg::MixerSelectProfile {
+                    card_id,
+                    profile_name: prof.name.clone(),
+                })
+                .child(
+                    text(display)
+                        .font(if selected {
+                            font_ui_semibold()
+                        } else {
+                            font_ui()
+                        })
+                        .font_size(px(9.0))
+                        .color(if selected {
+                            MAUVE
+                        } else if hovered {
+                            TEXT
+                        } else {
+                            SUBTEXT1
+                        }),
+                )
+        }))
+        .into()
 }
 
 fn build_balance_row(state: &State) -> Element<Msg> {
@@ -597,38 +567,31 @@ fn build_balance_row(state: &State) -> Element<Msg> {
     let readout = format_balance_short(bal);
     let panned = bal.abs() >= 0.01;
 
-    let mut bar = stack()
-        .position(Position::absolute(0.logical_px(), 6.logical_px()))
-        .size((BALANCE_TRACK_W.logical_px(), 6.logical_px()))
-        .fill(SURFACE0);
-
-    if fill_w >= 1.0 {
-        bar = bar.child(
-            Container::new()
-                .position(Position::absolute(fill_x.logical_px(), 0.logical_px()))
-                .size((fill_w.logical_px(), 6.logical_px()))
-                .fill(BLUE),
+    let bar = stack()
+        .position(Position::absolute(px(0.0), px(6.0)))
+        .size((px(BALANCE_TRACK_W), px(6.0)))
+        .fill(SURFACE0)
+        .child_if(fill_w >= 1.0, || {
+            container()
+                .position(Position::absolute(px(fill_x), px(0.0)))
+                .size((px(fill_w), px(6.0)))
+                .fill(BLUE)
+        })
+        // Center detent tick so `0.0` is unmistakably visible.
+        .child(
+            container()
+                .position(Position::absolute(px(half_w - 0.5), px(0.0)))
+                .size((px(1.0), px(6.0)))
+                .fill(if panned { TEXT } else { MAUVE }),
         );
-    }
-
-    // Center detent tick so `0.0` is unmistakably visible.
-    bar = bar.child(
-        Container::new()
-            .position(Position::absolute(
-                (half_w - 0.5).logical_px(),
-                0.logical_px(),
-            ))
-            .size((1.logical_px(), 6.logical_px()))
-            .fill(if panned { TEXT } else { MAUVE }),
-    );
 
     let track = stack()
         .key("mixer-balance-track")
         .position(Position::absolute(
-            22.logical_px(),
-            ((BALANCE_ROW_H - 18.0) * 0.5).logical_px(),
+            px(22.0),
+            px((BALANCE_ROW_H - 18.0) * 0.5),
         ))
-        .size((BALANCE_TRACK_W.logical_px(), 18.logical_px()))
+        .size((px(BALANCE_TRACK_W), px(18.0)))
         .cursor(CursorShape::EwResize)
         .on_hover(Msg::Hover(HoverTarget::MixerBalanceBar))
         .on_leave(Msg::Leave(HoverTarget::MixerBalanceBar))
@@ -637,41 +600,38 @@ fn build_balance_row(state: &State) -> Element<Msg> {
 
     stack()
         .key("mixer-balance-row")
-        .size((CONTENT_W.logical_px(), BALANCE_ROW_H.logical_px()))
+        .size((px(CONTENT_W), px(BALANCE_ROW_H)))
         .fill(MANTLE)
-        .border(1.logical_px(), if hovered { SURFACE1 } else { SURFACE0 })
+        .border(px(1.0), if hovered { SURFACE1 } else { SURFACE0 })
         .on_scroll(|sc| Some(Msg::MixerBalanceScroll(sc)))
         .child(
-            Text::new("L")
+            text("L")
                 .font(font_ui_semibold())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .color(if bal < -0.01 { BLUE } else { SUBTEXT1 })
-                .position(Position::absolute(
-                    8.logical_px(),
-                    (BALANCE_ROW_H * 0.5).logical_px(),
-                ))
+                .position(Position::absolute(px(8.0), px(BALANCE_ROW_H * 0.5)))
                 .anchor(ElementAnchor::CenterLeft),
         )
         .child(track)
         .child(
-            Text::new("R")
+            text("R")
                 .font(font_ui_semibold())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .color(if bal > 0.01 { BLUE } else { SUBTEXT1 })
                 .position(Position::absolute(
-                    (22.0 + BALANCE_TRACK_W + 6.0).logical_px(),
-                    (BALANCE_ROW_H * 0.5).logical_px(),
+                    px(22.0 + BALANCE_TRACK_W + 6.0),
+                    px(BALANCE_ROW_H * 0.5),
                 ))
                 .anchor(ElementAnchor::CenterLeft),
         )
         .child(
-            Text::new(readout)
+            text(readout)
                 .font(font_ui_semibold())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .color(if panned { BLUE } else { SUBTEXT1 })
                 .position(Position::absolute(
-                    (CONTENT_W - 8.0).logical_px(),
-                    (BALANCE_ROW_H * 0.5).logical_px(),
+                    px(CONTENT_W - 8.0),
+                    px(BALANCE_ROW_H * 0.5),
                 ))
                 .anchor(ElementAnchor::CenterRight),
         )
@@ -686,13 +646,13 @@ fn build_scrollbar_thumb(x: f32, view_h: f32, content_h: f32, scroll_y: f32) -> 
     let thumb_y = (scroll_y / max_scroll) * track_span;
 
     stack()
-        .position(Position::absolute(x.logical_px(), 0.logical_px()))
-        .size((2.logical_px(), view_h.logical_px()))
+        .position(Position::absolute(px(x), px(0.0)))
+        .size((px(2.0), px(view_h)))
         .fill(SURFACE0)
         .child(
-            Container::new()
-                .position(Position::absolute(0.logical_px(), thumb_y.logical_px()))
-                .size((2.logical_px(), thumb_h.logical_px()))
+            container()
+                .position(Position::absolute(px(0.0), px(thumb_y)))
+                .size((px(2.0), px(thumb_h)))
                 .fill(MAUVE),
         )
         .into()

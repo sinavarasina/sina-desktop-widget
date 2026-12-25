@@ -6,7 +6,7 @@ use waywi::prelude::*;
 use crate::app::desktop_sprite::SliceRect;
 use crate::app::state::{Msg, State};
 
-pub fn build_desktop_sprite_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_desktop_sprite_surface(state: &State) -> Option<LayerSurface<Msg>> {
     if !state.config.sprite.desktop_enabled {
         return None;
     }
@@ -31,10 +31,10 @@ pub fn build_desktop_sprite_surface(state: &State) -> Option<Surface<Msg>> {
         let y1 = ((r.y + r.h) * scale).round();
         let w = (x1 - x0).max(1.0);
         let h = (y1 - y0).max(1.0);
-        Image::new(asset)
+        image(asset)
             .key(key)
-            .position(Position::absolute(x0.logical_px(), y0.logical_px()))
-            .size(Size::new(w.logical_px(), h.logical_px()))
+            .position(Position::absolute(px(x0), px(y0)))
+            .size(Size::new(px(w), px(h)))
             .filter(ImageFilter::Bicubic)
             .opacity(alpha)
     };
@@ -46,17 +46,12 @@ pub fn build_desktop_sprite_surface(state: &State) -> Option<Surface<Msg>> {
     };
 
     Some(
-        Surface::floating("desktop-yuki-sprite", Output::All)
+        LayerSurface::floating("desktop-yuki-sprite", Output::All)
             .layer(Layer::Bottom)
             .ignore_exclusive_zone()
             .anchor(Anchor::BOTTOM | Anchor::RIGHT)
-            .margin(Edges::new(
-                0.logical_px(),
-                margin_right.logical_px(),
-                0.logical_px(),
-                0.logical_px(),
-            ))
-            .size(Size::new(sprite_w.logical_px(), sprite_h.logical_px()))
+            .margin(Edges::new(px(0.0), px(margin_right), px(0.0), px(0.0)))
+            .size(Size::new(px(sprite_w), px(sprite_h)))
             .input_mode(InputMode::PassThrough)
             .keyboard_interactivity(KeyboardInteractivity::None)
             .buffer_retention(retention)
@@ -64,7 +59,7 @@ pub fn build_desktop_sprite_surface(state: &State) -> Option<Surface<Msg>> {
             .child(
                 stack()
                     .key(("desktop-yuki-pose", state.desktop_sprite.active_idx))
-                    .size((sprite_w.logical_px(), sprite_h.logical_px()))
+                    .size((px(sprite_w), px(sprite_h)))
                     .child(slice_el("yuki-d-top", assets.top_hair, geom.top_hair))
                     .child(slice_el("yuki-d-eyes", eye_asset, geom.eyes))
                     .child(slice_el("yuki-d-mouth", mouth_asset, geom.mouth))

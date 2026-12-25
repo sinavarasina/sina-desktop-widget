@@ -12,8 +12,8 @@ use super::support::{settle_ui_anims, synthetic_rt};
 
 fn ptr_ev(x: f32, y: f32, button: Option<MouseButton>) -> PointerEvent {
     PointerEvent {
-        position: Point::new(x.logical_px(), y.logical_px()),
-        local_position: Point::new(x.logical_px(), y.logical_px()),
+        position: Point::new(px(x), px(y)),
+        local_position: Point::new(px(x), px(y)),
         button,
         modifiers: Modifiers::empty(),
     }
@@ -44,8 +44,8 @@ fn stylus_ev(
         hardware_serial: 0x1234,
         hardware_id_wacom: 0,
         kind,
-        position: Point::new(x.logical_px(), y.logical_px()),
-        local_position: Point::new(x.logical_px(), y.logical_px()),
+        position: Point::new(px(x), px(y)),
+        local_position: Point::new(px(x), px(y)),
         axes: TabletToolAxes {
             pressure,
             ..TabletToolAxes::default()
@@ -275,8 +275,8 @@ fn annotate_mouse_tablet_pressure_eraser_split_undo_redo_and_memory_free() {
     rt.enqueue(Msg::AnnotateTouch(TouchEvent {
         id: 1,
         phase: TouchPhase::Down,
-        position: Point::new(150.logical_px(), 400.logical_px()),
-        local_position: Point::new(150.logical_px(), 400.logical_px()),
+        position: Point::new(px(150.0), px(400.0)),
+        local_position: Point::new(px(150.0), px(400.0)),
         shape: None,
         orientation: None,
         modifiers: Modifiers::empty(),
@@ -284,8 +284,8 @@ fn annotate_mouse_tablet_pressure_eraser_split_undo_redo_and_memory_free() {
     rt.enqueue(Msg::AnnotateTouch(TouchEvent {
         id: 1,
         phase: TouchPhase::Move,
-        position: Point::new(210.logical_px(), 420.logical_px()),
-        local_position: Point::new(210.logical_px(), 420.logical_px()),
+        position: Point::new(px(210.0), px(420.0)),
+        local_position: Point::new(px(210.0), px(420.0)),
         shape: None,
         orientation: None,
         modifiers: Modifiers::empty(),
@@ -293,8 +293,8 @@ fn annotate_mouse_tablet_pressure_eraser_split_undo_redo_and_memory_free() {
     rt.enqueue(Msg::AnnotateTouch(TouchEvent {
         id: 1,
         phase: TouchPhase::Up,
-        position: Point::new(210.logical_px(), 420.logical_px()),
-        local_position: Point::new(210.logical_px(), 420.logical_px()),
+        position: Point::new(px(210.0), px(420.0)),
+        local_position: Point::new(px(210.0), px(420.0)),
         shape: None,
         orientation: None,
         modifiers: Modifiers::empty(),

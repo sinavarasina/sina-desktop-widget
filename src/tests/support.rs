@@ -19,7 +19,7 @@ pub fn synthetic_rt() -> HeadlessRuntime<SinaDesktopWidget> {
         vec![OutputInfo {
             id: OutputId(1),
             name: Some(String::from("eDP-1")),
-            logical_size: LogicalSize::new(1920.logical_px(), 1080.logical_px()),
+            logical_size: LogicalSize::new(px(1920.0), px(1080.0)),
             ..OutputInfo::default()
         }],
         RendererPreference::Software,

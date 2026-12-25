@@ -607,7 +607,7 @@ impl ZoomState {
         Transform::identity()
             .pivot(0.0, 0.0)
             .scale(z)
-            .translate(tx.logical_px(), ty.logical_px())
+            .translate(px(tx), px(ty))
     }
 
     #[must_use]

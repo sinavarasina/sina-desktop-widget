@@ -25,8 +25,8 @@ pub fn build_mpris(state: &State) -> Element<Msg> {
             SURFACE1
         };
 
-        let spinning_img = Image::new(img)
-            .size((MPRIS_ART_SIZE.logical_px(), MPRIS_ART_SIZE.logical_px()))
+        let spinning_img = image(img)
+            .size((px(MPRIS_ART_SIZE), px(MPRIS_ART_SIZE)))
             .fit(ImageFit::Cover)
             .transform(
                 Transform::identity()
@@ -35,29 +35,29 @@ pub fn build_mpris(state: &State) -> Element<Msg> {
             );
 
         let circular_art = stack()
-            .size((MPRIS_ART_SIZE.logical_px(), MPRIS_ART_SIZE.logical_px()))
-            .corner_radius(radius.logical_px())
+            .size((px(MPRIS_ART_SIZE), px(MPRIS_ART_SIZE)))
+            .corner_radius(px(radius))
             .clip(true)
             .child(spinning_img);
 
         // Subtle circular vinyl rim + center spindle dot painted on top of the spinning art.
-        let rim = Container::new()
+        let rim = container()
             .size(Size::fill())
-            .corner_radius(radius.logical_px())
-            .border(1.logical_px(), rim_col);
+            .corner_radius(px(radius))
+            .border(px(1.0), rim_col);
 
-        let spindle = Container::new()
-            .size((4.logical_px(), 4.logical_px()))
+        let spindle = container()
+            .size((px(4.0), px(4.0)))
             .fill(CRUST)
-            .corner_radius(2.logical_px())
-            .border(0.8.logical_px(), SURFACE1)
-            .position(Position::relative_to_parent(50.percent(), 50.percent()))
+            .corner_radius(px(2.0))
+            .border(px(0.8), SURFACE1)
+            .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
             .anchor(ElementAnchor::Center);
 
         stack()
             .key("mpris-vinyl-disc")
-            .position(Position::relative_to_parent(50.percent(), 50.percent()))
-            .size((MPRIS_ART_SIZE.logical_px(), MPRIS_ART_SIZE.logical_px()))
+            .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
+            .size((px(MPRIS_ART_SIZE), px(MPRIS_ART_SIZE)))
             .anchor(ElementAnchor::Center)
             .child(circular_art)
             .child(rim)
@@ -69,25 +69,27 @@ pub fn build_mpris(state: &State) -> Element<Msg> {
         } else {
             OVERLAY0
         };
-        Text::new("\u{f001}")
+        text("\u{f001}")
             .font(font_ui())
-            .font_size(11.logical_px())
+            .font_size(px(11.0))
             .bounds_mode(TextBoundsMode::Optical)
             .color(icon_col)
-            .position(Position::relative_to_parent(50.percent(), 50.percent()))
+            .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
             .anchor(ElementAnchor::Center)
             .into()
     };
 
     let album_box = stack()
         .key("mpris-art-box")
-        .size((24.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(24.0), px(BAR_HEIGHT)))
         .fill(badge_bg)
         .child(album_inner);
 
-    let mut strip = row()
+    let layout = state.layout();
+
+    row()
         .key("mod-mpris")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, px(BAR_HEIGHT)))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::MprisBar))
@@ -106,68 +108,65 @@ pub fn build_mpris(state: &State) -> Element<Msg> {
             SepShape::ArrowR,
             badge_bg,
             Color::TRANSPARENT,
-        ));
+        ))
+        .when(state.mpris.has_active_session() && layout.show_mpris_text, |strip| {
+            let pill_bg = if hovered { SURFACE0 } else { CRUST };
+            let text_w = layout.mpris_bar_text_width;
+            let inner_w = layout.mpris_bar_text_inner_w();
 
-    let layout = state.layout();
-    if state.mpris.has_active_session() && layout.show_mpris_text {
-        let pill_bg = if hovered { SURFACE0 } else { CRUST };
-        let text_w = layout.mpris_bar_text_width;
-        let inner_w = layout.mpris_bar_text_inner_w();
+            let top_line = build_marquee_line(
+                "mpris-bar-top",
+                &state.mpris.bar_top_text,
+                inner_w,
+                state.mpris.bar_top_width_px,
+                state.mpris.bar_top_scroll_px,
+                state.mpris.bar_top_width_px > inner_w + 0.5,
+                font_ui(),
+                9.5,
+                MAUVE,
+            );
+            let bot_line = build_marquee_line(
+                "mpris-bar-bot",
+                &state.mpris.bar_bot_text,
+                inner_w,
+                state.mpris.bar_bot_width_px,
+                state.mpris.bar_bot_scroll_px,
+                state.mpris.bar_bot_width_px > inner_w + 0.5,
+                font_ui_semibold(),
+                10.0,
+                if playing { TEXT } else { SUBTEXT1 },
+            );
 
-        let top_line = build_marquee_line(
-            "mpris-bar-top",
-            &state.mpris.bar_top_text,
-            inner_w,
-            state.mpris.bar_top_width_px,
-            state.mpris.bar_top_scroll_px,
-            state.mpris.bar_top_width_px > inner_w + 0.5,
-            font_ui(),
-            9.5,
-            MAUVE,
-        );
-        let bot_line = build_marquee_line(
-            "mpris-bar-bot",
-            &state.mpris.bar_bot_text,
-            inner_w,
-            state.mpris.bar_bot_width_px,
-            state.mpris.bar_bot_scroll_px,
-            state.mpris.bar_bot_width_px > inner_w + 0.5,
-            font_ui_semibold(),
-            10.0,
-            if playing { TEXT } else { SUBTEXT1 },
-        );
+            let meta_pill = column()
+                .key("mpris-meta-pill")
+                .size((px(text_w), px(BAR_HEIGHT)))
+                .fill(pill_bg)
+                .padding((px(1.0), px(4.0)))
+                .child(top_line)
+                .child(bot_line);
 
-        let meta_pill = column()
-            .key("mpris-meta-pill")
-            .size((text_w.logical_px(), BAR_HEIGHT.logical_px()))
-            .fill(pill_bg)
-            .padding((1.logical_px(), 4.logical_px()))
-            .child(top_line)
-            .child(bot_line);
-
-        strip = strip
-            .child(separator(
-                "sep-mpris-notch",
-                SepShape::CurveL,
-                pill_bg,
-                Color::TRANSPARENT,
-            ))
-            .child(meta_pill)
-            .child(separator(
-                "sep-mpris-r",
-                SepShape::ArrowR,
-                pill_bg,
-                Color::TRANSPARENT,
-            ));
-    }
-
-    strip.into()
+            strip
+                .child(separator(
+                    "sep-mpris-notch",
+                    SepShape::CurveL,
+                    pill_bg,
+                    Color::TRANSPARENT,
+                ))
+                .child(meta_pill)
+                .child(separator(
+                    "sep-mpris-r",
+                    SepShape::ArrowR,
+                    pill_bg,
+                    Color::TRANSPARENT,
+                ))
+        })
+        .into()
 }
 
 #[allow(clippy::too_many_arguments)]
 fn build_marquee_line(
     key: &'static str,
-    text: &str,
+    content: &str,
     inner_w: f32,
     measured_w: f32,
     scroll_px: f32,
@@ -177,41 +176,37 @@ fn build_marquee_line(
     color: Color,
 ) -> Element<Msg> {
     let make_text = |s: &str, x: f32| {
-        Text::new(s.to_owned())
+        text(s.to_owned())
             .font(font.clone())
-            .font_size(font_size.logical_px())
+            .font_size(px(font_size))
             .line_height(1.05)
             .color(color)
-            .position(Position::absolute(x.logical_px(), 0.logical_px()))
+            .position(Position::absolute(px(x), px(0.0)))
     };
 
-    let mut line = stack()
+    stack()
         .key(key)
-        .size((inner_w.logical_px(), BAR_LINE_H.logical_px()))
-        .clip(true);
-
-    if !overflows {
-        line = line.child(make_text(text, 0.0));
-    } else {
-        let cycle = measured_w + MPRIS_MARQUEE_GAP_PX;
-        let x1 = -scroll_px;
-        let dot_x = measured_w + MPRIS_MARQUEE_GAP_PX * 0.5 - scroll_px;
-        let x2 = cycle - scroll_px;
-        line = line
-            .child(make_text(text, x1))
-            .child(
-                Text::new("\u{2022}")
-                    .font(font_ui())
-                    .font_size((font_size - 1.0).max(7.5).logical_px())
-                    .color(OVERLAY0)
-                    .position(Position::absolute(
-                        dot_x.logical_px(),
-                        (BAR_LINE_H * 0.5).logical_px(),
-                    ))
-                    .anchor(ElementAnchor::Center),
-            )
-            .child(make_text(text, x2));
-    }
-
-    line.into()
+        .size((px(inner_w), px(BAR_LINE_H)))
+        .clip(true)
+        .apply(|line| {
+            if !overflows {
+                line.child(make_text(content, 0.0))
+            } else {
+                let cycle = measured_w + MPRIS_MARQUEE_GAP_PX;
+                let x1 = -scroll_px;
+                let dot_x = measured_w + MPRIS_MARQUEE_GAP_PX * 0.5 - scroll_px;
+                let x2 = cycle - scroll_px;
+                line.child(make_text(content, x1))
+                    .child(
+                        text("\u{2022}")
+                            .font(font_ui())
+                            .font_size(px((font_size - 1.0).max(7.5)))
+                            .color(OVERLAY0)
+                            .position(Position::absolute(px(dot_x), px(BAR_LINE_H * 0.5)))
+                            .anchor(ElementAnchor::Center),
+                    )
+                    .child(make_text(content, x2))
+            }
+        })
+        .into()
 }

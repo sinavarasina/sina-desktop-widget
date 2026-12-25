@@ -154,7 +154,7 @@ impl State {
     /// so live scale/resolution changes immediately send updated `layer_surface.set_size(...)`.
     #[must_use]
     pub fn viewport_size(&self) -> Size {
-        Size::new(self.bar_width.logical_px(), self.screen_height.logical_px())
+        Size::new(px(self.bar_width), px(self.screen_height))
     }
 
     /// Computes responsive bar & popup layout sizing for the current logical output viewport.

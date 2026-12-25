@@ -254,7 +254,7 @@ impl DiskUiState {
             .get(..self.unlock_input.display_cursor_bytes())
             .map_or(0, |s| s.chars().count());
         let cursor_byte = "•".len() * char_count;
-        let metrics = ctx.measure_text_cursor(&masked, &font_ui(), 10.5.logical_px(), cursor_byte);
+        let metrics = ctx.measure_text_cursor(&masked, &font_ui(), px(10.5), cursor_byte);
         self.unlock_cursor_x = metrics.cursor_x.get();
     }
 

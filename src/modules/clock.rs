@@ -27,73 +27,74 @@ pub fn build_clock_group(state: &State) -> Element<Msg> {
         TEXT
     };
 
-    let mut group = row()
+    row()
         .key("mod-clock-group")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
-        .align(Align::Center);
+        .size((Length::Auto, px(BAR_HEIGHT)))
+        .align(Align::Center)
+        .apply(|group| {
+            if reveal_w > 0.5 {
+                let menu_body = stack()
+                    .key("mod-clock-menu-body")
+                    .size((px(MENU_BODY_W), px(BAR_HEIGHT)))
+                    .fill(menu_bg)
+                    .child(
+                        text("\u{f0c9}")
+                            .font(font_ui())
+                            .font_size(px(11.0))
+                            .bounds_mode(TextBoundsMode::Optical)
+                            .color(menu_icon_col)
+                            .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
+                            .anchor(ElementAnchor::Center),
+                    );
 
-    if reveal_w > 0.5 {
-        let menu_body = stack()
-            .key("mod-clock-menu-body")
-            .size((MENU_BODY_W.logical_px(), BAR_HEIGHT.logical_px()))
-            .fill(menu_bg)
-            .child(
-                Text::new("\u{f0c9}")
-                    .font(font_ui())
-                    .font_size(11.logical_px())
-                    .bounds_mode(TextBoundsMode::Optical)
-                    .color(menu_icon_col)
-                    .position(Position::relative_to_parent(50.percent(), 50.percent()))
-                    .anchor(ElementAnchor::Center),
-            );
+                let menu_pill = row()
+                    .key("mod-clock-menu")
+                    .size((px(MENU_FULL_W), px(BAR_HEIGHT)))
+                    .align(Align::Center)
+                    .cursor(CursorShape::Pointer)
+                    .on_hover(Msg::Hover(HoverTarget::ClockMenu))
+                    .on_leave(Msg::Leave(HoverTarget::ClockMenu))
+                    .on_click(Msg::ClockMenuClick)
+                    .child(separator(
+                        "sep-clock-menu-l",
+                        SepShape::ArrowL,
+                        menu_bg,
+                        Color::TRANSPARENT,
+                    ))
+                    .child(menu_body);
 
-        let menu_pill = row()
-            .key("mod-clock-menu")
-            .size((MENU_FULL_W.logical_px(), BAR_HEIGHT.logical_px()))
-            .align(Align::Center)
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(HoverTarget::ClockMenu))
-            .on_leave(Msg::Leave(HoverTarget::ClockMenu))
-            .on_click(Msg::ClockMenuClick)
-            .child(separator(
-                "sep-clock-menu-l",
-                SepShape::ArrowL,
-                menu_bg,
-                Color::TRANSPARENT,
-            ))
-            .child(menu_body);
+                let clipped_menu = stack()
+                    .key("mod-clock-menu-clip")
+                    .size((px(reveal_w), px(BAR_HEIGHT)))
+                    .clip(true)
+                    .child(menu_pill);
 
-        let clipped_menu = stack()
-            .key("mod-clock-menu-clip")
-            .size((reveal_w.logical_px(), BAR_HEIGHT.logical_px()))
-            .clip(true)
-            .child(menu_pill);
-
-        group = group.child(clipped_menu).child(separator(
-            "sep-r-4",
-            SepShape::ArrowL,
-            CRUST,
-            menu_bg,
-        ));
-    } else {
-        group = group.child(separator(
-            "sep-r-4",
-            SepShape::ArrowL,
-            CRUST,
-            Color::TRANSPARENT,
-        ));
-    }
-
-    group.child(build_clock(state)).into()
+                group.child(clipped_menu).child(separator(
+                    "sep-r-4",
+                    SepShape::ArrowL,
+                    CRUST,
+                    menu_bg,
+                ))
+            } else {
+                group.child(separator(
+                    "sep-r-4",
+                    SepShape::ArrowL,
+                    CRUST,
+                    Color::TRANSPARENT,
+                ))
+            }
+        })
+        .child(build_clock(state))
+        .into()
 }
 
 pub fn build_clock(state: &State) -> Element<Msg> {
-    let text = state.clock_display();
+    let clock_label = state.clock_display();
     row()
         .key("mod-clock")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, px(BAR_HEIGHT)))
         .fill(CRUST)
-        .padding((0.logical_px(), CLOCK_PAD_H.logical_px()))
+        .padding((px(0.0), px(CLOCK_PAD_H)))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::Clock))
@@ -101,9 +102,9 @@ pub fn build_clock(state: &State) -> Element<Msg> {
         .on_pointer_down(|ev| Some(Msg::ClockPointerDown(ev)))
         .on_scroll(|sc| Some(Msg::ClockScroll(sc)))
         .child(
-            Text::new(text)
+            text(clock_label)
                 .font(font_ui_bold())
-                .font_size(12.logical_px())
+                .font_size(px(12.0))
                 .line_height(1.15)
                 .color(TEXT),
         )

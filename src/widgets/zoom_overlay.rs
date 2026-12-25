@@ -17,7 +17,7 @@ const HUD_HEIGHT: f32 = 32.0;
 const HUD_BOTTOM_MARGIN: f32 = 16.0;
 const HUD_BTN_SIZE: f32 = 22.0;
 
-pub fn build_zoom_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_zoom_surface(state: &State) -> Option<LayerSurface<Msg>> {
     let w = state.zoom.viewport_w.max(320.0);
     let h = state.zoom.viewport_h.max(240.0);
     let active = state.zoom.is_active();
@@ -26,12 +26,14 @@ pub fn build_zoom_surface(state: &State) -> Option<Surface<Msg>> {
     if is_live {
         // Live Hyprland compositor zoom: mount ONLY the click-through bottom HUD pill so all
         // desktop windows remain 100% live and interactive underneath.
-        let mut root = stack().key("zoom-live-root").size(Size::fill());
-        if state.zoom.hud_progress > 0.02 {
-            root = root.child(build_zoom_hud(state, w, h, true));
-        }
+        let root = stack()
+            .key("zoom-live-root")
+            .size(Size::fill())
+            .child_if(state.zoom.hud_progress > 0.02, || {
+                build_zoom_hud(state, w, h, true)
+            });
 
-        let surface = Surface::floating("screen-zoom", Output::Primary)
+        let surface = LayerSurface::floating("screen-zoom", Output::Primary)
             .layer(Layer::Overlay)
             .ignore_exclusive_zone()
             .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -45,58 +47,57 @@ pub fn build_zoom_surface(state: &State) -> Option<Surface<Msg>> {
     }
 
     let snapshot = state.zoom.snapshot?;
-    let zoomed_image = Image::new(snapshot)
+    let zoomed_image = image(snapshot)
         .key("zoom-snapshot-image")
-        .size((w.logical_px(), h.logical_px()))
+        .size((px(w), px(h)))
         .fit(ImageFit::Fill)
         .filter(state.zoom.image_filter())
         .transform(state.zoom.image_transform())
         .input_enabled(false);
 
-    let mut stage = stack()
+    let stage = stack()
         .key("zoom-stage")
         .size(Size::fill())
         .clip(true)
-        .child(zoomed_image);
+        .child(zoomed_image)
+        .when(active, |s| {
+            let cursor = if state.zoom.drag_last.is_some() {
+                CursorShape::Grabbing
+            } else {
+                CursorShape::Grab
+            };
+            s.cursor(cursor)
+                .on_pointer_down(|ev| Some(Msg::ZoomPointerDown(ev)))
+                .on_pointer_move(|ev| Some(Msg::ZoomPointerMove(ev)))
+                .on_pointer_up(|_| Some(Msg::ZoomPointerUp))
+                .on_scroll(|sc| Some(Msg::ZoomScroll(sc)))
+        });
 
-    if active {
-        let cursor = if state.zoom.drag_last.is_some() {
-            CursorShape::Grabbing
-        } else {
-            CursorShape::Grab
-        };
-        stage = stage
-            .cursor(cursor)
-            .on_pointer_down(|ev| Some(Msg::ZoomPointerDown(ev)))
-            .on_pointer_move(|ev| Some(Msg::ZoomPointerMove(ev)))
-            .on_pointer_up(|_| Some(Msg::ZoomPointerUp))
-            .on_scroll(|sc| Some(Msg::ZoomScroll(sc)));
-    }
+    let root = stack()
+        .key("zoom-root")
+        .size(Size::fill())
+        .child(stage)
+        .child_if(state.zoom.hud_progress > 0.02, || {
+            build_zoom_hud(state, w, h, false)
+        });
 
-    let mut root = stack().key("zoom-root").size(Size::fill()).child(stage);
-
-    if state.zoom.hud_progress > 0.02 {
-        root = root.child(build_zoom_hud(state, w, h, false));
-    }
-
-    let mut surface = Surface::floating("screen-zoom", Output::Primary)
+    let surface = LayerSurface::floating("screen-zoom", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
         .size(state.viewport_size())
         .input_mode(InputMode::Full)
+        .keyboard_interactivity(if active {
+            KeyboardInteractivity::Exclusive
+        } else {
+            KeyboardInteractivity::None
+        })
         .background(CRUST)
-        .on_close(Msg::CloseZoom);
+        .on_close(Msg::CloseZoom)
+        .when(active, |s| s.on_key(|ev| Some(Msg::ZoomKey(ev))))
+        .child(root);
 
-    if active {
-        surface = surface
-            .keyboard_interactivity(KeyboardInteractivity::Exclusive)
-            .on_key(|ev| Some(Msg::ZoomKey(ev)));
-    } else {
-        surface = surface.keyboard_interactivity(KeyboardInteractivity::None);
-    }
-
-    Some(surface.child(root))
+    Some(surface)
 }
 
 fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool) -> Element<Msg> {
@@ -107,47 +108,40 @@ fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool
     let zoom_label = format!("{:.1}x", state.zoom.zoom);
     let filter_active = state.zoom.crisp_pixels;
 
-    let mut bar = row()
+    row()
         .key("zoom-hud-bar")
-        .position(Position::absolute(
-            (viewport_w * 0.5).logical_px(),
-            y.logical_px(),
-        ))
+        .position(Position::absolute(px(viewport_w * 0.5), px(y)))
         .anchor(ElementAnchor::TopCenter)
-        .size((Length::Auto, HUD_HEIGHT.logical_px()))
-        .padding((0.logical_px(), 8.logical_px()))
-        .gap(5.logical_px())
+        .size((Length::Auto, px(HUD_HEIGHT)))
+        .padding((px(0.0), px(8.0)))
+        .gap(px(5.0))
         .align(Align::Center)
         .fill(CRUST.with_opacity(0.92))
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .opacity(ease)
         .on_hover(Msg::ZoomHudHover(true))
         .on_leave(Msg::ZoomHudHover(false))
         .on_pointer_down(|_| None)
-        .on_scroll(|sc| Some(Msg::ZoomScroll(sc)));
-
-    if is_live {
-        bar = bar
-            .child(
-                Text::new("\u{f111}")
+        .on_scroll(|sc| Some(Msg::ZoomScroll(sc)))
+        .when(is_live, |bar| {
+            bar.child(
+                text("\u{f111}")
                     .font(font_ui())
-                    .font_size(7.logical_px())
+                    .font_size(px(7.0))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(GREEN),
             )
             .child(
-                Text::new("LIVE")
+                text("LIVE")
                     .font(font_ui_semibold())
-                    .font_size(9.logical_px())
+                    .font_size(px(9.0))
                     .color(GREEN),
-            );
-    }
-
-    bar = bar
+            )
+        })
         .child(
-            Text::new(zoom_label)
+            text(zoom_label)
                 .font(font_ui_semibold())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .color(MAUVE),
         )
         .child(hud_divider())
@@ -196,25 +190,23 @@ fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool
             MAUVE,
             HoverTarget::ZoomHudReset,
             Msg::ZoomReset,
-        ));
-
-    if !is_live {
-        bar = bar.child(hud_icon_btn(
-            "zoom-hud-recapture",
-            "\u{f021}",
-            false,
-            state.hovered == HoverTarget::ZoomHudRecapture,
-            MAUVE,
-            HoverTarget::ZoomHudRecapture,
-            Msg::ZoomRecapture,
-        ));
-    }
-
-    bar.child(hud_divider())
+        ))
+        .child_if(!is_live, || {
+            hud_icon_btn(
+                "zoom-hud-recapture",
+                "\u{f021}",
+                false,
+                state.hovered == HoverTarget::ZoomHudRecapture,
+                MAUVE,
+                HoverTarget::ZoomHudRecapture,
+                Msg::ZoomRecapture,
+            )
+        })
+        .child(hud_divider())
         .child(
-            Text::new(if filter_active { "px" } else { "aa" })
+            text(if filter_active { "px" } else { "aa" })
                 .font(font_ui())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .color(if filter_active { PEACH } else { OVERLAY0 }),
         )
         .child(hud_icon_btn(
@@ -230,8 +222,8 @@ fn build_zoom_hud(state: &State, viewport_w: f32, viewport_h: f32, is_live: bool
 }
 
 fn hud_divider() -> Element<Msg> {
-    Container::new()
-        .size((1.logical_px(), 14.logical_px()))
+    container()
+        .size((px(1.0), px(14.0)))
         .fill(SURFACE1)
         .into()
 }
@@ -257,19 +249,19 @@ fn hud_icon_btn(
 
     row()
         .key(key)
-        .size((HUD_BTN_SIZE.logical_px(), HUD_BTN_SIZE.logical_px()))
+        .size((px(HUD_BTN_SIZE), px(HUD_BTN_SIZE)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(hover_target))
         .on_leave(Msg::Leave(hover_target))
         .on_click(on_click)
         .child(
-            Text::new(icon)
+            text(icon)
                 .font(font_ui())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if active || hovered { fg } else { TEXT }),
         )

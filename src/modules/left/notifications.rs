@@ -22,92 +22,93 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
     } else {
         MANTLE
     };
+    let count_label = format!("{}+", state.notifications.total_count);
 
-    let mut pill = row()
+    let pill = row()
         .key("notifications-pill")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, px(BAR_HEIGHT)))
         .fill(pill_bg)
-        .padding((0.logical_px(), 6.logical_px()))
-        .gap(4.logical_px())
+        .padding((px(0.0), px(6.0)))
+        .gap(px(4.0))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::Notifications))
         .on_leave(Msg::Leave(HoverTarget::Notifications))
-        .on_pointer_down(|ev| Some(Msg::NotifBarPointerDown(ev)));
-
-    if state.notifications.items.is_empty() {
-        let mode = state.notifications.mode;
-        if mode == NotificationMode::Silent {
-            let glyph_px = (NOTIF_ICON_SIZE * 0.65).max(12.0);
-            pill = pill.child(
-                stack()
-                    .size((NOTIF_ICON_SIZE.logical_px(), NOTIF_ICON_SIZE.logical_px()))
-                    .child(
-                        Text::new(mode.icon())
-                            .font(font_ui())
-                            .font_size(glyph_px.logical_px())
-                            .bounds_mode(TextBoundsMode::Optical)
-                            .color(PEACH)
-                            .position(Position::relative_to_parent(50.percent(), 50.percent()))
-                            .anchor(ElementAnchor::Center),
-                    ),
-            );
-        } else {
-            pill = pill.child(build_notif_icon(
-                None,
-                state.notifications.dnd,
-                NOTIF_ICON_SIZE,
-            ));
-        }
-    } else {
-        for (idx, item) in state
-            .notifications
-            .items
-            .iter()
-            .take(layout.max_notif_icons)
-            .enumerate()
-        {
-            pill = pill.child(
-                stack()
-                    .key(("notif-bar-icon", idx))
-                    .size((NOTIF_ICON_SIZE.logical_px(), NOTIF_ICON_SIZE.logical_px()))
-                    .child(build_notif_icon(item.icon, false, NOTIF_ICON_SIZE)),
-            );
-        }
-    }
-
-    let count_label = format!("{}+", state.notifications.total_count);
-    pill = pill.child(
-        Text::new(count_label)
-            .font(font_ui_semibold())
-            .font_size(11.logical_px())
-            .line_height(1.1)
-            .color(if state.notifications.total_count > 0 {
-                MAUVE
+        .on_pointer_down(|ev| Some(Msg::NotifBarPointerDown(ev)))
+        .apply(|p| {
+            if state.notifications.items.is_empty() {
+                let mode = state.notifications.mode;
+                if mode == NotificationMode::Silent {
+                    let glyph_px = (NOTIF_ICON_SIZE * 0.65).max(12.0);
+                    p.child(
+                        stack()
+                            .size((px(NOTIF_ICON_SIZE), px(NOTIF_ICON_SIZE)))
+                            .child(
+                                text(mode.icon())
+                                    .font(font_ui())
+                                    .font_size(px(glyph_px))
+                                    .bounds_mode(TextBoundsMode::Optical)
+                                    .color(PEACH)
+                                    .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
+                                    .anchor(ElementAnchor::Center),
+                            ),
+                    )
+                } else {
+                    p.child(build_notif_icon(
+                        None,
+                        state.notifications.dnd,
+                        NOTIF_ICON_SIZE,
+                    ))
+                }
             } else {
-                SUBTEXT1
-            }),
-    );
-
-    if state.notifications.mode != NotificationMode::Normal && !state.notifications.items.is_empty() {
-        let mode = state.notifications.mode;
-        let col = if mode == NotificationMode::Dnd {
-            RED
-        } else {
-            PEACH
-        };
-        pill = pill.child(
-            Text::new(mode.icon())
-                .font(font_ui())
-                .font_size(12.logical_px())
-                .bounds_mode(TextBoundsMode::Optical)
-                .color(col),
+                p.children(
+                    state
+                        .notifications
+                        .items
+                        .iter()
+                        .take(layout.max_notif_icons)
+                        .enumerate()
+                        .map(|(idx, item)| {
+                            stack()
+                                .key(("notif-bar-icon", idx))
+                                .size((px(NOTIF_ICON_SIZE), px(NOTIF_ICON_SIZE)))
+                                .child(build_notif_icon(item.icon, false, NOTIF_ICON_SIZE))
+                        }),
+                )
+            }
+        })
+        .child(
+            text(count_label)
+                .font(font_ui_semibold())
+                .font_size(px(11.0))
+                .line_height(1.1)
+                .color(if state.notifications.total_count > 0 {
+                    MAUVE
+                } else {
+                    SUBTEXT1
+                }),
+        )
+        .child_if(
+            state.notifications.mode != NotificationMode::Normal
+                && !state.notifications.items.is_empty(),
+            || {
+                let mode = state.notifications.mode;
+                let col = if mode == NotificationMode::Dnd {
+                    RED
+                } else {
+                    PEACH
+                };
+                text(mode.icon())
+                    .font(font_ui())
+                    .font_size(px(12.0))
+                    .bounds_mode(TextBoundsMode::Optical)
+                    .color(col)
+            },
         );
-    }
 
-    let mut seg = row()
+    row()
         .key("notifications-segment")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, px(BAR_HEIGHT)))
         .align(Align::Center)
         .child(separator(
             "sep-notif-l",
@@ -127,11 +128,9 @@ pub fn build_notification_segment(state: &State) -> Element<Msg> {
             SepShape::SlashRThin,
             SURFACE0,
             Color::TRANSPARENT,
-        ));
-
-    if let Some(ticker) = &state.notifications.active_ticker {
-        seg = seg.child(build_incoming_ticker(ticker, layout.notif_ticker_width));
-    }
-
-    seg.into()
+        ))
+        .when_some(state.notifications.active_ticker.as_ref(), |seg, ticker| {
+            seg.child(build_incoming_ticker(ticker, layout.notif_ticker_width))
+        })
+        .into()
 }

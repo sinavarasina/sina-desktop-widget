@@ -24,7 +24,7 @@ const WIFI_ROW_GAP: f32 = 4.0;
 const WIFI_PAD: f32 = 10.0;
 const WIFI_VISIBLE_ROWS: usize = 6;
 
-pub fn build_wifi_popup_surface(state: &State) -> Surface<Msg> {
+pub fn build_wifi_popup_surface(state: &State) -> LayerSurface<Msg> {
     let dev = WifiUiState::primary_device(&state.iwd);
     let rows = WifiUiState::network_rows(&state.iwd);
 
@@ -86,98 +86,103 @@ pub fn build_wifi_popup_surface(state: &State) -> Surface<Msg> {
     let full_h =
         WIFI_PAD * 2.0 + 2.0 + WIFI_HEADER_H + ap_banner_h + prompt_h + err_h + list_h + sections_gap;
 
-    let mut card = column()
-        .key("wifi-popup-card")
-        .size((WIFI_POPUP_WIDTH.logical_px(), full_h.logical_px()))
-        .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .padding(WIFI_PAD.logical_px())
-        .gap(6.logical_px())
-        .child(build_header(state, dev.as_ref(), rows.len()));
-
-    if let Some(d) = dev
-        .as_ref()
-        .filter(|d| d.ap_started || d.mode == IwdDeviceMode::Ap)
-    {
-        card = card.child(build_ap_active_card(state, d));
-    }
-
-    if let Some(prompt) = state.wifi_ui.pending_prompt.as_ref() {
-        card = card.child(build_agent_prompt_block(state, &prompt.label, prompt.needs_username));
-    } else if has_hidden {
-        card = card.child(build_hidden_ssid_bar(state));
-    } else if has_ap_form {
-        card = card.child(build_ap_config_block(state));
-    }
-
-    if let Some(ref err) = state.wifi_ui.last_error {
-        card = card.child(
-            row()
-                .key("wifi-err-banner")
-                .size((Length::Fill, 24.logical_px()))
-                .fill(MANTLE)
-                .border(1.logical_px(), RED)
-                .padding((0.logical_px(), 8.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new(err.clone())
-                        .font(font_ui())
-                        .font_size(10.logical_px())
-                        .color(RED)
-                        .ellipsis()
-                        .max_lines(1),
-                ),
-        );
-    }
-
-    let mut list_col = column()
-        .size((Length::Fill, list_h.logical_px()))
-        .gap(WIFI_ROW_GAP.logical_px())
-        .on_scroll(|sc| Some(Msg::WifiPopupScroll(sc)));
-
-    if shown.is_empty() {
-        let empty_msg = if dev.is_none() {
-            if state.net_stack.iwd_running {
-                "No Wi-Fi device"
+    let list_col = column()
+        .size((Length::Fill, px(list_h)))
+        .gap(px(WIFI_ROW_GAP))
+        .on_scroll(|sc| Some(Msg::WifiPopupScroll(sc)))
+        .apply(|col| {
+            if shown.is_empty() {
+                let empty_msg = if dev.is_none() {
+                    if state.net_stack.iwd_running {
+                        "No Wi-Fi device"
+                    } else {
+                        "iwd inactive"
+                    }
+                } else if dev.as_ref().is_some_and(|d| !d.powered) {
+                    "Wi-Fi off"
+                } else if dev.as_ref().is_some_and(|d| d.mode == IwdDeviceMode::Ap) {
+                    "AP mode active"
+                } else {
+                    "No networks"
+                };
+                col.child(
+                    row()
+                        .size((Length::Fill, px(44.0)))
+                        .padding((px(0.0), px(8.0)))
+                        .align(Align::Center)
+                        .clip(true)
+                        .child(
+                            text(empty_msg)
+                                .font(font_ui())
+                                .font_size(px(10.5))
+                                .color(OVERLAY0)
+                                .ellipsis()
+                                .max_lines(1),
+                        ),
+                )
             } else {
-                "iwd inactive"
+                col.children(shown.iter().enumerate().map(|(i, net)| {
+                    let idx = start + i;
+                    if state.wifi_ui.menu_path.as_deref() == Some(net.network_path.as_str()) {
+                        build_network_menu(state, net, idx)
+                    } else {
+                        build_network_row(state, net, idx)
+                    }
+                }))
             }
-        } else if dev.as_ref().is_some_and(|d| !d.powered) {
-            "Wi-Fi off"
-        } else if dev.as_ref().is_some_and(|d| d.mode == IwdDeviceMode::Ap) {
-            "AP mode active"
-        } else {
-            "No networks"
-        };
-        list_col = list_col.child(
-            row()
-                .size((Length::Fill, 44.logical_px()))
-                .padding((0.logical_px(), 8.logical_px()))
-                .align(Align::Center)
-                .clip(true)
-                .child(
-                    Text::new(empty_msg)
-                        .font(font_ui())
-                        .font_size(10.5.logical_px())
-                        .color(OVERLAY0)
-                        .ellipsis()
-                        .max_lines(1),
-                ),
-        );
-    } else {
-        for (i, net) in shown.iter().enumerate() {
-            let idx = start + i;
-            let row_el = if state.wifi_ui.menu_path.as_deref() == Some(net.network_path.as_str()) {
-                build_network_menu(state, net, idx)
-            } else {
-                build_network_row(state, net, idx)
-            };
-            list_col = list_col.child(row_el);
-        }
-    }
+        });
 
-    let card_el = card.child(list_col).into();
-    let mut surface = build_popup_surface(
+    let card_el = column()
+        .key("wifi-popup-card")
+        .size((px(WIFI_POPUP_WIDTH), px(full_h)))
+        .fill(CRUST)
+        .border(px(1.0), SURFACE1)
+        .padding(px(WIFI_PAD))
+        .gap(px(6.0))
+        .child(build_header(state, dev.as_ref(), rows.len()))
+        .when_some(
+            dev.as_ref()
+                .filter(|d| d.ap_started || d.mode == IwdDeviceMode::Ap),
+            |c, d| c.child(build_ap_active_card(state, d)),
+        )
+        .apply(|c| {
+            if let Some(prompt) = state.wifi_ui.pending_prompt.as_ref() {
+                c.child(build_agent_prompt_block(
+                    state,
+                    &prompt.label,
+                    prompt.needs_username,
+                ))
+            } else if has_hidden {
+                c.child(build_hidden_ssid_bar(state))
+            } else if has_ap_form {
+                c.child(build_ap_config_block(state))
+            } else {
+                c
+            }
+        })
+        .when_some(state.wifi_ui.last_error.as_ref(), |c, err| {
+            c.child(
+                row()
+                    .key("wifi-err-banner")
+                    .size((Length::Fill, px(24.0)))
+                    .fill(MANTLE)
+                    .border(px(1.0), RED)
+                    .padding((px(0.0), px(8.0)))
+                    .align(Align::Center)
+                    .child(
+                        text(err.clone())
+                            .font(font_ui())
+                            .font_size(px(10.0))
+                            .color(RED)
+                            .ellipsis()
+                            .max_lines(1),
+                    ),
+            )
+        })
+        .child(list_col)
+        .into();
+
+    build_popup_surface(
         state,
         PopupShellSpec::new(
             "bar-wifi-popup",
@@ -196,9 +201,8 @@ pub fn build_wifi_popup_surface(state: &State) -> Surface<Msg> {
         }),
         card_el,
     )
-    .on_key(|kev| Some(Msg::WifiInputKey(kev)));
-
-    if state.wifi_ui.needs_exclusive_keyboard() {
+    .on_key(|kev| Some(Msg::WifiInputKey(kev)))
+    .when(state.wifi_ui.needs_exclusive_keyboard(), |s| {
         let active_input = if state.wifi_ui.pending_prompt.is_some() {
             match state.wifi_ui.active_field {
                 WifiPromptField::Username => &state.wifi_ui.username_input,
@@ -213,9 +217,8 @@ pub fn build_wifi_popup_surface(state: &State) -> Surface<Msg> {
             }
         };
         let ime_cfg = ImeConfig::enabled().from_text_input(active_input);
-        surface = surface.ime(ime_cfg).on_ime(|ev| Some(Msg::WifiInputIme(ev)));
-    }
-    surface
+        s.ime(ime_cfg).on_ime(|ev| Some(Msg::WifiInputIme(ev)))
+    })
 }
 
 fn build_header(
@@ -241,9 +244,9 @@ fn build_header(
         String::from("\u{f1eb} Wi-Fi")
     };
 
-    let mut controls = row()
+    let controls = row()
         .size(Size::auto())
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .align(Align::Center)
         .child(header_btn(
             "wifi-power-btn",
@@ -262,22 +265,20 @@ fn build_header(
             scanning,
             BLUE,
             Msg::WifiScan,
-        ));
-
-    if show_ap {
-        controls = controls.child(header_btn(
-            "wifi-ap-btn",
-            if ap_active { "AP*" } else { "AP" },
-            HoverTarget::WifiApToggle,
-            state.hovered == HoverTarget::WifiApToggle,
-            ap_active || state.wifi_ui.ap_config_mode,
-            if ap_active { PEACH } else { MAUVE },
-            Msg::WifiToggleApConfig,
-        ));
-    }
-
-    controls = controls.child(header_btn(
-        "wifi-hidden-btn",
+        ))
+        .child_if(show_ap, || {
+            header_btn(
+                "wifi-ap-btn",
+                if ap_active { "AP*" } else { "AP" },
+                HoverTarget::WifiApToggle,
+                state.hovered == HoverTarget::WifiApToggle,
+                ap_active || state.wifi_ui.ap_config_mode,
+                if ap_active { PEACH } else { MAUVE },
+                Msg::WifiToggleApConfig,
+            )
+        })
+        .child(header_btn(
+            "wifi-hidden-btn",
         "Hid",
         HoverTarget::WifiHiddenToggle,
         state.hovered == HoverTarget::WifiHiddenToggle,
@@ -287,13 +288,13 @@ fn build_header(
     ));
 
     row()
-        .size((Length::Fill, WIFI_HEADER_H.logical_px()))
+        .size((Length::Fill, px(WIFI_HEADER_H)))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
         .child(
-            Text::new(title)
+            text(title)
                 .font(font_ui_bold())
-                .font_size(12.logical_px())
+                .font_size(px(12.0))
                 .color(MAUVE),
         )
         .child(controls)
@@ -319,44 +320,44 @@ fn build_ap_active_card(state: &State, dev: &WifiDeviceSummary) -> Element<Msg> 
 
     row()
         .key("wifi-ap-active-card")
-        .size((Length::Fill, 42.logical_px()))
+        .size((Length::Fill, px(42.0)))
         .fill(MANTLE)
         .border_sides(BorderSides::per_side(
-            Border::new(1.logical_px(), SURFACE1),
-            Border::new(1.logical_px(), SURFACE1),
-            Border::new(1.logical_px(), SURFACE1),
-            Border::new(2.logical_px(), PEACH),
+            Border::new(px(1.0), SURFACE1),
+            Border::new(px(1.0), SURFACE1),
+            Border::new(px(1.0), SURFACE1),
+            Border::new(px(2.0), PEACH),
         ))
-        .padding((0.logical_px(), 10.logical_px()))
-        .gap(8.logical_px())
+        .padding((px(0.0), px(10.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .clip(true)
         .child(
-            Text::new("\u{f1eb}")
+            text("\u{f1eb}")
                 .font(font_ui())
-                .font_size(11.5.logical_px())
+                .font_size(px(11.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(PEACH),
         )
         .child(
             column()
-                .size((Length::Fill, 28.logical_px()))
-                .gap(1.logical_px())
+                .size((Length::Fill, px(28.0)))
+                .gap(px(1.0))
                 .justify(Justify::Center)
                 .clip(true)
                 .flex(1.0)
                 .child(
-                    Text::new(ssid_text)
+                    text(ssid_text)
                         .font(font_ui_semibold())
-                        .font_size(10.5.logical_px())
+                        .font_size(px(10.5))
                         .color(TEXT)
                         .ellipsis()
                         .max_lines(1),
                 )
                 .child(
-                    Text::new(sub_str)
+                    text(sub_str)
                         .font(font_ui())
-                        .font_size(9.logical_px())
+                        .font_size(px(9.0))
                         .color(PEACH)
                         .ellipsis()
                         .max_lines(1),
@@ -384,60 +385,60 @@ fn build_ap_config_block(state: &State) -> Element<Msg> {
     let echo_hov = state.hovered == HoverTarget::WifiApEcho;
     let echo_btn = stack()
         .key("wifi-ap-echo")
-        .size((22.logical_px(), 22.logical_px()))
+        .size((px(22.0), px(22.0)))
         .fill(if echo_hov { SURFACE0 } else { CRUST })
-        .border(1.logical_px(), if echo_hov { PEACH } else { SURFACE1 })
+        .border(px(1.0), if echo_hov { PEACH } else { SURFACE1 })
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::WifiApEcho))
         .on_leave(Msg::Leave(HoverTarget::WifiApEcho))
         .on_click(Msg::WifiApToggleEcho)
         .child(
-            Text::new(if state.wifi_ui.ap_show_pass {
+            text(if state.wifi_ui.ap_show_pass {
                 "\u{f070}"
             } else {
                 "\u{f06e}"
             })
             .font(font_ui())
-            .font_size(10.logical_px())
+            .font_size(px(10.0))
             .bounds_mode(TextBoundsMode::Optical)
             .color(if state.wifi_ui.ap_show_pass {
                 PEACH
             } else {
                 SUBTEXT1
             })
-            .position(Position::relative_to_parent(50.percent(), 50.percent()))
+            .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
             .anchor(ElementAnchor::Center),
         );
 
     column()
         .key("wifi-ap-config-block")
         .size((Length::Fill, Length::Auto))
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .child(
-            Text::new("Hotspot (WPA2)")
+            text("Hotspot (WPA2)")
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(PEACH),
         )
         .child(
             row()
                 .key("wifi-ap-ssid-bar")
-                .size((Length::Fill, WIFI_PROMPT_H.logical_px()))
+                .size((Length::Fill, px(WIFI_PROMPT_H)))
                 .fill(MANTLE)
-                .border(1.logical_px(), if ssid_active { PEACH } else { SURFACE1 })
-                .padding((0.logical_px(), 8.logical_px()))
+                .border(px(1.0), if ssid_active { PEACH } else { SURFACE1 })
+                .padding((px(0.0), px(8.0)))
                 .align(Align::Center)
                 .clip(true)
                 .cursor(CursorShape::Text)
                 .on_click(Msg::WifiApFocusField(WifiApField::Ssid))
                 .child(
-                    Text::new(if ssid_empty {
+                    text(if ssid_empty {
                         String::from("SSID...")
                     } else {
                         ssid_text
                     })
                     .font(font_ui())
-                    .font_size(10.5.logical_px())
+                    .font_size(px(10.5))
                     .color(if ssid_empty { OVERLAY0 } else { TEXT })
                     .ellipsis()
                     .max_lines(1),
@@ -446,28 +447,28 @@ fn build_ap_config_block(state: &State) -> Element<Msg> {
         .child(
             row()
                 .key("wifi-ap-pass-bar")
-                .size((Length::Fill, WIFI_PROMPT_H.logical_px()))
+                .size((Length::Fill, px(WIFI_PROMPT_H)))
                 .fill(MANTLE)
-                .border(1.logical_px(), if pass_active { PEACH } else { SURFACE1 })
-                .padding((0.logical_px(), 8.logical_px()))
-                .gap(4.logical_px())
+                .border(px(1.0), if pass_active { PEACH } else { SURFACE1 })
+                .padding((px(0.0), px(8.0)))
+                .gap(px(4.0))
                 .align(Align::Center)
                 .clip(true)
                 .cursor(CursorShape::Text)
                 .on_click(Msg::WifiApFocusField(WifiApField::Passphrase))
                 .child(
                     stack()
-                        .size((Length::Fill, 18.logical_px()))
+                        .size((Length::Fill, px(18.0)))
                         .clip(true)
                         .flex(1.0)
                         .child(
-                            Text::new(if pass_empty {
+                            text(if pass_empty {
                                 String::from("Passphrase (8+)...")
                             } else {
                                 pass_display
                             })
                             .font(font_ui())
-                            .font_size(10.5.logical_px())
+                            .font_size(px(10.5))
                             .color(if pass_empty { OVERLAY0 } else { TEXT })
                             .ellipsis()
                             .max_lines(1),
@@ -495,44 +496,6 @@ fn build_ap_config_block(state: &State) -> Element<Msg> {
 }
 
 fn build_agent_prompt_block(state: &State, label: &str, needs_username: bool) -> Element<Msg> {
-    let mut col = column()
-        .key("wifi-agent-prompt")
-        .size((Length::Fill, Length::Auto))
-        .gap(4.logical_px())
-        .child(
-            Text::new(label.to_owned())
-                .font(font_ui_semibold())
-                .font_size(10.logical_px())
-                .color(MAUVE)
-                .ellipsis()
-                .max_lines(1),
-        );
-
-    if needs_username {
-        let u_active = state.wifi_ui.active_field == WifiPromptField::Username;
-        let u_text = state.wifi_ui.username_input.display_text().to_owned();
-        let u_empty = u_text.is_empty();
-        col = col.child(
-            row()
-                .key("wifi-user-bar")
-                .size((Length::Fill, WIFI_PROMPT_H.logical_px()))
-                .fill(MANTLE)
-                .border(1.logical_px(), if u_active { MAUVE } else { SURFACE1 })
-                .padding((0.logical_px(), 8.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new(if u_empty {
-                        String::from("Username (Tab to switch)...")
-                    } else {
-                        u_text
-                    })
-                    .font(font_ui())
-                    .font_size(10.5.logical_px())
-                    .color(if u_empty { OVERLAY0 } else { TEXT }),
-                ),
-        );
-    }
-
     let p_active = !needs_username || state.wifi_ui.active_field == WifiPromptField::Passphrase;
     let pass_display = state.wifi_ui.display_passphrase();
     let p_empty = pass_display.is_empty();
@@ -540,112 +503,146 @@ fn build_agent_prompt_block(state: &State, label: &str, needs_username: bool) ->
     let echo_hov = state.hovered == HoverTarget::WifiPromptEcho;
     let echo_btn = stack()
         .key("wifi-prompt-echo")
-        .size((22.logical_px(), 22.logical_px()))
+        .size((px(22.0), px(22.0)))
         .fill(if echo_hov { SURFACE0 } else { CRUST })
-        .border(1.logical_px(), if echo_hov { MAUVE } else { SURFACE1 })
+        .border(px(1.0), if echo_hov { MAUVE } else { SURFACE1 })
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::WifiPromptEcho))
         .on_leave(Msg::Leave(HoverTarget::WifiPromptEcho))
         .on_click(Msg::WifiPromptToggleEcho)
         .child(
-            Text::new(if state.wifi_ui.show_passphrase {
+            text(if state.wifi_ui.show_passphrase {
                 "\u{f070}"
             } else {
                 "\u{f06e}"
             })
             .font(font_ui())
-            .font_size(10.logical_px())
+            .font_size(px(10.0))
             .bounds_mode(TextBoundsMode::Optical)
             .color(if state.wifi_ui.show_passphrase {
                 MAUVE
             } else {
                 SUBTEXT1
             })
-            .position(Position::relative_to_parent(50.percent(), 50.percent()))
+            .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
             .anchor(ElementAnchor::Center),
         );
 
-    col.child(
-        row()
-            .key("wifi-pass-bar")
-            .size((Length::Fill, WIFI_PROMPT_H.logical_px()))
-            .fill(MANTLE)
-            .border(1.logical_px(), if p_active { MAUVE } else { SURFACE1 })
-            .padding((0.logical_px(), 8.logical_px()))
-            .gap(4.logical_px())
-            .align(Align::Center)
-            .child(
-                stack()
-                    .size((Length::Fill, 18.logical_px()))
-                    .clip(true)
-                    .flex(1.0)
-                    .child(
-                        Text::new(if p_empty {
-                            String::from("Passphrase...")
-                        } else {
-                            pass_display
-                        })
-                        .font(font_ui())
-                        .font_size(10.5.logical_px())
-                        .color(if p_empty { OVERLAY0 } else { TEXT }),
-                    ),
-            )
-            .child(echo_btn)
-            .child(action_btn(
-                "wifi-prompt-ok",
-                "OK",
-                HoverTarget::WifiPromptSubmit,
-                state.hovered == HoverTarget::WifiPromptSubmit,
-                GREEN,
-                Msg::WifiPromptSubmit,
-            ))
-            .child(action_btn(
-                "wifi-prompt-cancel",
-                "×",
-                HoverTarget::WifiPromptCancel,
-                state.hovered == HoverTarget::WifiPromptCancel,
-                RED,
-                Msg::WifiPromptCancel,
-            )),
-    )
-    .into()
+    column()
+        .key("wifi-agent-prompt")
+        .size((Length::Fill, Length::Auto))
+        .gap(px(4.0))
+        .child(
+            text(label.to_owned())
+                .font(font_ui_semibold())
+                .font_size(px(10.0))
+                .color(MAUVE)
+                .ellipsis()
+                .max_lines(1),
+        )
+        .child_if(needs_username, || {
+            let u_active = state.wifi_ui.active_field == WifiPromptField::Username;
+            let u_text = state.wifi_ui.username_input.display_text().to_owned();
+            let u_empty = u_text.is_empty();
+            row()
+                .key("wifi-user-bar")
+                .size((Length::Fill, px(WIFI_PROMPT_H)))
+                .fill(MANTLE)
+                .border(px(1.0), if u_active { MAUVE } else { SURFACE1 })
+                .padding((px(0.0), px(8.0)))
+                .align(Align::Center)
+                .child(
+                    text(if u_empty {
+                        String::from("Username (Tab to switch)...")
+                    } else {
+                        u_text
+                    })
+                    .font(font_ui())
+                    .font_size(px(10.5))
+                    .color(if u_empty { OVERLAY0 } else { TEXT }),
+                )
+        })
+        .child(
+            row()
+                .key("wifi-pass-bar")
+                .size((Length::Fill, px(WIFI_PROMPT_H)))
+                .fill(MANTLE)
+                .border(px(1.0), if p_active { MAUVE } else { SURFACE1 })
+                .padding((px(0.0), px(8.0)))
+                .gap(px(4.0))
+                .align(Align::Center)
+                .child(
+                    stack()
+                        .size((Length::Fill, px(18.0)))
+                        .clip(true)
+                        .flex(1.0)
+                        .child(
+                            text(if p_empty {
+                                String::from("Passphrase...")
+                            } else {
+                                pass_display
+                            })
+                            .font(font_ui())
+                            .font_size(px(10.5))
+                            .color(if p_empty { OVERLAY0 } else { TEXT }),
+                        ),
+                )
+                .child(echo_btn)
+                .child(action_btn(
+                    "wifi-prompt-ok",
+                    "OK",
+                    HoverTarget::WifiPromptSubmit,
+                    state.hovered == HoverTarget::WifiPromptSubmit,
+                    GREEN,
+                    Msg::WifiPromptSubmit,
+                ))
+                .child(action_btn(
+                    "wifi-prompt-cancel",
+                    "×",
+                    HoverTarget::WifiPromptCancel,
+                    state.hovered == HoverTarget::WifiPromptCancel,
+                    RED,
+                    Msg::WifiPromptCancel,
+                )),
+        )
+        .into()
 }
 
 fn build_hidden_ssid_bar(state: &State) -> Element<Msg> {
-    let text = state.wifi_ui.hidden_ssid_input.display_text().to_owned();
-    let is_empty = text.is_empty();
+    let ssid_text = state.wifi_ui.hidden_ssid_input.display_text().to_owned();
+    let is_empty = ssid_text.is_empty();
     column()
         .key("wifi-hidden-block")
         .size((Length::Fill, Length::Auto))
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .child(
-            Text::new("Connect to Hidden Network")
+            text("Connect to Hidden Network")
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(TEAL),
         )
         .child(
             row()
                 .key("wifi-hidden-bar")
-                .size((Length::Fill, WIFI_PROMPT_H.logical_px()))
+                .size((Length::Fill, px(WIFI_PROMPT_H)))
                 .fill(MANTLE)
-                .border(1.logical_px(), TEAL)
-                .padding((0.logical_px(), 8.logical_px()))
-                .gap(4.logical_px())
+                .border(px(1.0), TEAL)
+                .padding((px(0.0), px(8.0)))
+                .gap(px(4.0))
                 .align(Align::Center)
                 .child(
                     stack()
-                        .size((Length::Fill, 18.logical_px()))
+                        .size((Length::Fill, px(18.0)))
                         .clip(true)
                         .flex(1.0)
                         .child(
-                            Text::new(if is_empty {
+                            text(if is_empty {
                                 String::from("Hidden SSID...")
                             } else {
-                                text
+                                ssid_text
                             })
                             .font(font_ui())
-                            .font_size(10.5.logical_px())
+                            .font_size(px(10.5))
                             .color(if is_empty { OVERLAY0 } else { TEXT }),
                         ),
                 )
@@ -710,13 +707,13 @@ fn build_network_row(state: &State, net: &WifiNetworkRow, idx: usize) -> Element
     };
 
     let path = net.network_path.clone();
-    let mut r = row()
+    row()
         .key(("wifi-net", idx))
-        .size((Length::Fill, WIFI_ROW_H.logical_px()))
+        .size((Length::Fill, px(WIFI_ROW_H)))
         .fill(bg)
-        .border(1.logical_px(), border_col)
-        .padding((0.logical_px(), 10.logical_px()))
-        .gap(8.logical_px())
+        .border(px(1.0), border_col)
+        .padding((px(0.0), px(10.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::WifiNetwork(idx)))
@@ -729,9 +726,9 @@ fn build_network_row(state: &State, net: &WifiNetworkRow, idx: usize) -> Element
         })
         .on_scroll(|sc| Some(Msg::WifiPopupScroll(sc)))
         .child(
-            Text::new(signal_icon(net.signal_pct))
+            text(signal_icon(net.signal_pct))
                 .font(font_ui())
-                .font_size(12.logical_px())
+                .font_size(px(12.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if net.connected {
                     GREEN
@@ -740,51 +737,52 @@ fn build_network_row(state: &State, net: &WifiNetworkRow, idx: usize) -> Element
                 } else {
                     SUBTEXT1
                 }),
-        );
-
-    if net.security.is_secured() {
-        r = r.child(
-            Text::new("\u{f023}")
+        )
+        .child_if(net.security.is_secured(), || {
+            text("\u{f023}")
                 .font(font_ui())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .bounds_mode(TextBoundsMode::Optical)
-                .color(OVERLAY0),
-        );
-    }
-
-    r.child(
-        stack()
-            .size((Length::Fill, 16.logical_px()))
-            .clip(true)
-            .flex(1.0)
-            .child(
-                Text::new(ssid_text)
-                    .font(font_ui_semibold())
-                    .font_size(11.logical_px())
-                    .color(TEXT),
-            ),
-    )
-    .child(
-        Text::new(status_text)
-            .font(font_ui_semibold())
-            .font_size(9.5.logical_px())
-            .color(status_col),
-    )
-    .into()
+                .color(OVERLAY0)
+        })
+        .child(
+            stack()
+                .size((Length::Fill, px(16.0)))
+                .clip(true)
+                .flex(1.0)
+                .child(
+                    text(ssid_text)
+                        .font(font_ui_semibold())
+                        .font_size(px(11.0))
+                        .color(TEXT),
+                ),
+        )
+        .child(
+            text(status_text)
+                .font(font_ui_semibold())
+                .font_size(px(9.5))
+                .color(status_col),
+        )
+        .into()
 }
 
 fn build_network_menu(state: &State, net: &WifiNetworkRow, idx: usize) -> Element<Msg> {
     let name_text = marquee_slice(&net.ssid, 10, state.wifi_ui.marquee_tick);
     let toggle_path = net.network_path.clone();
     let border_col = if net.connected { GREEN } else { SURFACE1 };
+    let (conn_label, conn_accent, conn_action) = if net.connected {
+        ("Disconnect", RED, WifiMenuAction::Disconnect)
+    } else {
+        ("Connect", GREEN, WifiMenuAction::Connect)
+    };
 
-    let mut menu_row = row()
+    row()
         .key(("wifi-net-menu", idx))
-        .size((Length::Fill, WIFI_ROW_H.logical_px()))
+        .size((Length::Fill, px(WIFI_ROW_H)))
         .fill(MANTLE)
-        .border(1.logical_px(), border_col)
-        .padding((0.logical_px(), 8.logical_px()))
-        .gap(4.logical_px())
+        .border(px(1.0), border_col)
+        .padding((px(0.0), px(8.0)))
+        .gap(px(4.0))
         .align(Align::Center)
         .on_hover(Msg::Hover(HoverTarget::WifiNetwork(idx)))
         .on_leave(Msg::Leave(HoverTarget::WifiNetwork(idx)))
@@ -797,37 +795,29 @@ fn build_network_menu(state: &State, net: &WifiNetworkRow, idx: usize) -> Elemen
         .on_scroll(|sc| Some(Msg::WifiPopupScroll(sc)))
         .child(
             stack()
-                .size((Length::Fill, 16.logical_px()))
+                .size((Length::Fill, px(16.0)))
                 .clip(true)
                 .flex(1.0)
                 .child(
-                    Text::new(name_text)
+                    text(name_text)
                         .font(font_ui_semibold())
-                        .font_size(10.5.logical_px())
+                        .font_size(px(10.5))
                         .color(TEXT),
                 ),
-        );
-
-    let (conn_label, conn_accent, conn_action) = if net.connected {
-        ("Disconnect", RED, WifiMenuAction::Disconnect)
-    } else {
-        ("Connect", GREEN, WifiMenuAction::Connect)
-    };
-    menu_row = menu_row.child(action_btn(
-        "wifi-menu-connect",
-        conn_label,
-        HoverTarget::WifiMenuConnect,
-        state.hovered == HoverTarget::WifiMenuConnect,
-        conn_accent,
-        Msg::WifiNetworkMenuAction {
-            path: net.network_path.clone(),
-            action: conn_action,
-        },
-    ));
-
-    if net.known_path.is_some() {
-        menu_row = menu_row
-            .child(action_btn(
+        )
+        .child(action_btn(
+            "wifi-menu-connect",
+            conn_label,
+            HoverTarget::WifiMenuConnect,
+            state.hovered == HoverTarget::WifiMenuConnect,
+            conn_accent,
+            Msg::WifiNetworkMenuAction {
+                path: net.network_path.clone(),
+                action: conn_action,
+            },
+        ))
+        .when(net.known_path.is_some(), |r| {
+            r.child(action_btn(
                 "wifi-menu-auto",
                 if net.auto_connect { "Auto*" } else { "Auto" },
                 HoverTarget::WifiMenuAutoConnect,
@@ -848,10 +838,9 @@ fn build_network_menu(state: &State, net: &WifiNetworkRow, idx: usize) -> Elemen
                     path: net.network_path.clone(),
                     action: WifiMenuAction::Forget,
                 },
-            ));
-    }
-
-    menu_row.into()
+            ))
+        })
+        .into()
 }
 
 fn header_btn(
@@ -868,20 +857,20 @@ fn header_btn(
     let fg = if active || hovered { accent } else { SUBTEXT1 };
     stack()
         .key(key)
-        .size((Length::Auto, 22.logical_px()))
+        .size((Length::Auto, px(22.0)))
         .fill(fill)
-        .border(1.logical_px(), border)
-        .padding((0.logical_px(), 7.logical_px()))
+        .border(px(1.0), border)
+        .padding((px(0.0), px(7.0)))
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(msg)
         .child(
-            Text::new(label)
+            text(label)
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(fg)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         )
         .into()
@@ -897,20 +886,20 @@ fn action_btn(
 ) -> Element<Msg> {
     stack()
         .key(key)
-        .size((Length::Auto, 22.logical_px()))
+        .size((Length::Auto, px(22.0)))
         .fill(if hovered { SURFACE0 } else { CRUST })
-        .border(1.logical_px(), if hovered { accent } else { SURFACE1 })
-        .padding((0.logical_px(), 6.logical_px()))
+        .border(px(1.0), if hovered { accent } else { SURFACE1 })
+        .padding((px(0.0), px(6.0)))
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(msg)
         .child(
-            Text::new(label)
+            text(label)
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(if hovered { accent } else { TEXT })
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         )
         .into()

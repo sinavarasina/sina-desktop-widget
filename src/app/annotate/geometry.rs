@@ -29,9 +29,9 @@ pub fn draw_stroke_offset(painter: &mut Painter<'_>, stroke: &Stroke, ox: f32, o
         let pt = pts[0];
         let r = stroke.radius_at(pt.pressure);
         painter.fill_circle(
-            (pt.x - ox).logical_px(),
-            (pt.y - oy).logical_px(),
-            r.logical_px(),
+            px(pt.x - ox),
+            px(pt.y - oy),
+            px(r),
             stroke.color,
         );
         return;
@@ -95,10 +95,10 @@ pub fn draw_stroke_offset(painter: &mut Painter<'_>, stroke: &Stroke, ox: f32, o
     }
 
     let mut pb = PathBuilder::new();
-    pb.move_to(left_edge[0].0.logical_px(), left_edge[0].1.logical_px());
+    pb.move_to(px(left_edge[0].0), px(left_edge[0].1));
 
     for &(lx, ly) in left_edge.iter().skip(1) {
-        pb.line_to(lx.logical_px(), ly.logical_px());
+        pb.line_to(px(lx), px(ly));
     }
 
     // Rounded end-cap around the final point from left edge to right edge.
@@ -112,11 +112,11 @@ pub fn draw_stroke_offset(painter: &mut Painter<'_>, stroke: &Stroke, ox: f32, o
         let angle = end_start_angle - PI * frac;
         let cx = end_x + angle.cos() * end_r;
         let cy = end_y + angle.sin() * end_r;
-        pb.line_to(cx.logical_px(), cy.logical_px());
+        pb.line_to(px(cx), px(cy));
     }
 
     for &(rx, ry) in right_edge.iter().rev() {
-        pb.line_to(rx.logical_px(), ry.logical_px());
+        pb.line_to(px(rx), px(ry));
     }
 
     // Rounded start-cap around the initial point from right edge back to left edge.
@@ -130,7 +130,7 @@ pub fn draw_stroke_offset(painter: &mut Painter<'_>, stroke: &Stroke, ox: f32, o
         let angle = start_angle - PI * frac;
         let cx = start_x + angle.cos() * start_r;
         let cy = start_y + angle.sin() * start_r;
-        pb.line_to(cx.logical_px(), cy.logical_px());
+        pb.line_to(px(cx), px(cy));
     }
 
     pb.close();

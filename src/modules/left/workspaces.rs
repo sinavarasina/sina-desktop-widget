@@ -193,11 +193,14 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
         ids.push(1);
     }
 
-    let mut strip = row()
+    let named = named_workspaces(state);
+    let specials = special_workspaces(state);
+
+    row()
         .key("ws-strip")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, px(BAR_HEIGHT)))
         .fill(MANTLE)
-        .padding((0.logical_px(), 2.logical_px()))
+        .padding((px(0.0), px(2.0)))
         .align(Align::Center)
         .on_scroll(|sc| Some(Msg::WorkspaceScroll(sc)))
         .on_pointer_down(|ev| {
@@ -206,229 +209,207 @@ pub fn build_workspaces(state: &State) -> Element<Msg> {
         .on_pointer_move(|ev| {
             let left = (ev.position.x.get() - ev.local_position.x.get()).max(8.0);
             Some(Msg::HoverAnchorX(left))
-        });
+        })
+        .children(ids.into_iter().map(|id| {
+            let ws = state
+                .workspaces
+                .iter()
+                .find(|w| !w.is_special() && !w.is_named() && w.id.get() == id);
+            let is_active = !named_focused && id == active_id;
+            let accent = ws.map_or(MAUVE, |w| layout_accent_color(&w.layout));
+            let has_fullscreen = ws.is_some_and(|w| w.has_fullscreen);
 
-    for id in ids {
-        let ws = state
-            .workspaces
-            .iter()
-            .find(|w| !w.is_special() && !w.is_named() && w.id.get() == id);
-        let is_active = !named_focused && id == active_id;
-        let accent = ws.map_or(MAUVE, |w| layout_accent_color(&w.layout));
-        let has_fullscreen = ws.is_some_and(|w| w.has_fullscreen);
-
-        let target = HoverTarget::Workspace(id);
-        let is_hovered = state.hovered == target;
-        let fg = if is_active {
-            accent
-        } else if is_hovered {
-            TEXT
-        } else {
-            SUBTEXT0
-        };
-        let font = if is_active {
-            font_ui_bold()
-        } else {
-            font_ui()
-        };
-
-        let label = row()
-            .size((Length::Auto, BAR_HEIGHT.logical_px()))
-            .padding(Edges::new(
-                0.logical_px(),
-                5.logical_px(),
-                if is_active { 1.5 } else { 0.0 }.logical_px(),
-                5.logical_px(),
-            ))
-            .align(Align::Center)
-            .child(
-                Text::new(format!("{id}"))
-                    .font(font)
-                    .font_size(12.logical_px())
-                    .line_height(1.15)
-                    .color(fg),
-            );
-
-        let mut item = stack()
-            .key(("ws-item", id))
-            .size((Length::Auto, BAR_HEIGHT.logical_px()))
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(target))
-            .on_leave(Msg::Leave(target))
-            .on_pointer_down(move |ev| match ev.button {
-                Some(MouseButton::Left) => Some(Msg::SwitchWorkspace(WorkspaceId::new(id))),
-                Some(MouseButton::Middle) => Some(Msg::SwitchWorkspacePrevious),
-                _ => None,
-            })
-            .child(label);
-
-        if has_fullscreen {
-            item = item.child(fullscreen_dot(if is_active { accent } else { PEACH }));
-        }
-        if is_active {
-            item = item.child(active_triangle(("ws-active-tri", id), accent));
-        }
-
-        strip = strip.child(item);
-    }
-
-    let named = named_workspaces(state);
-    for ws in &named {
-        let ws_key = workspace_stable_key(ws);
-        let is_active = ws.focused;
-        let accent = layout_accent_color(&ws.layout);
-        let target = HoverTarget::NamedWs(ws_key);
-        let is_hovered = state.hovered == target;
-        let fg = if is_active {
-            accent
-        } else if is_hovered {
-            TEXT
-        } else {
-            SUBTEXT0
-        };
-        let font = if is_active {
-            font_ui_bold()
-        } else {
-            font_ui()
-        };
-        let display = marquee_slice(named_display_label(ws), 8, 0);
-        let spec = ws.target_spec();
-
-        let mut item = stack()
-            .key(("ws-named", ws_key))
-            .size((Length::Auto, BAR_HEIGHT.logical_px()))
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(target))
-            .on_leave(Msg::Leave(target))
-            .on_pointer_down(move |ev| match ev.button {
-                Some(MouseButton::Left) => Some(Msg::SwitchWorkspaceNamed(spec.clone())),
-                Some(MouseButton::Middle) => Some(Msg::SwitchWorkspacePrevious),
-                _ => None,
-            })
-            .child(
-                row()
-                    .size((Length::Auto, BAR_HEIGHT.logical_px()))
-                    .padding(Edges::new(
-                        0.logical_px(),
-                        5.logical_px(),
-                        if is_active { 1.5 } else { 0.0 }.logical_px(),
-                        5.logical_px(),
-                    ))
-                    .align(Align::Center)
-                    .child(
-                        Text::new(display)
-                            .font(font)
-                            .font_size(11.logical_px())
-                            .line_height(1.15)
-                            .color(fg),
-                    ),
-            );
-
-        if ws.has_fullscreen {
-            item = item.child(fullscreen_dot(if is_active { accent } else { PEACH }));
-        }
-        if is_active {
-            item = item.child(active_triangle(("ws-named-tri", ws_key as i32), accent));
-        }
-        strip = strip.child(item);
-    }
-
-    let specials = special_workspaces(state);
-    if !specials.is_empty() {
-        strip = strip.child(
-            Container::new()
-                .size((1.logical_px(), 10.logical_px()))
-                .fill(SURFACE1),
-        );
-        for ws in &specials {
-            let ws_key = workspace_stable_key(ws);
-            let is_shown = state.active_special.as_deref() == Some(ws.name.as_str());
-            let accent = layout_accent_color(&ws.layout);
-            let target = HoverTarget::SpecialWs(ws_key);
+            let target = HoverTarget::Workspace(id);
             let is_hovered = state.hovered == target;
-            let fg = if is_shown {
+            let fg = if is_active {
                 accent
             } else if is_hovered {
                 TEXT
             } else {
-                OVERLAY0
+                SUBTEXT0
             };
-            let special_name = ws.name.clone();
+            let font = if is_active {
+                font_ui_bold()
+            } else {
+                font_ui()
+            };
 
-            let mut item = stack()
-                .key(("ws-special", ws_key))
-                .size((Length::Auto, BAR_HEIGHT.logical_px()))
+            let label = row()
+                .size((Length::Auto, px(BAR_HEIGHT)))
+                .padding(Edges::new(
+                    px(0.0),
+                    px(5.0),
+                    px(if is_active { 1.5 } else { 0.0 }),
+                    px(5.0),
+                ))
+                .align(Align::Center)
+                .child(
+                    text(format!("{id}"))
+                        .font(font)
+                        .font_size(px(12.0))
+                        .line_height(1.15)
+                        .color(fg),
+                );
+
+            stack()
+                .key(("ws-item", id))
+                .size((Length::Auto, px(BAR_HEIGHT)))
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(target))
                 .on_leave(Msg::Leave(target))
                 .on_pointer_down(move |ev| match ev.button {
-                    Some(MouseButton::Left) => Some(Msg::ToggleSpecialWorkspace(special_name.clone())),
+                    Some(MouseButton::Left) => Some(Msg::SwitchWorkspace(WorkspaceId::new(id))),
+                    Some(MouseButton::Middle) => Some(Msg::SwitchWorkspacePrevious),
+                    _ => None,
+                })
+                .child(label)
+                .child_if(has_fullscreen, || {
+                    fullscreen_dot(if is_active { accent } else { PEACH })
+                })
+                .child_if(is_active, || active_triangle(("ws-active-tri", id), accent))
+        }))
+        .children(named.iter().map(|ws| {
+            let ws_key = workspace_stable_key(ws);
+            let is_active = ws.focused;
+            let accent = layout_accent_color(&ws.layout);
+            let target = HoverTarget::NamedWs(ws_key);
+            let is_hovered = state.hovered == target;
+            let fg = if is_active {
+                accent
+            } else if is_hovered {
+                TEXT
+            } else {
+                SUBTEXT0
+            };
+            let font = if is_active {
+                font_ui_bold()
+            } else {
+                font_ui()
+            };
+            let display = marquee_slice(named_display_label(ws), 8, 0);
+            let spec = ws.target_spec();
+
+            stack()
+                .key(("ws-named", ws_key))
+                .size((Length::Auto, px(BAR_HEIGHT)))
+                .cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(target))
+                .on_leave(Msg::Leave(target))
+                .on_pointer_down(move |ev| match ev.button {
+                    Some(MouseButton::Left) => Some(Msg::SwitchWorkspaceNamed(spec.clone())),
                     Some(MouseButton::Middle) => Some(Msg::SwitchWorkspacePrevious),
                     _ => None,
                 })
                 .child(
                     row()
-                        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+                        .size((Length::Auto, px(BAR_HEIGHT)))
                         .padding(Edges::new(
-                            0.logical_px(),
-                            5.logical_px(),
-                            if is_shown { 1.5 } else { 0.0 }.logical_px(),
-                            5.logical_px(),
+                            px(0.0),
+                            px(5.0),
+                            px(if is_active { 1.5 } else { 0.0 }),
+                            px(5.0),
                         ))
                         .align(Align::Center)
                         .child(
-                            Text::new("\u{f005}")
-                                .font(font_ui())
-                                .font_size(10.logical_px())
-                                .bounds_mode(TextBoundsMode::Optical)
+                            text(display)
+                                .font(font)
+                                .font_size(px(11.0))
+                                .line_height(1.15)
                                 .color(fg),
                         ),
-                );
+                )
+                .child_if(ws.has_fullscreen, || {
+                    fullscreen_dot(if is_active { accent } else { PEACH })
+                })
+                .child_if(is_active, || {
+                    active_triangle(("ws-named-tri", ws_key as i32), accent)
+                })
+        }))
+        .when(!specials.is_empty(), |strip| {
+            strip
+                .child(container().size((px(1.0), px(10.0))).fill(SURFACE1))
+                .children(specials.iter().map(|ws| {
+                    let ws_key = workspace_stable_key(ws);
+                    let is_shown = state.active_special.as_deref() == Some(ws.name.as_str());
+                    let accent = layout_accent_color(&ws.layout);
+                    let target = HoverTarget::SpecialWs(ws_key);
+                    let is_hovered = state.hovered == target;
+                    let fg = if is_shown {
+                        accent
+                    } else if is_hovered {
+                        TEXT
+                    } else {
+                        OVERLAY0
+                    };
+                    let special_name = ws.name.clone();
 
-            if ws.has_fullscreen {
-                item = item.child(fullscreen_dot(if is_shown { accent } else { PEACH }));
-            }
-            if is_shown {
-                item = item.child(active_triangle(("ws-special-tri", ws_key as i32), accent));
-            }
-            strip = strip.child(item);
-        }
-    }
-
-    strip.into()
+                    stack()
+                        .key(("ws-special", ws_key))
+                        .size((Length::Auto, px(BAR_HEIGHT)))
+                        .cursor(CursorShape::Pointer)
+                        .on_hover(Msg::Hover(target))
+                        .on_leave(Msg::Leave(target))
+                        .on_pointer_down(move |ev| match ev.button {
+                            Some(MouseButton::Left) => {
+                                Some(Msg::ToggleSpecialWorkspace(special_name.clone()))
+                            }
+                            Some(MouseButton::Middle) => Some(Msg::SwitchWorkspacePrevious),
+                            _ => None,
+                        })
+                        .child(
+                            row()
+                                .size((Length::Auto, px(BAR_HEIGHT)))
+                                .padding(Edges::new(
+                                    px(0.0),
+                                    px(5.0),
+                                    px(if is_shown { 1.5 } else { 0.0 }),
+                                    px(5.0),
+                                ))
+                                .align(Align::Center)
+                                .child(
+                                    text("\u{f005}")
+                                        .font(font_ui())
+                                        .font_size(px(10.0))
+                                        .bounds_mode(TextBoundsMode::Optical)
+                                        .color(fg),
+                                ),
+                        )
+                        .child_if(ws.has_fullscreen, || {
+                            fullscreen_dot(if is_shown { accent } else { PEACH })
+                        })
+                        .child_if(is_shown, || {
+                            active_triangle(("ws-special-tri", ws_key as i32), accent)
+                        })
+                }))
+        })
+        .into()
 }
 
 fn fullscreen_dot(color: Color) -> Element<Msg> {
-    Container::new()
-        .size((
-            FULLSCREEN_DOT_SIZE.logical_px(),
-            FULLSCREEN_DOT_SIZE.logical_px(),
-        ))
-        .corner_radius((FULLSCREEN_DOT_SIZE * 0.5).logical_px())
+    container()
+        .size((px(FULLSCREEN_DOT_SIZE), px(FULLSCREEN_DOT_SIZE)))
+        .corner_radius(px(FULLSCREEN_DOT_SIZE * 0.5))
         .fill(color)
         .position(
-            Position::relative_to_parent(100.percent(), 0.percent())
-                .with_offset((-2.5).logical_px(), 3.5.logical_px()),
+            Position::relative_to_parent(pct(100.0), pct(0.0))
+                .with_offset(px(-2.5), px(3.5)),
         )
         .anchor(ElementAnchor::TopRight)
         .into()
 }
 
 fn active_triangle(key: (&'static str, i32), color: Color) -> Element<Msg> {
-    Canvas::new(
-        (ACTIVE_TRI_W.logical_px(), ACTIVE_TRI_H.logical_px()),
-        move |p| {
-            let mut pb = PathBuilder::new();
-            pb.move_to(0.0.logical_px(), ACTIVE_TRI_H.logical_px())
-                .line_to((ACTIVE_TRI_W * 0.5).logical_px(), 0.0.logical_px())
-                .line_to(ACTIVE_TRI_W.logical_px(), ACTIVE_TRI_H.logical_px())
-                .close();
-            p.fill_path(&pb, color);
-        },
-    )
+    canvas((px(ACTIVE_TRI_W), px(ACTIVE_TRI_H)), move |p| {
+        let mut pb = PathBuilder::new();
+        pb.move_to(px(0.0), px(ACTIVE_TRI_H))
+            .line_to(px(ACTIVE_TRI_W * 0.5), px(0.0))
+            .line_to(px(ACTIVE_TRI_W), px(ACTIVE_TRI_H))
+            .close();
+        p.fill_path(&pb, color);
+    })
     .cache_key((key, color))
     .key(key)
-    .position(Position::relative_to_parent(50.percent(), 100.percent()))
+    .position(Position::relative_to_parent(pct(50.0), pct(100.0)))
     .anchor(ElementAnchor::BottomCenter)
     .into()
 }

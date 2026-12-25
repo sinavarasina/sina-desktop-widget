@@ -29,7 +29,7 @@ const VISIBLE_ROWS: usize = 5;
 
 /// Daemon-hosted popup anchored beneath the Privacy pill.
 /// Clicking outside or pressing Escape hides the popup without cancelling XDPH.
-pub fn build_daemon_popup_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_daemon_popup_surface(state: &State) -> Option<LayerSurface<Msg>> {
     let picker = state.share_picker.session.as_ref()?;
     let card = build_picker_card(picker, Msg::SharePicker);
 
@@ -66,51 +66,45 @@ pub fn build_daemon_popup_surface(state: &State) -> Option<Surface<Msg>> {
 }
 
 /// Daemon-hosted high-FPS interactive region drag surface (mounted only while dragging an area).
-pub fn build_daemon_region_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_daemon_region_surface(state: &State) -> Option<LayerSurface<Msg>> {
     let picker = state.share_picker.session.as_ref()?;
     Some(build_region_selector_surface(picker, Msg::SharePicker))
 }
 
 /// Standalone fallback surfaces used when `--share-picker` runs without an active bar daemon.
 pub fn build_standalone_picker_surfaces(state: &SharePickerState) -> Surfaces<PickerMsg> {
-    let mut surfaces = Surfaces::new();
     if state.selecting_region {
-        surfaces.push(build_region_selector_surface(state, |m| m));
-    } else {
-        let left_x = (state.viewport_w - PICKER_CARD_W - 200.0)
-            .clamp(8.0, (state.viewport_w - PICKER_CARD_W - 8.0).max(8.0));
-        let card = build_picker_card(state, |m| m);
-        let positioned = stack()
-            .key("share-picker-standalone-box")
-            .position(Position::absolute(
-                left_x.logical_px(),
-                POPUP_TOP_MARGIN.logical_px(),
-            ))
-            .size((PICKER_CARD_W.logical_px(), PICKER_CARD_H.logical_px()))
-            .on_pointer_down(|_| None)
-            .child(card);
-
-        let backdrop = stack()
-            .key("share-picker-backdrop")
-            .size(Size::fill())
-            .on_pointer_down(|_| Some(PickerMsg::Cancel))
-            .child(positioned);
-
-        surfaces.push(
-            Surface::floating("sina-share-picker", Output::Primary)
-                .layer(Layer::Overlay)
-                .ignore_exclusive_zone()
-                .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
-                .size((state.viewport_w.logical_px(), state.viewport_h.logical_px()))
-                .input_mode(InputMode::Full)
-                .keyboard_interactivity(KeyboardInteractivity::OnDemand)
-                .background(Color::TRANSPARENT)
-                .on_close(PickerMsg::Cancel)
-                .on_key(|ev| Some(PickerMsg::Key(ev)))
-                .child(backdrop),
-        );
+        return Surfaces::one(build_region_selector_surface(state, |m| m));
     }
-    surfaces
+
+    let left_x = (state.viewport_w - PICKER_CARD_W - 200.0)
+        .clamp(8.0, (state.viewport_w - PICKER_CARD_W - 8.0).max(8.0));
+    let positioned = stack()
+        .key("share-picker-standalone-box")
+        .position(Position::absolute(px(left_x), px(POPUP_TOP_MARGIN)))
+        .size((px(PICKER_CARD_W), px(PICKER_CARD_H)))
+        .on_pointer_down(|_| None)
+        .child(build_picker_card(state, |m| m));
+
+    let backdrop = stack()
+        .key("share-picker-backdrop")
+        .size(Size::fill())
+        .on_pointer_down(|_| Some(PickerMsg::Cancel))
+        .child(positioned);
+
+    Surfaces::one(
+        LayerSurface::floating("sina-share-picker", Output::Primary)
+            .layer(Layer::Overlay)
+            .ignore_exclusive_zone()
+            .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
+            .size((px(state.viewport_w), px(state.viewport_h)))
+            .input_mode(InputMode::Full)
+            .keyboard_interactivity(KeyboardInteractivity::OnDemand)
+            .background(Color::TRANSPARENT)
+            .on_close(PickerMsg::Cancel)
+            .on_key(|ev| Some(PickerMsg::Key(ev)))
+            .child(backdrop),
+    )
 }
 
 fn build_picker_card<M: Clone + 'static>(
@@ -123,47 +117,47 @@ fn build_picker_card<M: Clone + 'static>(
     // 1px outer padding keeps all 4 sides of the 1px SURFACE1 border crisp and never covered by fills.
     column()
         .key("share-picker-card")
-        .size((PICKER_CARD_W.logical_px(), PICKER_CARD_H.logical_px()))
+        .size((px(PICKER_CARD_W), px(PICKER_CARD_H)))
         .fill(CRUST)
         .border_sides(BorderSides::per_side(
-            Border::new(2.logical_px(), MAUVE),
-            Border::new(1.logical_px(), SURFACE1),
-            Border::new(1.logical_px(), SURFACE1),
-            Border::new(1.logical_px(), SURFACE1),
+            Border::new(px(2.0), MAUVE),
+            Border::new(px(1.0), SURFACE1),
+            Border::new(px(1.0), SURFACE1),
+            Border::new(px(1.0), SURFACE1),
         ))
         .padding(Edges::new(
-            2.logical_px(),
-            1.logical_px(),
-            1.logical_px(),
-            1.logical_px(),
+            px(2.0),
+            px(1.0),
+            px(1.0),
+            px(1.0),
         ))
         .on_pointer_down(|_| None)
         .child(build_header(state, inner_w, wrap))
         .child(
-            Container::new()
-                .size((inner_w.logical_px(), 1.logical_px()))
+            container()
+                .size((px(inner_w), px(1.0)))
                 .fill(SURFACE1),
         )
         .child(build_tab_bar(state, inner_w, wrap))
         .child(
-            Container::new()
-                .size((inner_w.logical_px(), 1.logical_px()))
+            container()
+                .size((px(inner_w), px(1.0)))
                 .fill(SURFACE1),
         )
         .child(
             row()
-                .size((inner_w.logical_px(), body_h.logical_px()))
+                .size((px(inner_w), px(body_h)))
                 .child(build_list_pane(state, body_h, wrap))
                 .child(
-                    Container::new()
-                        .size((1.logical_px(), body_h.logical_px()))
+                    container()
+                        .size((px(1.0), px(body_h)))
                         .fill(SURFACE1),
                 )
                 .child(build_preview_pane(state, inner_w - LIST_W - 1.0, body_h)),
         )
         .child(
-            Container::new()
-                .size((inner_w.logical_px(), 1.logical_px()))
+            container()
+                .size((px(inner_w), px(1.0)))
                 .fill(SURFACE1),
         )
         .child(build_footer(state, inner_w, wrap))
@@ -177,47 +171,47 @@ fn build_header<M: Clone + 'static>(
 ) -> Element<M> {
     let ref_hov = state.hovered == PickerHover::Refresh;
     row()
-        .size((inner_w.logical_px(), HEADER_H.logical_px()))
+        .size((px(inner_w), px(HEADER_H)))
         .fill(MANTLE)
-        .padding((0.logical_px(), 10.logical_px()))
+        .padding((px(0.0), px(10.0)))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
         .child(
             row()
                 .size(Size::auto())
-                .gap(6.logical_px())
+                .gap(px(6.0))
                 .align(Align::Center)
                 .child(
-                    Text::new("\u{f108}")
+                    text("\u{f108}")
                         .font(font_ui())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .bounds_mode(TextBoundsMode::Optical)
                         .color(MAUVE),
                 )
                 .child(
-                    Text::new("Share")
+                    text("Share")
                         .font(font_ui_bold())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .color(TEXT),
                 ),
         )
         .child(
             stack()
                 .key("picker-refresh-btn")
-                .size((22.logical_px(), 20.logical_px()))
+                .size((px(22.0), px(20.0)))
                 .fill(if ref_hov { SURFACE0 } else { CRUST })
-                .border(1.logical_px(), if ref_hov { MAUVE } else { SURFACE1 })
+                .border(px(1.0), if ref_hov { MAUVE } else { SURFACE1 })
                 .cursor(CursorShape::Pointer)
                 .on_hover(wrap(PickerMsg::Hover(PickerHover::Refresh)))
                 .on_leave(wrap(PickerMsg::Leave(PickerHover::Refresh)))
                 .on_click(wrap(PickerMsg::RefreshPreview))
                 .child(
-                    Text::new("\u{f021}")
+                    text("\u{f021}")
                         .font(font_ui())
-                        .font_size(9.5.logical_px())
+                        .font_size(px(9.5))
                         .bounds_mode(TextBoundsMode::Optical)
                         .color(if ref_hov { MAUVE } else { SUBTEXT1 })
-                        .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                        .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                         .anchor(ElementAnchor::Center),
                 ),
         )
@@ -229,12 +223,8 @@ fn build_tab_bar<M: Clone + 'static>(
     inner_w: f32,
     wrap: fn(PickerMsg) -> M,
 ) -> Element<M> {
-    let mut tabs = row()
-        .size((inner_w.logical_px(), TAB_BAR_H.logical_px()))
-        .fill(MANTLE);
-
     let tab_w = inner_w / (PickerTab::ALL.len() as f32);
-    for (idx, tab) in PickerTab::ALL.into_iter().enumerate() {
+    let tab_el = |(idx, tab): (usize, PickerTab)| {
         let active = state.active_tab == tab;
         let hovered = state.hovered == PickerHover::Tab(tab);
         let count = match tab {
@@ -249,15 +239,14 @@ fn build_tab_bar<M: Clone + 'static>(
         };
 
         let right_border = if idx + 1 < PickerTab::ALL.len() {
-            Border::new(1.logical_px(), SURFACE0)
+            Border::new(px(1.0), SURFACE0)
         } else {
             Border::NONE
         };
 
-        tabs = tabs.child(
-            stack()
+        stack()
                 .key(("picker-tab", tab.index()))
-                .size((tab_w.logical_px(), TAB_BAR_H.logical_px()))
+                .size((px(tab_w), px(TAB_BAR_H)))
                 .fill(if active {
                     CRUST
                 } else if hovered {
@@ -269,7 +258,7 @@ fn build_tab_bar<M: Clone + 'static>(
                     Border::NONE,
                     right_border,
                     if active {
-                        Border::new(2.logical_px(), MAUVE)
+                        Border::new(px(2.0), MAUVE)
                     } else {
                         Border::NONE
                     },
@@ -281,13 +270,13 @@ fn build_tab_bar<M: Clone + 'static>(
                 .on_leave(wrap(PickerMsg::Leave(PickerHover::Tab(tab))))
                 .on_click(wrap(PickerMsg::SelectTab(tab)))
                 .child(
-                    Text::new(label)
+                    text(label)
                         .font(if active {
                             font_ui_bold()
                         } else {
                             font_ui_semibold()
                         })
-                        .font_size(9.5.logical_px())
+                        .font_size(px(9.5))
                         .color(if active {
                             MAUVE
                         } else if hovered {
@@ -297,13 +286,16 @@ fn build_tab_bar<M: Clone + 'static>(
                         })
                         .ellipsis()
                         .max_lines(1)
-                        .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                        .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                         .anchor(ElementAnchor::Center),
-                ),
-        );
-    }
+                )
+    };
 
-    tabs.into()
+    row()
+        .size((px(inner_w), px(TAB_BAR_H)))
+        .fill(MANTLE)
+        .children(PickerTab::ALL.into_iter().enumerate().map(tab_el))
+        .into()
 }
 
 fn build_list_pane<M: Clone + 'static>(
@@ -312,173 +304,198 @@ fn build_list_pane<M: Clone + 'static>(
     wrap: fn(PickerMsg) -> M,
 ) -> Element<M> {
     let inner_row_w = LIST_W - 14.0;
-    let mut list = column()
-        .key("picker-list-pane")
-        .size((LIST_W.logical_px(), body_h.logical_px()))
-        .padding(7.logical_px())
-        .gap(ROW_GAP.logical_px())
-        .clip(true)
-        .on_scroll(move |sc| Some(wrap(PickerMsg::ListScroll(sc))));
-
     let ti = state.active_tab.index();
     let selected = state.selected_idx[ti];
     let start = state.scroll_offset[ti];
 
-    match state.active_tab {
-        PickerTab::Monitors => {
-            if state.monitors.is_empty() {
-                list = list.child(empty_list_note("No monitors"));
-            } else {
-                for (i, m) in state.monitors.iter().enumerate().skip(start).take(VISIBLE_ROWS) {
-                    list = list.child(picker_row(
-                        state,
-                        inner_row_w,
-                        i,
-                        selected == i,
-                        "\u{f108}",
-                        m.name.clone(),
-                        m.subtitle(),
-                        BLUE,
-                        wrap,
-                    ));
+    column()
+        .key("picker-list-pane")
+        .size((px(LIST_W), px(body_h)))
+        .padding(px(7.0))
+        .gap(px(ROW_GAP))
+        .clip(true)
+        .on_scroll(move |sc| Some(wrap(PickerMsg::ListScroll(sc))))
+        .apply(|list| match state.active_tab {
+            PickerTab::Monitors => {
+                if state.monitors.is_empty() {
+                    list.child(empty_list_note("No monitors"))
+                } else {
+                    list.children(
+                        state
+                            .monitors
+                            .iter()
+                            .enumerate()
+                            .skip(start)
+                            .take(VISIBLE_ROWS)
+                            .map(|(i, m)| {
+                                picker_row(
+                                    state,
+                                    inner_row_w,
+                                    i,
+                                    selected == i,
+                                    "\u{f108}",
+                                    m.name.clone(),
+                                    m.subtitle(),
+                                    BLUE,
+                                    wrap,
+                                )
+                            }),
+                    )
                 }
             }
-        }
-        PickerTab::Windows => {
-            if state.windows.is_empty() {
-                list = list.child(empty_list_note("No windows"));
-            } else {
-                for (i, w) in state.windows.iter().enumerate().skip(start).take(VISIBLE_ROWS) {
-                    let raw_title = if w.title.is_empty() {
-                        w.class.clone()
-                    } else {
-                        w.title.clone()
-                    };
-                    let title = if selected == i {
-                        marquee_slice(&raw_title, 20, state.marquee_tick)
-                    } else {
-                        raw_title
-                    };
-                    let sub = match &w.workspace_name {
-                        Some(ws) if !w.class.is_empty() => format!("{} · WS {ws}", w.class),
-                        _ => w.class.clone(),
-                    };
-                    list = list.child(picker_row(
-                        state,
-                        inner_row_w,
-                        i,
-                        selected == i,
-                        "\u{f2d0}",
-                        title,
-                        sub,
-                        MAUVE,
-                        wrap,
-                    ));
+            PickerTab::Windows => {
+                if state.windows.is_empty() {
+                    list.child(empty_list_note("No windows"))
+                } else {
+                    list.children(
+                        state
+                            .windows
+                            .iter()
+                            .enumerate()
+                            .skip(start)
+                            .take(VISIBLE_ROWS)
+                            .map(|(i, w)| {
+                                let raw_title = if w.title.is_empty() {
+                                    w.class.clone()
+                                } else {
+                                    w.title.clone()
+                                };
+                                let title = if selected == i {
+                                    marquee_slice(&raw_title, 20, state.marquee_tick)
+                                } else {
+                                    raw_title
+                                };
+                                let sub = match &w.workspace_name {
+                                    Some(ws) if !w.class.is_empty() => {
+                                        format!("{} · WS {ws}", w.class)
+                                    }
+                                    _ => w.class.clone(),
+                                };
+                                picker_row(
+                                    state,
+                                    inner_row_w,
+                                    i,
+                                    selected == i,
+                                    "\u{f2d0}",
+                                    title,
+                                    sub,
+                                    MAUVE,
+                                    wrap,
+                                )
+                            }),
+                    )
                 }
             }
-        }
-        PickerTab::Workspaces => {
-            if state.workspaces.is_empty() {
-                list = list.child(empty_list_note("No workspaces"));
-            } else {
-                for (i, ws) in state.workspaces.iter().enumerate().skip(start).take(VISIBLE_ROWS) {
-                    let title = if ws.active {
-                        format!("WS {} · Active", ws.name)
-                    } else {
-                        format!("WS {}", ws.name)
-                    };
-                    let sub = if ws.monitor.is_empty() {
-                        format!("{} win", ws.windows)
-                    } else {
-                        format!("{} · {} win", ws.monitor, ws.windows)
-                    };
-                    list = list.child(picker_row(
-                        state,
-                        inner_row_w,
-                        i,
-                        selected == i,
-                        "\u{f009}",
-                        title,
-                        sub,
-                        if ws.active { GREEN } else { TEAL },
-                        wrap,
-                    ));
+            PickerTab::Workspaces => {
+                if state.workspaces.is_empty() {
+                    list.child(empty_list_note("No workspaces"))
+                } else {
+                    list.children(
+                        state
+                            .workspaces
+                            .iter()
+                            .enumerate()
+                            .skip(start)
+                            .take(VISIBLE_ROWS)
+                            .map(|(i, ws)| {
+                                let title = if ws.active {
+                                    format!("WS {} · Active", ws.name)
+                                } else {
+                                    format!("WS {}", ws.name)
+                                };
+                                let sub = if ws.monitor.is_empty() {
+                                    format!("{} win", ws.windows)
+                                } else {
+                                    format!("{} · {} win", ws.monitor, ws.windows)
+                                };
+                                picker_row(
+                                    state,
+                                    inner_row_w,
+                                    i,
+                                    selected == i,
+                                    "\u{f009}",
+                                    title,
+                                    sub,
+                                    if ws.active { GREEN } else { TEAL },
+                                    wrap,
+                                )
+                            }),
+                    )
                 }
             }
-        }
-        PickerTab::Region => {
-            let sel_hov = state.hovered == PickerHover::SelectRegionBtn;
-            let rst_hov = state.hovered == PickerHover::ResetRegionBtn;
-            let has_region = state.selected_region.is_some();
+            PickerTab::Region => {
+                let sel_hov = state.hovered == PickerHover::SelectRegionBtn;
+                let rst_hov = state.hovered == PickerHover::ResetRegionBtn;
+                let has_region = state.selected_region.is_some();
 
-            let mut actions = row()
-                .size((inner_row_w.logical_px(), 30.logical_px()))
-                .gap(4.logical_px());
-
-            actions = actions.child(
-                stack()
-                    .key("picker-select-region-btn")
-                    .size((Length::Fill, 30.logical_px()))
-                    .flex(1.0)
-                    .fill(if sel_hov { SURFACE0 } else { MANTLE })
-                    .border(1.logical_px(), if sel_hov { MAUVE } else { SURFACE1 })
-                    .clip(true)
-                    .cursor(CursorShape::Pointer)
-                    .on_hover(wrap(PickerMsg::Hover(PickerHover::SelectRegionBtn)))
-                    .on_leave(wrap(PickerMsg::Leave(PickerHover::SelectRegionBtn)))
-                    .on_click(wrap(PickerMsg::StartRegionSelect))
+                let actions = row()
+                    .size((px(inner_row_w), px(30.0)))
+                    .gap(px(4.0))
                     .child(
-                        Text::new(if has_region { "\u{f125} Reselect" } else { "\u{f125} Select Area" })
-                            .font(font_ui_semibold())
-                            .font_size(10.logical_px())
-                            .color(MAUVE)
-                            .position(Position::relative_to_parent(50.percent(), 50.percent()))
-                            .anchor(ElementAnchor::Center),
-                    ),
-            );
-
-            if has_region {
-                actions = actions.child(
-                    stack()
-                        .key("picker-reset-region-btn")
-                        .size((48.logical_px(), 30.logical_px()))
-                        .fill(if rst_hov { SURFACE0 } else { MANTLE })
-                        .border(1.logical_px(), if rst_hov { RED } else { SURFACE1 })
-                        .cursor(CursorShape::Pointer)
-                        .on_hover(wrap(PickerMsg::Hover(PickerHover::ResetRegionBtn)))
-                        .on_leave(wrap(PickerMsg::Leave(PickerHover::ResetRegionBtn)))
-                        .on_click(wrap(PickerMsg::ResetRegion))
-                        .child(
-                            Text::new("Reset")
+                        stack()
+                            .key("picker-select-region-btn")
+                            .size((Length::Fill, px(30.0)))
+                            .flex(1.0)
+                            .fill(if sel_hov { SURFACE0 } else { MANTLE })
+                            .border(px(1.0), if sel_hov { MAUVE } else { SURFACE1 })
+                            .clip(true)
+                            .cursor(CursorShape::Pointer)
+                            .on_hover(wrap(PickerMsg::Hover(PickerHover::SelectRegionBtn)))
+                            .on_leave(wrap(PickerMsg::Leave(PickerHover::SelectRegionBtn)))
+                            .on_click(wrap(PickerMsg::StartRegionSelect))
+                            .child(
+                                text(if has_region {
+                                    "\u{f125} Reselect"
+                                } else {
+                                    "\u{f125} Select Area"
+                                })
                                 .font(font_ui_semibold())
-                                .font_size(9.5.logical_px())
-                                .color(if rst_hov { RED } else { SUBTEXT1 })
-                                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                                .font_size(px(10.0))
+                                .color(MAUVE)
+                                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                                 .anchor(ElementAnchor::Center),
-                        ),
-                );
-            }
-            list = list.child(actions);
+                            ),
+                    )
+                    .child_if(has_region, || {
+                        stack()
+                            .key("picker-reset-region-btn")
+                            .size((px(48.0), px(30.0)))
+                            .fill(if rst_hov { SURFACE0 } else { MANTLE })
+                            .border(px(1.0), if rst_hov { RED } else { SURFACE1 })
+                            .cursor(CursorShape::Pointer)
+                            .on_hover(wrap(PickerMsg::Hover(PickerHover::ResetRegionBtn)))
+                            .on_leave(wrap(PickerMsg::Leave(PickerHover::ResetRegionBtn)))
+                            .on_click(wrap(PickerMsg::ResetRegion))
+                            .child(
+                                text("Reset")
+                                    .font(font_ui_semibold())
+                                    .font_size(px(9.5))
+                                    .color(if rst_hov { RED } else { SUBTEXT1 })
+                                    .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
+                                    .anchor(ElementAnchor::Center),
+                            )
+                    });
 
-            if let Some(ref reg) = state.selected_region {
-                list = list.child(picker_row(
-                    state,
-                    inner_row_w,
-                    0,
-                    true,
-                    "\u{f125}",
-                    format!("{}×{}", reg.width, reg.height),
-                    format!("{} @ {},{}", reg.output_name, reg.x, reg.y),
-                    MAUVE,
-                    wrap,
-                ));
-            } else {
-                list = list.child(empty_list_note("No area selected"));
+                list.child(actions).apply(|l| {
+                    if let Some(ref reg) = state.selected_region {
+                        l.child(picker_row(
+                            state,
+                            inner_row_w,
+                            0,
+                            true,
+                            "\u{f125}",
+                            format!("{}×{}", reg.width, reg.height),
+                            format!("{} @ {},{}", reg.output_name, reg.x, reg.y),
+                            MAUVE,
+                            wrap,
+                        ))
+                    } else {
+                        l.child(empty_list_note("No area selected"))
+                    }
+                })
             }
-        }
-    }
-
-    list.into()
+        })
+        .into()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -505,19 +522,19 @@ fn picker_row<M: Clone + 'static>(
 
     row()
         .key(("picker-row", state.active_tab.index(), idx))
-        .size((row_w.logical_px(), ROW_H.logical_px()))
+        .size((px(row_w), px(ROW_H)))
         .fill(bg)
         .border_sides(BorderSides::per_side(
-            Border::new(1.logical_px(), if selected { SURFACE1 } else { SURFACE0 }),
-            Border::new(1.logical_px(), if selected { SURFACE1 } else { SURFACE0 }),
-            Border::new(1.logical_px(), if selected { SURFACE1 } else { SURFACE0 }),
+            Border::new(px(1.0), if selected { SURFACE1 } else { SURFACE0 }),
+            Border::new(px(1.0), if selected { SURFACE1 } else { SURFACE0 }),
+            Border::new(px(1.0), if selected { SURFACE1 } else { SURFACE0 }),
             Border::new(
-                if selected { 2.0 } else { 1.0 }.logical_px(),
+                px(if selected { 2.0 } else { 1.0 }),
                 if selected { MAUVE } else { SURFACE0 },
             ),
         ))
-        .padding((3.logical_px(), 7.logical_px()))
-        .gap(7.logical_px())
+        .padding((px(3.0), px(7.0)))
+        .gap(px(7.0))
         .align(Align::Center)
         .clip(true)
         .cursor(CursorShape::Pointer)
@@ -525,34 +542,34 @@ fn picker_row<M: Clone + 'static>(
         .on_leave(wrap(PickerMsg::Leave(PickerHover::Row(idx))))
         .on_click(wrap(PickerMsg::SelectIndex(idx)))
         .child(
-            Text::new(icon)
+            text(icon)
                 .font(font_ui())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if selected { accent } else { SUBTEXT0 }),
         )
         .child(
             column()
-                .size((text_w.logical_px(), 28.logical_px()))
-                .gap(1.logical_px())
+                .size((px(text_w), px(28.0)))
+                .gap(px(1.0))
                 .justify(Justify::Center)
                 .clip(true)
                 .child(
-                    Text::new(title)
+                    text(title)
                         .font(if selected {
                             font_ui_semibold()
                         } else {
                             font_ui()
                         })
-                        .font_size(10.logical_px())
+                        .font_size(px(10.0))
                         .color(TEXT)
                         .ellipsis()
                         .max_lines(1),
                 )
                 .child(
-                    Text::new(subtitle)
+                    text(subtitle)
                         .font(font_ui())
-                        .font_size(8.5.logical_px())
+                        .font_size(px(8.5))
                         .color(SUBTEXT0)
                         .ellipsis()
                         .max_lines(1),
@@ -563,14 +580,14 @@ fn picker_row<M: Clone + 'static>(
 
 fn empty_list_note<M: Clone + 'static>(msg: &'static str) -> Element<M> {
     row()
-        .size((Length::Fill, 32.logical_px()))
-        .padding((0.logical_px(), 6.logical_px()))
+        .size((Length::Fill, px(32.0)))
+        .padding((px(0.0), px(6.0)))
         .align(Align::Center)
         .clip(true)
         .child(
-            Text::new(msg)
+            text(msg)
                 .font(font_ui())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(OVERLAY0)
                 .ellipsis()
                 .max_lines(1),
@@ -592,11 +609,11 @@ fn build_preview_pane<M: Clone + 'static>(
 
     let (stage_child, meta_line): (Element<M>, String) = match preview {
         PreviewContent::Loading => (
-            Text::new("Loading…")
+            text("Loading…")
                 .font(font_ui())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(OVERLAY0)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center)
                 .into(),
             String::from("Preview"),
@@ -607,8 +624,8 @@ fn build_preview_pane<M: Clone + 'static>(
             height,
             source_label,
         } => (
-            Image::new(asset)
-                .size((inner_w.logical_px(), inner_h.logical_px()))
+            image(asset)
+                .size((px(inner_w), px(inner_h)))
                 .fit(ImageFit::Contain)
                 .into(),
             format!("{source_label} · {width}×{height}"),
@@ -623,33 +640,33 @@ fn build_preview_pane<M: Clone + 'static>(
                 .map(|(w, h)| format!("{w}×{h}"))
                 .unwrap_or_else(|| String::from("Window"));
             let card = column()
-                .size(((inner_w - 16.0).max(40.0).logical_px(), Length::Auto))
-                .gap(4.logical_px())
+                .size((px((inner_w - 16.0).max(40.0)), Length::Auto))
+                .gap(px(4.0))
                 .align(Align::Center)
                 .clip(true)
                 .child(
-                    Text::new("\u{f2d0}")
+                    text("\u{f2d0}")
                         .font(font_ui())
-                        .font_size(22.logical_px())
+                        .font_size(px(22.0))
                         .color(MAUVE),
                 )
                 .child(
-                    Text::new(if title.is_empty() { class.clone() } else { title })
+                    text(if title.is_empty() { class.clone() } else { title })
                         .font(font_ui_semibold())
-                        .font_size(10.logical_px())
+                        .font_size(px(10.0))
                         .color(TEXT)
                         .ellipsis()
                         .max_lines(1),
                 )
                 .child(
-                    Text::new(format!("{class} · {workspace_label}"))
+                    text(format!("{class} · {workspace_label}"))
                         .font(font_ui())
-                        .font_size(9.logical_px())
+                        .font_size(px(9.0))
                         .color(SUBTEXT1)
                         .ellipsis()
                         .max_lines(1),
                 )
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center)
                 .into();
             (card, format!("{workspace_label} · {dim_str}"))
@@ -660,26 +677,26 @@ fn build_preview_pane<M: Clone + 'static>(
         } => {
             let count = windows.len();
             let canvas_el: Element<M> = if let Some(asset) = lead_preview {
-                Image::new(asset)
-                    .size((inner_w.logical_px(), inner_h.logical_px()))
+                image(asset)
+                    .size((px(inner_w), px(inner_h)))
                     .fit(ImageFit::Contain)
                     .into()
             } else {
                 let win_rects = windows;
-                Canvas::new(
-                    Size::new(inner_w.logical_px(), inner_h.logical_px()),
+                canvas(
+                    Size::new(px(inner_w), px(inner_h)),
                     move |p| {
                         let cpad = 12.0_f32;
                         let cw = (inner_w - cpad * 2.0).max(20.0);
                         let ch = (inner_h - cpad * 2.0).max(20.0);
                         p.stroke_rect(
                             Bounds::new(
-                                cpad.logical_px(),
-                                cpad.logical_px(),
-                                cw.logical_px(),
-                                ch.logical_px(),
+                                px(cpad),
+                                px(cpad),
+                                px(cw),
+                                px(ch),
                             ),
-                            1.logical_px(),
+                            px(1.0),
                             SURFACE1,
                         );
                         for w in &win_rects {
@@ -688,15 +705,15 @@ fn build_preview_pane<M: Clone + 'static>(
                             let rw = (w.w_norm * cw).min(cpad + cw - rx).max(8.0);
                             let rh = (w.h_norm * ch).min(cpad + ch - ry).max(8.0);
                             let bounds = Bounds::new(
-                                rx.logical_px(),
-                                ry.logical_px(),
-                                rw.logical_px(),
-                                rh.logical_px(),
+                                px(rx),
+                                px(ry),
+                                px(rw),
+                                px(rh),
                             );
                             p.fill_rect(bounds, if w.focused { SURFACE0 } else { CRUST });
                             p.stroke_rect(
                                 bounds,
-                                1.logical_px(),
+                                px(1.0),
                                 if w.focused { MAUVE } else { BLUE },
                             );
                         }
@@ -708,11 +725,11 @@ fn build_preview_pane<M: Clone + 'static>(
             (canvas_el, format!("Preview · {count} win"))
         }
         PreviewContent::RegionEmpty => (
-            Text::new("Select an area")
+            text("Select an area")
                 .font(font_ui())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(OVERLAY0)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center)
                 .into(),
             String::from("Preview"),
@@ -722,32 +739,32 @@ fn build_preview_pane<M: Clone + 'static>(
     // Inner clipped inset `(1px, 1px)` guarantees the preview image never paints over the 1px border.
     let preview_frame = stack()
         .key("picker-preview-stage")
-        .size((stage_w.logical_px(), stage_h.logical_px()))
+        .size((px(stage_w), px(stage_h)))
         .fill(MANTLE)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(
             stack()
-                .position(Position::absolute(1.logical_px(), 1.logical_px()))
-                .size((inner_w.logical_px(), inner_h.logical_px()))
+                .position(Position::absolute(px(1.0), px(1.0)))
+                .size((px(inner_w), px(inner_h)))
                 .clip(true)
                 .child(stage_child),
         );
 
     column()
-        .size((pane_w.logical_px(), body_h.logical_px()))
-        .padding(pad.logical_px())
-        .gap(5.logical_px())
+        .size((px(pane_w), px(body_h)))
+        .padding(px(pad))
+        .gap(px(5.0))
         .clip(true)
         .child(preview_frame)
         .child(
             row()
-                .size((stage_w.logical_px(), 14.logical_px()))
+                .size((px(stage_w), px(14.0)))
                 .align(Align::Center)
                 .clip(true)
                 .child(
-                    Text::new(meta_line)
+                    text(meta_line)
                         .font(font_ui())
-                        .font_size(9.logical_px())
+                        .font_size(px(9.0))
                         .color(SUBTEXT1)
                         .ellipsis()
                         .max_lines(1),
@@ -767,7 +784,7 @@ fn build_footer<M: Clone + 'static>(
         row()
             .key("picker-remember-toggle")
             .size(Size::auto())
-            .gap(6.logical_px())
+            .gap(px(6.0))
             .align(Align::Center)
             .cursor(CursorShape::Pointer)
             .on_hover(wrap(PickerMsg::Hover(PickerHover::Remember)))
@@ -775,30 +792,30 @@ fn build_footer<M: Clone + 'static>(
             .on_click(wrap(PickerMsg::ToggleRemember))
             .child(
                 stack()
-                    .size((13.logical_px(), 13.logical_px()))
+                    .size((px(13.0), px(13.0)))
                     .fill(if checked { MAUVE } else { CRUST })
                     .border(
-                        1.logical_px(),
+                        px(1.0),
                         if checked || hov { MAUVE } else { SURFACE1 },
                     )
                     .child(
-                        Text::new(if checked { "\u{2713}" } else { "" })
+                        text(if checked { "\u{2713}" } else { "" })
                             .font(font_ui_bold())
-                            .font_size(9.5.logical_px())
+                            .font_size(px(9.5))
                             .color(CRUST)
-                            .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                            .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                             .anchor(ElementAnchor::Center),
                     ),
             )
             .child(
-                Text::new("Remember")
+                text("Remember")
                     .font(font_ui())
-                    .font_size(9.5.logical_px())
+                    .font_size(px(9.5))
                     .color(if hov || checked { TEXT } else { SUBTEXT1 }),
             )
             .into()
     } else {
-        Container::new().size((1.logical_px(), 1.logical_px())).into()
+        container().size((px(1.0), px(1.0))).into()
     };
 
     let cancel_hov = state.hovered == PickerHover::Cancel;
@@ -807,31 +824,31 @@ fn build_footer<M: Clone + 'static>(
 
     let buttons = row()
         .size(Size::auto())
-        .gap(6.logical_px())
+        .gap(px(6.0))
         .align(Align::Center)
         .child(
             stack()
                 .key("picker-cancel-btn")
-                .size((64.logical_px(), 24.logical_px()))
+                .size((px(64.0), px(24.0)))
                 .fill(if cancel_hov { SURFACE0 } else { CRUST })
-                .border(1.logical_px(), if cancel_hov { RED } else { SURFACE1 })
+                .border(px(1.0), if cancel_hov { RED } else { SURFACE1 })
                 .cursor(CursorShape::Pointer)
                 .on_hover(wrap(PickerMsg::Hover(PickerHover::Cancel)))
                 .on_leave(wrap(PickerMsg::Leave(PickerHover::Cancel)))
                 .on_click(wrap(PickerMsg::Cancel))
                 .child(
-                    Text::new("Cancel")
+                    text("Cancel")
                         .font(font_ui_semibold())
-                        .font_size(9.5.logical_px())
+                        .font_size(px(9.5))
                         .color(if cancel_hov { RED } else { TEXT })
-                        .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                        .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                         .anchor(ElementAnchor::Center),
                 ),
         )
         .child(
             stack()
                 .key("picker-share-btn")
-                .size((66.logical_px(), 24.logical_px()))
+                .size((px(66.0), px(24.0)))
                 .fill(if !can_share {
                     SURFACE0
                 } else if share_hov {
@@ -839,7 +856,7 @@ fn build_footer<M: Clone + 'static>(
                 } else {
                     MAUVE
                 })
-                .border(1.logical_px(), if can_share { MAUVE } else { SURFACE1 })
+                .border(px(1.0), if can_share { MAUVE } else { SURFACE1 })
                 .cursor(if can_share {
                     CursorShape::Pointer
                 } else {
@@ -849,19 +866,19 @@ fn build_footer<M: Clone + 'static>(
                 .on_leave(wrap(PickerMsg::Leave(PickerHover::Share)))
                 .on_click(wrap(PickerMsg::Confirm))
                 .child(
-                    Text::new("Share")
+                    text("Share")
                         .font(font_ui_bold())
-                        .font_size(9.5.logical_px())
+                        .font_size(px(9.5))
                         .color(if can_share { CRUST } else { OVERLAY0 })
-                        .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                        .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                         .anchor(ElementAnchor::Center),
                 ),
         );
 
     row()
-        .size((inner_w.logical_px(), FOOTER_H.logical_px()))
+        .size((px(inner_w), px(FOOTER_H)))
         .fill(MANTLE)
-        .padding((0.logical_px(), 10.logical_px()))
+        .padding((px(0.0), px(10.0)))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
         .child(left)
@@ -872,114 +889,100 @@ fn build_footer<M: Clone + 'static>(
 fn build_region_selector_surface<M: Clone + 'static>(
     state: &SharePickerState,
     wrap: fn(PickerMsg) -> M,
-) -> Surface<M> {
+) -> LayerSurface<M> {
     let w = state.viewport_w.max(320.0);
     let h = state.viewport_h.max(240.0);
     let dim = CRUST.with_opacity(0.46);
 
-    let mut stage = stack()
+    let stage = stack()
         .key("picker-region-stage")
         .size(Size::fill())
         .cursor(CursorShape::Crosshair)
         .on_pointer_down(move |ev| Some(wrap(PickerMsg::RegionPointerDown(ev))))
-        .on_pointer_up(move |ev| Some(wrap(PickerMsg::RegionPointerUp(ev))));
-
-    if state.region_drag_start.is_some() {
-        stage = stage.on_pointer_move(move |ev| Some(wrap(PickerMsg::RegionPointerMove(ev))));
-    }
-    if let Some(bg) = state.region_bg_asset {
-        stage = stage.child(
-            Image::new(bg)
-                .size((w.logical_px(), h.logical_px()))
-                .fit(ImageFit::Fill)
-                .filter(ImageFilter::Nearest)
-                .input_enabled(false),
-        );
-    }
-
-    if let Some((rx, ry, rw, rh)) = state.active_region_rect() {
-        let rx = rx.clamp(0.0, w);
-        let ry = ry.clamp(0.0, h);
-        let rw = rw.clamp(0.0, (w - rx).max(0.0));
-        let rh = rh.clamp(0.0, (h - ry).max(0.0));
-        if ry > 0.0 {
-            stage = stage.child(
-                Container::new()
-                    .position(Position::absolute(0.logical_px(), 0.logical_px()))
-                    .size((w.logical_px(), ry.logical_px()))
-                    .fill(dim)
+        .on_pointer_up(move |ev| Some(wrap(PickerMsg::RegionPointerUp(ev))))
+        .when(state.region_drag_start.is_some(), |s| {
+            s.on_pointer_move(move |ev| Some(wrap(PickerMsg::RegionPointerMove(ev))))
+        })
+        .when_some(state.region_bg_asset, |s, bg| {
+            s.child(
+                image(bg)
+                    .size((px(w), px(h)))
+                    .fit(ImageFit::Fill)
+                    .filter(ImageFilter::Nearest)
                     .input_enabled(false),
-            );
-        }
-        let bottom_y = ry + rh;
-        if bottom_y < h {
-            stage = stage.child(
-                Container::new()
-                    .position(Position::absolute(0.logical_px(), bottom_y.logical_px()))
-                    .size((w.logical_px(), (h - bottom_y).logical_px()))
-                    .fill(dim)
-                    .input_enabled(false),
-            );
-        }
-        if rx > 0.0 && rh > 0.0 {
-            stage = stage.child(
-                Container::new()
-                    .position(Position::absolute(0.logical_px(), ry.logical_px()))
-                    .size((rx.logical_px(), rh.logical_px()))
-                    .fill(dim)
-                    .input_enabled(false),
-            );
-        }
-        let right_x = rx + rw;
-        if right_x < w && rh > 0.0 {
-            stage = stage.child(
-                Container::new()
-                    .position(Position::absolute(right_x.logical_px(), ry.logical_px()))
-                    .size(((w - right_x).logical_px(), rh.logical_px()))
-                    .fill(dim)
-                    .input_enabled(false),
-            );
-        }
-        stage = stage.child(
-            Container::new()
-                .position(Position::absolute(rx.logical_px(), ry.logical_px()))
-                .size((rw.logical_px(), rh.logical_px()))
-                .border(1.5.logical_px(), MAUVE)
-                .input_enabled(false),
-        );
-    } else {
-        stage = stage.child(
-            Container::new()
-                .size(Size::fill())
-                .fill(dim)
-                .input_enabled(false),
-        );
-    }
-
-    stage = stage.child(
-        row()
-            .position(
-                Position::relative_to_parent(50.percent(), 0.percent())
-                    .with_offset(0.logical_px(), 16.logical_px()),
             )
-            .anchor(ElementAnchor::TopCenter)
-            .size(Size::auto())
-            .fill(CRUST)
-            .border(1.logical_px(), SURFACE1)
-            .padding((5.logical_px(), 10.logical_px()))
-            .child(
-                Text::new("Drag area · Esc cancel")
-                    .font(font_ui_semibold())
-                    .font_size(10.logical_px())
-                    .color(TEXT),
-            ),
-    );
+        })
+        .apply(|s| {
+            if let Some((rx, ry, rw, rh)) = state.active_region_rect() {
+                let rx = rx.clamp(0.0, w);
+                let ry = ry.clamp(0.0, h);
+                let rw = rw.clamp(0.0, (w - rx).max(0.0));
+                let rh = rh.clamp(0.0, (h - ry).max(0.0));
+                let bottom_y = ry + rh;
+                let right_x = rx + rw;
+                s.child_if(ry > 0.0, || {
+                    container()
+                        .position(Position::absolute(px(0.0), px(0.0)))
+                        .size((px(w), px(ry)))
+                        .fill(dim)
+                        .input_enabled(false)
+                })
+                .child_if(bottom_y < h, || {
+                    container()
+                        .position(Position::absolute(px(0.0), px(bottom_y)))
+                        .size((px(w), px(h - bottom_y)))
+                        .fill(dim)
+                        .input_enabled(false)
+                })
+                .child_if(rx > 0.0 && rh > 0.0, || {
+                    container()
+                        .position(Position::absolute(px(0.0), px(ry)))
+                        .size((px(rx), px(rh)))
+                        .fill(dim)
+                        .input_enabled(false)
+                })
+                .child_if(right_x < w && rh > 0.0, || {
+                    container()
+                        .position(Position::absolute(px(right_x), px(ry)))
+                        .size((px(w - right_x), px(rh)))
+                        .fill(dim)
+                        .input_enabled(false)
+                })
+                .child(
+                    container()
+                        .position(Position::absolute(px(rx), px(ry)))
+                        .size((px(rw), px(rh)))
+                        .border(px(1.5), MAUVE)
+                        .input_enabled(false),
+                )
+            } else {
+                s.child(container().size(Size::fill()).fill(dim).input_enabled(false))
+            }
+        })
+        .child(
+            row()
+                .position(
+                    Position::relative_to_parent(pct(50.0), pct(0.0))
+                        .with_offset(px(0.0), px(16.0)),
+                )
+                .anchor(ElementAnchor::TopCenter)
+                .size(Size::auto())
+                .fill(CRUST)
+                .border(px(1.0), SURFACE1)
+                .padding((px(5.0), px(10.0)))
+                .child(
+                    text("Drag area · Esc cancel")
+                        .font(font_ui_semibold())
+                        .font_size(px(10.0))
+                        .color(TEXT),
+                ),
+        );
 
-    Surface::floating("sina-share-region", Output::Primary)
+    LayerSurface::floating("sina-share-region", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
-        .size((w.logical_px(), h.logical_px()))
+        .size((px(w), px(h)))
         .input_mode(InputMode::Full)
         .keyboard_interactivity(KeyboardInteractivity::Exclusive)
         .background(Color::TRANSPARENT)

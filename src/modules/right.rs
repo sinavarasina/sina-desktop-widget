@@ -115,52 +115,35 @@ pub fn build_right_modules(state: &State) -> Container<Msg> {
     let (bar_ids, drawer_ids) = state.effective_right_metrics();
     let has_mantle_strip = w.has_any_right_mantle();
 
-    let mut right_row = row()
+    row()
         .key("modules-right")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
-        .align(Align::Center);
-
-    if let Some(viz) = visualizer::build_visualizer(state) {
-        right_row = right_row.child(viz);
-    }
-
-    if w.show_privacy || state.share_picker.is_active() {
-        right_row = right_row.child(status_pill::build_privacy_pill(state, w.show_mpris));
-    }
-
-    if w.show_mpris {
-        right_row = right_row.child(mpris::build_mpris(state));
-    }
-
-    if w.show_clipboard {
-        right_row = right_row.child(status_pill::build_clipboard_pill(state));
-    }
-
-    if has_mantle_strip {
-        right_row = right_row.child(separator(
-            "sep-r-1",
-            SepShape::SlashL,
-            MANTLE,
-            Color::TRANSPARENT,
-        ));
-        if w.show_tray {
-            right_row = right_row.child(tray::build_tray(state));
-        }
-        for id in bar_ids {
-            right_row = right_row.child(build_right_metric(state, id, None));
-        }
-        if !drawer_ids.is_empty() {
-            right_row = right_row.child(drawer::build_expandable_mon(state, &drawer_ids));
-        }
-        right_row = right_row.child(separator(
-            "sep-r-2",
-            SepShape::CurveR,
-            MANTLE,
-            Color::TRANSPARENT,
-        ));
-    }
-
-    right_row
+        .size((Length::Auto, px(BAR_HEIGHT)))
+        .align(Align::Center)
+        .maybe_child(visualizer::build_visualizer(state))
+        .child_if(w.show_privacy || state.share_picker.is_active(), || {
+            status_pill::build_privacy_pill(state, w.show_mpris)
+        })
+        .child_if(w.show_mpris, || mpris::build_mpris(state))
+        .child_if(w.show_clipboard, || status_pill::build_clipboard_pill(state))
+        .when(has_mantle_strip, |r| {
+            r.child(separator(
+                "sep-r-1",
+                SepShape::SlashL,
+                MANTLE,
+                Color::TRANSPARENT,
+            ))
+            .child_if(w.show_tray, || tray::build_tray(state))
+            .children(bar_ids.into_iter().map(|id| build_right_metric(state, id, None)))
+            .child_if(!drawer_ids.is_empty(), || {
+                drawer::build_expandable_mon(state, &drawer_ids)
+            })
+            .child(separator(
+                "sep-r-2",
+                SepShape::CurveR,
+                MANTLE,
+                Color::TRANSPARENT,
+            ))
+        })
         .child(separator(
             "sep-r-3",
             SepShape::ArrowLThin,

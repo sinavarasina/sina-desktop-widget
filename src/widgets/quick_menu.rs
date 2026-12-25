@@ -38,7 +38,7 @@ fn power_card_height(state: &State) -> f32 {
     }
 }
 
-pub fn build_quick_menu_surface(state: &State) -> Surface<Msg> {
+pub fn build_quick_menu_surface(state: &State) -> LayerSurface<Msg> {
     let ease = state.quick_menu.popup_progress();
 
     let main_card = build_main_card(state);
@@ -66,44 +66,36 @@ pub fn build_quick_menu_surface(state: &State) -> Surface<Msg> {
     let animated_y = (POPUP_TOP_MARGIN + slide_offset).max(0.0);
     let left_x = (state.bar_width - QUICK_MENU_WIDTH - 8.0).max(8.0);
 
-    let mut col = column()
-        .size((QUICK_MENU_WIDTH.logical_px(), full_height.logical_px()))
-        .gap(QUICK_CARD_GAP.logical_px())
-        .child(main_card);
-
-    if let Some((panel, _)) = lower_panel {
-        col = col.child(panel);
-    }
+    let col = column()
+        .size((px(QUICK_MENU_WIDTH), px(full_height)))
+        .gap(px(QUICK_CARD_GAP))
+        .child(main_card)
+        .maybe_child(lower_panel.map(|(panel, _)| panel));
 
     let animated_box = stack()
         .key("quick-menu-box")
-        .position(Position::absolute(
-            left_x.logical_px(),
-            animated_y.logical_px(),
-        ))
-        .size((QUICK_MENU_WIDTH.logical_px(), animated_h.logical_px()))
+        .position(Position::absolute(px(left_x), px(animated_y)))
+        .size((px(QUICK_MENU_WIDTH), px(animated_h)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(col);
 
-    let mut backdrop = stack()
+    let backdrop = stack()
         .key("quick-menu-backdrop")
         .size(Size::fill())
         .on_pointer_down(|_| Some(Msg::CloseQuickMenu))
-        .child(animated_box);
-    if state.active_drag.is_some() {
-        backdrop = backdrop.child(
-            Container::new()
+        .child(animated_box)
+        .child_if(state.active_drag.is_some(), || {
+            container()
                 .key("qs-slider-drag-capture")
                 .size(Size::fill())
                 .cursor(CursorShape::Grabbing)
                 .on_pointer_move(|ev| Some(Msg::SliderDragMove(ev)))
-                .on_pointer_up(|ev| Some(Msg::SliderDragEnd(ev))),
-        );
-    }
+                .on_pointer_up(|ev| Some(Msg::SliderDragEnd(ev)))
+        });
 
     let input_focused = state.quick_menu.settings_open && state.settings_ui.wallpaper_focused;
-    let mut surface = Surface::floating("bar-quick-menu", Output::Primary)
+    LayerSurface::floating("bar-quick-menu", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -117,22 +109,20 @@ pub fn build_quick_menu_surface(state: &State) -> Surface<Msg> {
         .background(Color::TRANSPARENT)
         .on_close(Msg::CloseQuickMenu)
         .on_key(|ev| Some(Msg::SettingsKey(ev)))
-        .on_ime(|ev| Some(Msg::SettingsIme(ev)));
-
-    if input_focused {
-        let cursor_rect = Bounds::new(
-            (left_x + 120.0 + state.settings_ui.wallpaper_cursor_x.min(176.0)).logical_px(),
-            (animated_y + QUICK_CARD_HEIGHT + QUICK_CARD_GAP + 76.0).logical_px(),
-            2.0.logical_px(),
-            22.0.logical_px(),
-        );
-        let ime_cfg = ImeConfig::enabled()
-            .from_text_input(&state.settings_ui.wallpaper_input)
-            .cursor_rect(cursor_rect);
-        surface = surface.ime(ime_cfg);
-    }
-
-    surface.child(backdrop)
+        .on_ime(|ev| Some(Msg::SettingsIme(ev)))
+        .when(input_focused, |s| {
+            let cursor_rect = Bounds::new(
+                px(left_x + 120.0 + state.settings_ui.wallpaper_cursor_x.min(176.0)),
+                px(animated_y + QUICK_CARD_HEIGHT + QUICK_CARD_GAP + 76.0),
+                px(2.0),
+                px(22.0),
+            );
+            let ime_cfg = ImeConfig::enabled()
+                .from_text_input(&state.settings_ui.wallpaper_input)
+                .cursor_rect(cursor_rect);
+            s.ime(ime_cfg)
+        })
+        .child(backdrop)
 }
 
 fn build_main_card(state: &State) -> Element<Msg> {
@@ -155,10 +145,10 @@ fn build_main_card(state: &State) -> Element<Msg> {
 
     let bottom_stack = column()
         .key("quick-action-rail")
-        .size((left_w.logical_px(), 90.logical_px()))
-        .gap(5.logical_px())
+        .size((px(left_w), px(90.0)))
+        .gap(px(5.0))
         .align(Align::Start)
-        .position(Position::relative_to_parent(0.percent(), 100.percent()))
+        .position(Position::relative_to_parent(pct(0.0), pct(100.0)))
         .anchor(ElementAnchor::BottomLeft)
         .on_scroll(|sc| Some(Msg::QuickMenuActionScroll(sc)))
         .child(indicator_row)
@@ -166,39 +156,39 @@ fn build_main_card(state: &State) -> Element<Msg> {
         .child(slot_1);
 
     let top_info = column()
-        .size((left_w.logical_px(), Length::Auto))
-        .gap(3.logical_px())
+        .size((px(left_w), Length::Auto))
+        .gap(px(3.0))
         .child(
-            Text::new(time_str)
+            text(time_str)
                 .font(font_ui_bold())
-                .font_size(24.logical_px())
+                .font_size(px(24.0))
                 .color(TEXT),
         )
         .child(
-            Text::new(date_str)
+            text(date_str)
                 .font(font_ui_semibold())
-                .font_size(11.5.logical_px())
+                .font_size(px(11.5))
                 .color(MAUVE),
         )
         .child(
-            Text::new(marquee_slice(&status_line, 28, 0))
+            text(marquee_slice(&status_line, 28, 0))
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(SUBTEXT1),
         );
 
     let left_col = stack()
-        .size((left_w.logical_px(), inner_h.logical_px()))
+        .size((px(left_w), px(inner_h)))
         .child(top_info)
         .child(bottom_stack);
 
     row()
         .key("quick-main-card")
-        .size((QUICK_MENU_WIDTH.logical_px(), QUICK_CARD_HEIGHT.logical_px()))
+        .size((px(QUICK_MENU_WIDTH), px(QUICK_CARD_HEIGHT)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .padding(QUICK_PAD.logical_px())
-        .gap(10.logical_px())
+        .border(px(1.0), SURFACE1)
+        .padding(px(QUICK_PAD))
+        .gap(px(10.0))
         .align(Align::Center)
         .child(left_col)
         .child(build_sprite_box(state))
@@ -212,36 +202,28 @@ fn build_action_scroll_indicator(state: &State, left_w: f32) -> Element<Msg> {
     let hovered = state.hovered == HoverTarget::QuickActionIndicator;
     let col = if hovered { MAUVE } else { SUBTEXT0 };
 
-    let canvas = Canvas::new(Size::new(34.logical_px(), 10.logical_px()), move |p| {
+    let ind_canvas = canvas(Size::new(px(34.0), px(10.0)), move |p| {
         let mut x = 1.0_f32;
         if has_above {
             let mut pb = PathBuilder::new();
-            pb.move_to(x.logical_px(), 7.0.logical_px());
-            pb.line_to((x + 3.0).logical_px(), 2.5.logical_px());
-            pb.line_to((x + 6.0).logical_px(), 7.0.logical_px());
-            p.stroke_path(&pb, 1.4.logical_px(), col);
+            pb.move_to(px(x), px(7.0));
+            pb.line_to(px(x + 3.0), px(2.5));
+            pb.line_to(px(x + 6.0), px(7.0));
+            p.stroke_path(&pb, px(1.4), col);
             x += 8.0;
         }
         if has_below {
             let mut pb = PathBuilder::new();
-            pb.move_to(x.logical_px(), 2.5.logical_px());
-            pb.line_to((x + 3.0).logical_px(), 7.0.logical_px());
-            pb.line_to((x + 6.0).logical_px(), 2.5.logical_px());
-            p.stroke_path(&pb, 1.4.logical_px(), col);
+            pb.move_to(px(x), px(2.5));
+            pb.line_to(px(x + 3.0), px(7.0));
+            pb.line_to(px(x + 6.0), px(2.5));
+            p.stroke_path(&pb, px(1.4), col);
             x += 8.0;
         }
         let line_x = (x + 1.5).min(34.0);
         let line_w = (34.0 - line_x).max(0.0);
         if line_w > 0.5 {
-            p.fill_rect(
-                Bounds::new(
-                    line_x.logical_px(),
-                    4.5.logical_px(),
-                    line_w.logical_px(),
-                    1.4.logical_px(),
-                ),
-                col,
-            );
+            p.fill_rect(Bounds::new(px(line_x), px(4.5), px(line_w), px(1.4)), col);
         }
     })
     .key("quick-action-indicator-canvas")
@@ -250,12 +232,12 @@ fn build_action_scroll_indicator(state: &State, left_w: f32) -> Element<Msg> {
 
     let indicator_box = stack()
         .key("quick-action-indicator")
-        .size((34.logical_px(), 10.logical_px()))
+        .size((px(34.0), px(10.0)))
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::QuickActionIndicator))
         .on_leave(Msg::Leave(HoverTarget::QuickActionIndicator))
         .on_click(Msg::QuickMenuActionCycle)
-        .child(canvas);
+        .child(ind_canvas);
 
     let hint = if hovered {
         if has_above && has_below {
@@ -270,14 +252,14 @@ fn build_action_scroll_indicator(state: &State, left_w: f32) -> Element<Msg> {
     };
 
     row()
-        .size((left_w.logical_px(), 10.logical_px()))
-        .gap(8.logical_px())
+        .size((px(left_w), px(10.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .child(indicator_box)
         .child(
-            Text::new(hint)
+            text(hint)
                 .font(font_ui())
-                .font_size(8.5.logical_px())
+                .font_size(px(8.5))
                 .color(OVERLAY0),
         )
         .into()
@@ -313,19 +295,19 @@ fn action_square_btn(
 
     row()
         .key(key)
-        .size((34.logical_px(), 34.logical_px()))
+        .size((px(34.0), px(34.0)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(on_click)
         .child(
-            Text::new(icon)
+            text(icon)
                 .font(font_ui())
-                .font_size(14.logical_px())
+                .font_size(px(14.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(fg),
         )
@@ -355,14 +337,14 @@ fn build_qs_action_row(state: &State, left_w: f32) -> Element<Msg> {
     };
 
     row()
-        .size((left_w.logical_px(), 34.logical_px()))
-        .gap(8.logical_px())
+        .size((px(left_w), px(34.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .child(btn)
         .child(
-            Text::new(hint.0)
+            text(hint.0)
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(hint.1),
         )
         .into()
@@ -391,14 +373,14 @@ fn build_settings_action_row(state: &State, left_w: f32) -> Element<Msg> {
     };
 
     row()
-        .size((left_w.logical_px(), 34.logical_px()))
-        .gap(8.logical_px())
+        .size((px(left_w), px(34.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .child(btn)
         .child(
-            Text::new(hint.0)
+            text(hint.0)
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(hint.1),
         )
         .into()
@@ -423,33 +405,33 @@ fn build_power_action_row(state: &State, left_w: f32) -> Element<Msg> {
         let cancel_btn = row()
             .key("quick-power-cancel")
             .size(Size::auto())
-            .padding((2.logical_px(), 8.logical_px()))
+            .padding((px(2.0), px(8.0)))
             .align(Align::Center)
             .fill(if cancel_hovered { SURFACE0 } else { MANTLE })
-            .border(1.logical_px(), RED)
+            .border(px(1.0), RED)
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(HoverTarget::QuickPowerCancel))
             .on_leave(Msg::Leave(HoverTarget::QuickPowerCancel))
             .on_click(Msg::QuickMenuCancelPower)
             .child(
-                Text::new("Cancel")
+                text("Cancel")
                     .font(font_ui_semibold())
-                    .font_size(9.5.logical_px())
+                    .font_size(px(9.5))
                     .color(RED),
             );
 
         column()
             .size(Size::auto())
-            .gap(3.logical_px())
+            .gap(px(3.0))
             .align(Align::Start)
             .child(
-                Text::new(format!(
+                text(format!(
                     "{} in {}s",
                     pending.action.label(),
                     pending.seconds_left
                 ))
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(pending.action.accent()),
             )
             .child(cancel_btn)
@@ -473,16 +455,16 @@ fn build_power_action_row(state: &State, left_w: f32) -> Element<Msg> {
             (String::new(), OVERLAY0)
         };
 
-        Text::new(hint_text)
+        text(hint_text)
             .font(font_ui_semibold())
-            .font_size(10.logical_px())
+            .font_size(px(10.0))
             .color(hint_col)
             .into()
     };
 
     row()
-        .size((left_w.logical_px(), 34.logical_px()))
-        .gap(8.logical_px())
+        .size((px(left_w), px(34.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .child(btn)
         .child(status_slot)
@@ -514,14 +496,14 @@ fn build_toolbox_action_row(state: &State, left_w: f32) -> Element<Msg> {
     };
 
     row()
-        .size((left_w.logical_px(), 34.logical_px()))
-        .gap(8.logical_px())
+        .size((px(left_w), px(34.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .child(btn)
         .child(
-            Text::new(hint_text)
+            text(hint_text)
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(hint_col),
         )
         .into()
@@ -531,133 +513,128 @@ fn build_sprite_box(state: &State) -> Element<Msg> {
     let hovered = state.hovered == HoverTarget::QuickSprite;
     let border_col = if hovered { MAUVE } else { SURFACE0 };
 
-    let mut frame = stack()
+    stack()
         .key("quick-sprite-box")
-        .size((SPRITE_FRAME_W.logical_px(), SPRITE_FRAME_H.logical_px()))
+        .size((px(SPRITE_FRAME_W), px(SPRITE_FRAME_H)))
         .fill(MANTLE)
-        .border(1.logical_px(), border_col)
+        .border(px(1.0), border_col)
         .clip(true)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::QuickSprite))
         .on_leave(Msg::Leave(HoverTarget::QuickSprite))
         .on_click(Msg::QuickMenuSpriteClick)
-        .on_scroll(|sc| Some(Msg::QuickMenuSpriteScroll(sc)));
+        .on_scroll(|sc| Some(Msg::QuickMenuSpriteScroll(sc)))
+        .when_some(state.quick_menu.sprite_assets.as_ref(), |frame, assets| {
+            let pose_idx = state.quick_menu.sprite_pose_idx;
+            let spec = state.quick_menu.current_pose_spec();
+            let scale = (SPRITE_FRAME_W / spec.base_w)
+                .min(SPRITE_FRAME_H / spec.base_h)
+                .min(0.50);
+            let base_w = spec.base_w * scale;
+            let base_h = spec.base_h * scale;
 
-    if let Some(ref assets) = state.quick_menu.sprite_assets {
-        let pose_idx = state.quick_menu.sprite_pose_idx;
-        let spec = state.quick_menu.current_pose_spec();
-        let scale = (SPRITE_FRAME_W / spec.base_w)
-            .min(SPRITE_FRAME_H / spec.base_h)
-            .min(0.50);
-        let base_w = spec.base_w * scale;
-        let base_h = spec.base_h * scale;
+            let glance = hovered || state.quick_menu.gaze == YukiGaze::SideGlanceViewer;
+            let eye_sheet = if glance {
+                &assets.eye_glance
+            } else {
+                &assets.eye_forward
+            };
+            let eye_key = if glance {
+                ("yuki-eye-glance", pose_idx)
+            } else {
+                ("yuki-eye-forward", pose_idx)
+            };
+            let mouth_sheet = if glance {
+                assets.mouth_alt.as_ref().unwrap_or(&assets.mouth)
+            } else {
+                &assets.mouth
+            };
+            let mouth_variant = u8::from(glance && assets.mouth_alt.is_some());
 
-        let glance = hovered || state.quick_menu.gaze == YukiGaze::SideGlanceViewer;
-        let eye_sheet = if glance {
-            &assets.eye_glance
-        } else {
-            &assets.eye_forward
-        };
-        let eye_key = if glance {
-            ("yuki-eye-glance", pose_idx)
-        } else {
-            ("yuki-eye-forward", pose_idx)
-        };
-        let mouth_sheet = if glance {
-            assets.mouth_alt.as_ref().unwrap_or(&assets.mouth)
-        } else {
-            &assets.mouth
-        };
-        let mouth_variant = u8::from(glance && assets.mouth_alt.is_some());
-
-        let mouth_el = if state.quick_menu.mouth_reacting {
-            Sprite::new(mouth_sheet)
-                .key(("yuki-mouth-react", pose_idx, mouth_variant))
-                .playing("react")
-                .on_animation_end(Msg::QuickMenuSpriteReactEnd)
-                .filter(ImageFilter::Bicubic)
-                .position(Position::absolute(
-                    (spec.mouth_x * scale).logical_px(),
-                    (spec.mouth_y * scale).logical_px(),
-                ))
-                .size((
-                    (spec.mouth_w * scale).logical_px(),
-                    (spec.mouth_h * scale).logical_px(),
-                ))
-        } else {
-            Sprite::new(mouth_sheet)
-                .key(("yuki-mouth-idle", pose_idx, mouth_variant))
-                .frame(0)
-                .filter(ImageFilter::Bicubic)
-                .position(Position::absolute(
-                    (spec.mouth_x * scale).logical_px(),
-                    (spec.mouth_y * scale).logical_px(),
-                ))
-                .size((
-                    (spec.mouth_w * scale).logical_px(),
-                    (spec.mouth_h * scale).logical_px(),
-                ))
-        };
-
-        let layered = stack()
-            .key(("yuki-pose-layer", pose_idx))
-            .size((base_w.logical_px(), base_h.logical_px()))
-            .position(Position::relative_to_parent(50.percent(), 100.percent()))
-            .anchor(ElementAnchor::BottomCenter)
-            .child(
-                Image::new(assets.base)
-                    .size((base_w.logical_px(), base_h.logical_px()))
-                    .filter(ImageFilter::Bicubic),
-            )
-            .child(
-                Sprite::new(eye_sheet)
-                    .key(eye_key)
-                    .playing("blink")
+            let mouth_el = if state.quick_menu.mouth_reacting {
+                sprite(mouth_sheet)
+                    .key(("yuki-mouth-react", pose_idx, mouth_variant))
+                    .playing("react")
+                    .on_animation_end(Msg::QuickMenuSpriteReactEnd)
                     .filter(ImageFilter::Bicubic)
                     .position(Position::absolute(
-                        (spec.eye_x * scale).logical_px(),
-                        (spec.eye_y * scale).logical_px(),
+                        px(spec.mouth_x * scale),
+                        px(spec.mouth_y * scale),
                     ))
-                    .size((
-                        (spec.eye_w * scale).logical_px(),
-                        (spec.eye_h * scale).logical_px(),
-                    )),
-            )
-            .child(mouth_el);
+                    .size((px(spec.mouth_w * scale), px(spec.mouth_h * scale)))
+            } else {
+                sprite(mouth_sheet)
+                    .key(("yuki-mouth-idle", pose_idx, mouth_variant))
+                    .frame(0)
+                    .filter(ImageFilter::Bicubic)
+                    .position(Position::absolute(
+                        px(spec.mouth_x * scale),
+                        px(spec.mouth_y * scale),
+                    ))
+                    .size((px(spec.mouth_w * scale), px(spec.mouth_h * scale)))
+            };
 
-        frame = frame.child(layered);
-    }
+            let layered = stack()
+                .key(("yuki-pose-layer", pose_idx))
+                .size((px(base_w), px(base_h)))
+                .position(Position::relative_to_parent(pct(50.0), pct(100.0)))
+                .anchor(ElementAnchor::BottomCenter)
+                .child(
+                    image(assets.base)
+                        .size((px(base_w), px(base_h)))
+                        .filter(ImageFilter::Bicubic),
+                )
+                .child(
+                    sprite(eye_sheet)
+                        .key(eye_key)
+                        .playing("blink")
+                        .filter(ImageFilter::Bicubic)
+                        .position(Position::absolute(
+                            px(spec.eye_x * scale),
+                            px(spec.eye_y * scale),
+                        ))
+                        .size((px(spec.eye_w * scale), px(spec.eye_h * scale))),
+                )
+                .child(mouth_el);
 
-    frame.into()
+            frame.child(layered)
+        })
+        .into()
 }
 
 /// Minimalist icon-only power strip dynamically populated from `LogindPowerCapabilities`,
 /// plus an optional UAPI one-shot Next-Boot Entry selector when `boot_loader_entries` exist.
 fn build_power_card(state: &State) -> Element<Msg> {
     let actions = state.quick_menu.supported_power_actions();
-    let mut strip = row()
+    let strip = row()
         .key("quick-power-strip")
-        .size((Length::Fill, POWER_CARD_HEIGHT.logical_px()))
-        .gap(6.logical_px())
+        .size((Length::Fill, px(POWER_CARD_HEIGHT)))
+        .gap(px(6.0))
         .align(Align::Center)
-        .justify(Justify::Center);
-
-    for (idx, (action, _support)) in actions.into_iter().enumerate() {
-        strip = strip.child(power_icon_btn(state, action, idx));
-    }
+        .justify(Justify::Center)
+        .children(
+            actions
+                .into_iter()
+                .enumerate()
+                .map(|(idx, (action, _support))| power_icon_btn(state, action, idx)),
+        );
 
     if !state.quick_menu.has_boot_loader_entries() {
         return stack()
             .key("quick-power-card")
-            .size((QUICK_MENU_WIDTH.logical_px(), POWER_CARD_HEIGHT.logical_px()))
+            .size((px(QUICK_MENU_WIDTH), px(POWER_CARD_HEIGHT)))
             .fill(CRUST)
-            .border(1.logical_px(), SURFACE1)
+            .border(px(1.0), SURFACE1)
             .child(strip)
             .into();
     }
 
     let selected = state.quick_menu.selected_boot_entry().unwrap_or("");
-    let armed = state.quick_menu.logind.reboot_to_boot_loader_entry.as_deref();
+    let armed = state
+        .quick_menu
+        .logind
+        .reboot_to_boot_loader_entry
+        .as_deref();
     let is_armed_here = armed == Some(selected) && !selected.is_empty();
     let multi = state.quick_menu.logind.boot_loader_entries.len() > 1;
 
@@ -667,18 +644,22 @@ fn build_power_card(state: &State) -> Element<Msg> {
     let clr_hov = state.hovered == HoverTarget::QuickPowerBootClear;
     let boot_hov = state.hovered == HoverTarget::QuickPowerBootNow;
 
-    let small_nav = |key: &'static str, glyph: &'static str, hov: bool, target: HoverTarget, delta: i32| {
-        let mut b = row()
+    let small_nav = |key: &'static str,
+                     glyph: &'static str,
+                     hov: bool,
+                     target: HoverTarget,
+                     delta: i32| {
+        row()
             .key(key)
-            .size((20.logical_px(), 22.logical_px()))
+            .size((px(20.0), px(22.0)))
             .align(Align::Center)
             .justify(Justify::Center)
             .fill(if multi && hov { SURFACE0 } else { MANTLE })
-            .border(1.logical_px(), if multi && hov { MAUVE } else { SURFACE1 })
+            .border(px(1.0), if multi && hov { MAUVE } else { SURFACE1 })
             .child(
-                Text::new(glyph)
+                text(glyph)
                     .font(font_ui())
-                    .font_size(8.5.logical_px())
+                    .font_size(px(8.5))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(if !multi {
                         SURFACE1
@@ -687,15 +668,13 @@ fn build_power_card(state: &State) -> Element<Msg> {
                     } else {
                         SUBTEXT1
                     }),
-            );
-        if multi {
-            b = b
-                .cursor(CursorShape::Pointer)
-                .on_hover(Msg::Hover(target))
-                .on_leave(Msg::Leave(target))
-                .on_click(Msg::QuickMenuBootEntryCycle(delta));
-        }
-        b
+            )
+            .when(multi, |b| {
+                b.cursor(CursorShape::Pointer)
+                    .on_hover(Msg::Hover(target))
+                    .on_leave(Msg::Leave(target))
+                    .on_click(Msg::QuickMenuBootEntryCycle(delta))
+            })
     };
 
     let tick = state.quick_menu.boot_marquee_tick;
@@ -706,24 +685,24 @@ fn build_power_card(state: &State) -> Element<Msg> {
     };
 
     let entry_chip = row()
-        .size((Length::Fill, 22.logical_px()))
+        .size((Length::Fill, px(22.0)))
         .flex(1.0)
         .fill(MANTLE)
-        .border(1.logical_px(), if is_armed_here { MAUVE } else { SURFACE0 })
-        .padding((0.logical_px(), 6.logical_px()))
-        .gap(4.logical_px())
+        .border(px(1.0), if is_armed_here { MAUVE } else { SURFACE0 })
+        .padding((px(0.0), px(6.0)))
+        .gap(px(4.0))
         .align(Align::Center)
         .child(
-            Text::new("\u{f109}")
+            text("\u{f109}")
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if is_armed_here { MAUVE } else { SUBTEXT0 }),
         )
         .child(
-            Text::new(entry_label)
+            text(entry_label)
                 .font(font_ui_semibold())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .color(if is_armed_here { MAUVE } else { TEXT })
                 .ellipsis()
                 .max_lines(1),
@@ -732,64 +711,64 @@ fn build_power_card(state: &State) -> Element<Msg> {
     let arm_or_clear = if is_armed_here {
         row()
             .key("quick-power-boot-clear")
-            .size((Length::Auto, 22.logical_px()))
-            .padding((0.logical_px(), 7.logical_px()))
+            .size((Length::Auto, px(22.0)))
+            .padding((px(0.0), px(7.0)))
             .align(Align::Center)
             .fill(if clr_hov { SURFACE0 } else { MANTLE })
-            .border(1.logical_px(), if clr_hov { RED } else { SURFACE1 })
+            .border(px(1.0), if clr_hov { RED } else { SURFACE1 })
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(HoverTarget::QuickPowerBootClear))
             .on_leave(Msg::Leave(HoverTarget::QuickPowerBootClear))
             .on_click(Msg::QuickMenuBootEntryClear)
             .child(
-                Text::new("Clear")
+                text("Clear")
                     .font(font_ui_semibold())
-                    .font_size(9.logical_px())
+                    .font_size(px(9.0))
                     .color(RED),
             )
     } else {
         row()
             .key("quick-power-boot-arm")
-            .size((Length::Auto, 22.logical_px()))
-            .padding((0.logical_px(), 7.logical_px()))
+            .size((Length::Auto, px(22.0)))
+            .padding((px(0.0), px(7.0)))
             .align(Align::Center)
             .fill(if arm_hov { SURFACE0 } else { MANTLE })
-            .border(1.logical_px(), if arm_hov { PEACH } else { SURFACE1 })
+            .border(px(1.0), if arm_hov { PEACH } else { SURFACE1 })
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(HoverTarget::QuickPowerBootArm))
             .on_leave(Msg::Leave(HoverTarget::QuickPowerBootArm))
             .on_click(Msg::QuickMenuBootEntryArm)
             .child(
-                Text::new("Next")
+                text("Next")
                     .font(font_ui_semibold())
-                    .font_size(9.logical_px())
+                    .font_size(px(9.0))
                     .color(if arm_hov { PEACH } else { SUBTEXT1 }),
             )
     };
 
     let boot_now = row()
         .key("quick-power-boot-now")
-        .size((Length::Auto, 22.logical_px()))
-        .padding((0.logical_px(), 7.logical_px()))
+        .size((Length::Auto, px(22.0)))
+        .padding((px(0.0), px(7.0)))
         .align(Align::Center)
         .fill(if boot_hov { SURFACE0 } else { MANTLE })
-        .border(1.logical_px(), if boot_hov { MAUVE } else { SURFACE1 })
+        .border(px(1.0), if boot_hov { MAUVE } else { SURFACE1 })
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::QuickPowerBootNow))
         .on_leave(Msg::Leave(HoverTarget::QuickPowerBootNow))
         .on_click(Msg::QuickMenuPowerAction(PowerAction::RebootToEntry))
         .child(
-            Text::new("Boot")
+            text("Boot")
                 .font(font_ui_semibold())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .color(MAUVE),
         );
 
     let boot_row = row()
         .key("quick-power-boot-row")
-        .size((Length::Fill, (POWER_BOOT_ROW_EXTRA - 1.0).logical_px()))
-        .padding((0.logical_px(), 8.logical_px()))
-        .gap(4.logical_px())
+        .size((Length::Fill, px(POWER_BOOT_ROW_EXTRA - 1.0)))
+        .padding((px(0.0), px(8.0)))
+        .gap(px(4.0))
         .align(Align::Center)
         .child(small_nav(
             "quick-power-boot-prev",
@@ -811,18 +790,11 @@ fn build_power_card(state: &State) -> Element<Msg> {
 
     column()
         .key("quick-power-card")
-        .size((
-            QUICK_MENU_WIDTH.logical_px(),
-            power_card_height(state).logical_px(),
-        ))
+        .size((px(QUICK_MENU_WIDTH), px(power_card_height(state))))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(strip)
-        .child(
-            Container::new()
-                .size((Length::Fill, 1.logical_px()))
-                .fill(SURFACE0),
-        )
+        .child(container().size((Length::Fill, px(1.0))).fill(SURFACE0))
         .child(boot_row)
         .into()
 }
@@ -830,69 +802,65 @@ fn build_power_card(state: &State) -> Element<Msg> {
 /// Minimalist icon-only Toolbox strip (Annotate, Magnifier, Color Picker, Screenshot).
 fn build_toolbox_card(state: &State) -> Element<Msg> {
     let ws = state.active_workspace_key();
-    let mut strip = row()
+    row()
         .key("quick-toolbox-card")
-        .size((QUICK_MENU_WIDTH.logical_px(), POWER_CARD_HEIGHT.logical_px()))
+        .size((px(QUICK_MENU_WIDTH), px(POWER_CARD_HEIGHT)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .gap(8.logical_px())
+        .border(px(1.0), SURFACE1)
+        .gap(px(8.0))
         .align(Align::Center)
-        .justify(Justify::Center);
+        .justify(Justify::Center)
+        .children(ToolboxTool::ALL.into_iter().enumerate().map(|(idx, tool)| {
+            let target = HoverTarget::ToolboxItem(tool);
+            let hovered = state.hovered == target;
+            let active = match tool {
+                ToolboxTool::Annotate => {
+                    state.annotate.is_active()
+                        || (state.annotate.pinned_visible && state.annotate.has_strokes(&ws))
+                }
+                ToolboxTool::Zoom => state.zoom.is_open_or_capturing(),
+                ToolboxTool::ColorPicker => state.color_picker.is_open_or_capturing(),
+                ToolboxTool::Screenshot => state.screenshot.is_open_or_capturing(),
+            };
+            let accent = if tool == ToolboxTool::Annotate
+                && !state.annotate.is_active()
+                && state.annotate.pinned_visible
+                && state.annotate.has_strokes(&ws)
+            {
+                PEACH
+            } else {
+                tool.accent()
+            };
+            let bg = if active {
+                SURFACE1
+            } else if hovered {
+                SURFACE0
+            } else {
+                MANTLE
+            };
+            let border = if active || hovered { accent } else { SURFACE1 };
+            let fg = if active || hovered { accent } else { SUBTEXT1 };
 
-    for (idx, tool) in ToolboxTool::ALL.into_iter().enumerate() {
-        let target = HoverTarget::ToolboxItem(tool);
-        let hovered = state.hovered == target;
-        let active = match tool {
-            ToolboxTool::Annotate => {
-                state.annotate.is_active()
-                    || (state.annotate.pinned_visible && state.annotate.has_strokes(&ws))
-            }
-            ToolboxTool::Zoom => state.zoom.is_open_or_capturing(),
-            ToolboxTool::ColorPicker => state.color_picker.is_open_or_capturing(),
-            ToolboxTool::Screenshot => state.screenshot.is_open_or_capturing(),
-        };
-        let accent = if tool == ToolboxTool::Annotate
-            && !state.annotate.is_active()
-            && state.annotate.pinned_visible
-            && state.annotate.has_strokes(&ws)
-        {
-            PEACH
-        } else {
-            tool.accent()
-        };
-        let bg = if active {
-            SURFACE1
-        } else if hovered {
-            SURFACE0
-        } else {
-            MANTLE
-        };
-        let border = if active || hovered { accent } else { SURFACE1 };
-        let fg = if active || hovered { accent } else { SUBTEXT1 };
-
-        strip = strip.child(
             row()
                 .key(("quick-toolbox-btn", idx))
-                .size((POWER_BTN_SIZE.logical_px(), POWER_BTN_SIZE.logical_px()))
+                .size((px(POWER_BTN_SIZE), px(POWER_BTN_SIZE)))
                 .align(Align::Center)
                 .justify(Justify::Center)
                 .fill(bg)
-                .border(1.logical_px(), border)
+                .border(px(1.0), border)
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(target))
                 .on_leave(Msg::Leave(target))
                 .on_click(Msg::ToolboxLaunch(tool))
                 .child(
-                    Text::new(tool.icon())
+                    text(tool.icon())
                         .font(font_ui())
-                        .font_size(13.logical_px())
+                        .font_size(px(13.0))
                         .bounds_mode(TextBoundsMode::Optical)
                         .color(fg),
-                ),
-        );
-    }
-
-    strip.into()
+                )
+        }))
+        .into()
 }
 
 fn power_icon_btn(state: &State, action: PowerAction, idx: usize) -> Element<Msg> {
@@ -905,19 +873,19 @@ fn power_icon_btn(state: &State, action: PowerAction, idx: usize) -> Element<Msg
 
     row()
         .key(("quick-power-btn", idx))
-        .size((POWER_BTN_SIZE.logical_px(), POWER_BTN_SIZE.logical_px()))
+        .size((px(POWER_BTN_SIZE), px(POWER_BTN_SIZE)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(Msg::QuickMenuPowerAction(action))
         .child(
-            Text::new(action.icon())
+            text(action.icon())
                 .font(font_ui())
-                .font_size(13.logical_px())
+                .font_size(px(13.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(fg),
         )

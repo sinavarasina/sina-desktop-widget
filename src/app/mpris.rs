@@ -332,13 +332,13 @@ impl MprisState {
                 self.bar_top_width_px = 0.0;
                 self.popup_sub_width_px = 0.0;
             } else {
-                let bar_opts = TextLayoutOptions::new(font_ui(), 9.5.logical_px()).line_height(1.05);
+                let bar_opts = TextLayoutOptions::new(font_ui(), px(9.5)).line_height(1.05);
                 self.bar_top_width_px = ctx
                     .measure_text_cursor_with(&self.bar_top_text, &bar_opts, self.bar_top_text.len())
                     .size
                     .width
                     .get();
-                let popup_opts = TextLayoutOptions::new(font_ui(), 10.5.logical_px());
+                let popup_opts = TextLayoutOptions::new(font_ui(), px(10.5));
                 self.popup_sub_width_px = ctx
                     .measure_text_cursor_with(
                         &self.bar_top_text,
@@ -362,13 +362,13 @@ impl MprisState {
                 self.popup_title_width_px = 0.0;
             } else {
                 let bar_opts =
-                    TextLayoutOptions::new(font_ui_semibold(), 10.0.logical_px()).line_height(1.05);
+                    TextLayoutOptions::new(font_ui_semibold(), px(10.0)).line_height(1.05);
                 self.bar_bot_width_px = ctx
                     .measure_text_cursor_with(&self.bar_bot_text, &bar_opts, self.bar_bot_text.len())
                     .size
                     .width
                     .get();
-                let popup_opts = TextLayoutOptions::new(font_ui_bold(), 11.5.logical_px());
+                let popup_opts = TextLayoutOptions::new(font_ui_bold(), px(11.5));
                 self.popup_title_width_px = ctx
                     .measure_text_cursor_with(
                         &self.bar_bot_text,

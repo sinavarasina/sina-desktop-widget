@@ -119,7 +119,7 @@ impl DrunState {
     pub fn remeasure_input(&mut self, ctx: &mut EffectCtx<'_, crate::app::msg::Msg>) {
         let display = self.input.display_text();
         let cursor_byte = self.input.display_cursor_bytes();
-        let metrics = ctx.measure_text_cursor(&display, &font_ui(), 11.5.logical_px(), cursor_byte);
+        let metrics = ctx.measure_text_cursor(&display, &font_ui(), px(11.5), cursor_byte);
         self.measured_text_w = metrics.size.width.get();
         self.cursor_x = metrics.cursor_x.get();
     }
@@ -170,10 +170,10 @@ impl DrunState {
         let rel_x = self.cursor_x.min(max_inner);
         // Offset: runner pill (28) + ArrowR(CRUST->MANTLE) (11) + inner padding (6) = 45px.
         Bounds::new(
-            (39.0 + 6.0 + rel_x).logical_px(),
-            (POPUP_TOP_MARGIN + 3.0).logical_px(),
-            2.logical_px(),
-            (BAR_HEIGHT - 6.0).logical_px(),
+            px(39.0 + 6.0 + rel_x),
+            px(POPUP_TOP_MARGIN + 3.0),
+            px(2.0),
+            px(BAR_HEIGHT - 6.0),
         )
     }
 

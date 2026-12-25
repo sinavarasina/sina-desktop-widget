@@ -77,7 +77,7 @@ fn route_picker_height(device_count: usize) -> f32 {
         + (device_count.saturating_sub(1) as f32) * ROUTE_OPT_GAP
 }
 
-pub fn build_mixer_popup_surface(state: &State) -> Surface<Msg> {
+pub fn build_mixer_popup_surface(state: &State) -> LayerSurface<Msg> {
     let ease = state.audio_ui.popup_progress();
 
     let fallback_left = (state.bar_width - MIXER_POPUP_WIDTH - 8.0).max(8.0);
@@ -88,11 +88,7 @@ pub fn build_mixer_popup_surface(state: &State) -> Surface<Msg> {
     };
     let left_x = raw_left.clamp(8.0, (state.bar_width - MIXER_POPUP_WIDTH - 8.0).max(8.0));
 
-    let routing_card = if state.audio_ui.routing_open {
-        Some(build_routing_card(state))
-    } else {
-        None
-    };
+    let routing_card = state.audio_ui.routing_open.then(|| build_routing_card(state));
     let routing_extra_h = routing_card.as_ref().map_or(0.0, |(_, h)| *h + 6.0);
 
     let max_total_height = (state.screen_height - NOTIF_CENTER_TOP_MARGIN - 16.0).max(240.0);
@@ -114,45 +110,36 @@ pub fn build_mixer_popup_surface(state: &State) -> Surface<Msg> {
     let animated_h = (full_height * ease).max(1.0);
     let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
 
-    let mut popup_col = column()
-        .size((MIXER_POPUP_WIDTH.logical_px(), full_height.logical_px()))
-        .gap(6.logical_px())
-        .child(master_card);
-
-    if let Some((card, _)) = routing_card {
-        popup_col = popup_col.child(card);
-    }
-
-    popup_col = popup_col.child(apps_card);
+    let popup_col = column()
+        .size((px(MIXER_POPUP_WIDTH), px(full_height)))
+        .gap(px(6.0))
+        .child(master_card)
+        .maybe_child(routing_card.map(|(card, _)| card))
+        .child(apps_card);
 
     let animated_popup = stack()
         .key("mixer-popup-column")
-        .position(Position::absolute(
-            left_x.logical_px(),
-            animated_y.logical_px(),
-        ))
-        .size((MIXER_POPUP_WIDTH.logical_px(), animated_h.logical_px()))
+        .position(Position::absolute(px(left_x), px(animated_y)))
+        .size((px(MIXER_POPUP_WIDTH), px(animated_h)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(popup_col);
 
-    let mut backdrop = stack()
+    let backdrop = stack()
         .key("mixer-popup-backdrop")
         .size(Size::fill())
         .on_pointer_down(|_| Some(Msg::CloseMixerPopup))
-        .child(animated_popup);
-    if state.active_drag.is_some() {
-        backdrop = backdrop.child(
-            Container::new()
+        .child(animated_popup)
+        .child_if(state.active_drag.is_some(), || {
+            container()
                 .key("mixer-slider-drag-capture")
                 .size(Size::fill())
                 .cursor(CursorShape::Grabbing)
                 .on_pointer_move(|ev| Some(Msg::SliderDragMove(ev)))
-                .on_pointer_up(|ev| Some(Msg::SliderDragEnd(ev))),
-        );
-    }
+                .on_pointer_up(|ev| Some(Msg::SliderDragEnd(ev)))
+        });
 
-    Surface::floating("bar-mixer-popup", Output::Primary)
+    LayerSurface::floating("bar-mixer-popup", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -201,31 +188,31 @@ fn build_master_card(state: &State) -> Element<Msg> {
 
     column()
         .key("mixer-master-card")
-        .size((MIXER_POPUP_WIDTH.logical_px(), MASTER_CARD_HEIGHT.logical_px()))
+        .size((px(MIXER_POPUP_WIDTH), px(MASTER_CARD_HEIGHT)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .padding((6.logical_px(), CARD_PAD_H.logical_px()))
-        .gap(6.logical_px())
+        .border(px(1.0), SURFACE1)
+        .padding((px(6.0), px(CARD_PAD_H)))
+        .gap(px(6.0))
         .align(Align::Center)
         .child(
             row()
                 .size((Length::Fill, Length::Auto))
-                .gap(6.logical_px())
+                .gap(px(6.0))
                 .align(Align::Center)
                 .child(
-                    Text::new("Master:")
+                    text("Master:")
                         .font(font_ui_bold())
-                        .font_size(10.5.logical_px())
+                        .font_size(px(10.5))
                         .color(MAUVE),
                 )
                 .child(
                     stack()
-                        .size((MASTER_NAME_WIDTH.logical_px(), 14.logical_px()))
+                        .size((px(MASTER_NAME_WIDTH), px(14.0)))
                         .clip(true)
                         .child(
-                            Text::new(name_text)
+                            text(name_text)
                                 .font(font_ui_semibold())
-                                .font_size(10.5.logical_px())
+                                .font_size(px(10.5))
                                 .color(TEXT),
                         ),
                 )
@@ -249,12 +236,12 @@ fn build_master_card(state: &State) -> Element<Msg> {
         .child(
             row()
                 .size((Length::Fill, Length::Auto))
-                .gap(8.logical_px())
+                .gap(px(8.0))
                 .align(Align::Center)
                 .child(
                     stack()
                         .key("mixer-master-track")
-                        .size((MIXER_TRACK_WIDTH.logical_px(), 6.logical_px()))
+                        .size((px(MIXER_TRACK_WIDTH), px(6.0)))
                         .fill(SURFACE0)
                         .cursor(CursorShape::EwResize)
                         .on_hover(Msg::Hover(HoverTarget::MixerMaster))
@@ -262,19 +249,19 @@ fn build_master_card(state: &State) -> Element<Msg> {
                         .on_pointer_down(|ev| Some(Msg::MixerMasterSeekClick(ev)))
                         .on_scroll(|sc| Some(Msg::MixerMasterScroll(sc)))
                         .child(
-                            Container::new()
-                                .size((fill_w.logical_px(), 6.logical_px()))
+                            container()
+                                .size((px(fill_w), px(6.0)))
                                 .fill(if muted { OVERLAY0 } else { MAUVE }),
                         ),
                 )
                 .child(
-                    Text::new(if muted {
+                    text(if muted {
                         String::from("muted")
                     } else {
                         format!("{pct}%")
                     })
                     .font(font_ui_semibold())
-                    .font_size(10.logical_px())
+                    .font_size(px(10.0))
                     .color(SUBTEXT1),
                 ),
         )
@@ -333,93 +320,90 @@ fn build_master_footer(state: &State, is_source: bool) -> Element<Msg> {
         } else {
             MANTLE
         })
-        .border(1.logical_px(), route_border)
-        .padding((2.logical_px(), 7.logical_px()))
-        .gap(5.logical_px())
+        .border(px(1.0), route_border)
+        .padding((px(2.0), px(7.0)))
+        .gap(px(5.0))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::MixerRoutingToggle))
         .on_leave(Msg::Leave(HoverTarget::MixerRoutingToggle))
         .on_click(Msg::MixerToggleRouting)
         .child(
-            Text::new(route_icon)
+            text(route_icon)
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(route_fg),
         )
         .child(
-            Text::new(short_label)
+            text(short_label)
                 .font(font_ui_semibold())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .color(route_fg),
         )
         .child(
-            Text::new(caret)
+            text(caret)
                 .font(font_ui())
-                .font_size(8.5.logical_px())
+                .font_size(px(8.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(route_fg),
         );
 
-    let mut bar = row()
-        .size((inner_w.logical_px(), 20.logical_px()))
+    row()
+        .size((px(inner_w), px(20.0)))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
-        .child(route_btn);
+        .child(route_btn)
+        .child_if(target_supports_balance(state), || {
+            let bal = state
+                .audio
+                .as_ref()
+                .map_or(0.0, |a| a.target_balance(is_source));
+            let panned = bal.abs() >= 0.01;
+            let bal_hovered = state.hovered == HoverTarget::MixerBalanceBar;
+            let bal_text = format!("Bal {}", format_balance_short(bal));
+            let bal_col = if panned {
+                BLUE
+            } else if bal_hovered {
+                TEXT
+            } else {
+                SUBTEXT1
+            };
 
-    if target_supports_balance(state) {
-        let bal = state
-            .audio
-            .as_ref()
-            .map_or(0.0, |a| a.target_balance(is_source));
-        let panned = bal.abs() >= 0.01;
-        let bal_hovered = state.hovered == HoverTarget::MixerBalanceBar;
-        let bal_text = format!("Bal {}", format_balance_short(bal));
-        let bal_col = if panned {
-            BLUE
-        } else if bal_hovered {
-            TEXT
-        } else {
-            SUBTEXT1
-        };
-
-        let bal_pill = row()
-            .key("mixer-balance-pill")
-            .size(Size::auto())
-            .fill(if bal_hovered { SURFACE0 } else { MANTLE })
-            .border(
-                1.logical_px(),
-                if panned {
-                    BLUE
-                } else if bal_hovered {
-                    SURFACE1
-                } else {
-                    SURFACE0
-                },
-            )
-            .padding((2.logical_px(), 7.logical_px()))
-            .align(Align::Center)
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(HoverTarget::MixerBalanceBar))
-            .on_leave(Msg::Leave(HoverTarget::MixerBalanceBar))
-            .on_pointer_down(|ev| match ev.button {
-                Some(MouseButton::Right | MouseButton::Middle) => {
-                    Some(Msg::MixerBalanceSeekClick(ev))
-                }
-                _ => Some(Msg::MixerToggleRouting),
-            })
-            .on_scroll(|sc| Some(Msg::MixerBalanceScroll(sc)))
-            .child(
-                Text::new(bal_text)
-                    .font(font_ui_semibold())
-                    .font_size(9.logical_px())
-                    .color(bal_col),
-            );
-        bar = bar.child(bal_pill);
-    }
-
-    bar.into()
+            row()
+                .key("mixer-balance-pill")
+                .size(Size::auto())
+                .fill(if bal_hovered { SURFACE0 } else { MANTLE })
+                .border(
+                    px(1.0),
+                    if panned {
+                        BLUE
+                    } else if bal_hovered {
+                        SURFACE1
+                    } else {
+                        SURFACE0
+                    },
+                )
+                .padding((px(2.0), px(7.0)))
+                .align(Align::Center)
+                .cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(HoverTarget::MixerBalanceBar))
+                .on_leave(Msg::Leave(HoverTarget::MixerBalanceBar))
+                .on_pointer_down(|ev| match ev.button {
+                    Some(MouseButton::Right | MouseButton::Middle) => {
+                        Some(Msg::MixerBalanceSeekClick(ev))
+                    }
+                    _ => Some(Msg::MixerToggleRouting),
+                })
+                .on_scroll(|sc| Some(Msg::MixerBalanceScroll(sc)))
+                .child(
+                    text(bal_text)
+                        .font(font_ui_semibold())
+                        .font_size(px(9.0))
+                        .color(bal_col),
+                )
+        })
+        .into()
 }
 
 /// Output/input pill toggle matching the bluetooth popup button style and hover feedback.
@@ -450,17 +434,17 @@ fn target_btn(
         .key(key)
         .size(Size::auto())
         .fill(bg)
-        .border(1.logical_px(), border)
-        .padding((2.logical_px(), 6.logical_px()))
+        .border(px(1.0), border)
+        .padding((px(2.0), px(6.0)))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(hover_target))
         .on_leave(Msg::Leave(hover_target))
         .on_click(Msg::MixerSetTarget(target))
         .child(
-            Text::new(label)
+            text(label)
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(fg),
         )
         .into()
@@ -471,25 +455,25 @@ fn build_apps_card(rows: Vec<Element<Msg>>, body_height: f32) -> Element<Msg> {
         .key("mixer-apps-card")
         .size((Length::Fill, Length::Auto))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(
             row()
-                .size((Length::Fill, APPS_HEADER_HEIGHT.logical_px()))
-                .padding((4.logical_px(), CARD_PAD_H.logical_px()))
-                .gap(6.logical_px())
+                .size((Length::Fill, px(APPS_HEADER_HEIGHT)))
+                .padding((px(4.0), px(CARD_PAD_H)))
+                .gap(px(6.0))
                 .align(Align::Center)
                 .child(
-                    Text::new("Per-apps:")
+                    text("Per-apps:")
                         .font(font_ui_bold())
-                        .font_size(10.5.logical_px())
+                        .font_size(px(10.5))
                         .color(MAUVE),
                 ),
         )
         .child(
             column()
-                .size((Length::Fill, body_height.logical_px()))
-                .padding((2.logical_px(), 6.logical_px()))
-                .gap(ROW_GAP.logical_px())
+                .size((Length::Fill, px(body_height)))
+                .padding((px(2.0), px(6.0)))
+                .gap(px(ROW_GAP))
                 .clip(true)
                 .on_scroll(|_| None)
                 .children(rows),
@@ -564,13 +548,13 @@ fn build_app_rows(state: &State, max_body_height: f32) -> (Vec<Element<Msg>>, f3
         let height = ROW_HEIGHT;
         let rows = vec![
             row()
-                .size((Length::Fill, ROW_HEIGHT.logical_px()))
-                .padding((0.logical_px(), 8.logical_px()))
+                .size((Length::Fill, px(ROW_HEIGHT)))
+                .padding((px(0.0), px(8.0)))
                 .align(Align::Center)
                 .child(
-                    Text::new("No active apps")
+                    text("No active apps")
                         .font(font_ui())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .color(OVERLAY0),
                 )
                 .into(),
@@ -621,7 +605,7 @@ fn build_app_row(
     devices: &[AudioDevice],
     default_dev_id: Option<u32>,
 ) -> Element<Msg> {
-    let pct = r.percent;
+    let vol_pct = r.percent;
     let ratio = r.linear.clamp(0.0, 1.0);
     let fill_w = MIXER_TRACK_WIDTH * ratio;
     let direction = if r.capture {
@@ -634,18 +618,18 @@ fn build_app_row(
     let current_dev_id = r.device_id.or(default_dev_id);
 
     let icon: Element<Msg> = match r.icon {
-        Some(img) => Image::new(img)
-            .size((ICON_PX.logical_px(), ICON_PX.logical_px()))
+        Some(img) => image(img)
+            .size((px(ICON_PX), px(ICON_PX)))
             .fit(ImageFit::Contain)
-            .position(Position::relative_to_parent(50.percent(), 50.percent()))
+            .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
             .anchor(ElementAnchor::Center)
             .into(),
-        None => Text::new("\u{f001}")
+        None => text("\u{f001}")
             .font(font_ui())
-            .font_size(10.logical_px())
+            .font_size(px(10.0))
             .bounds_mode(TextBoundsMode::Optical)
             .color(OVERLAY0)
-            .position(Position::relative_to_parent(50.percent(), 50.percent()))
+            .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
             .anchor(ElementAnchor::Center)
             .into(),
     };
@@ -672,55 +656,53 @@ fn build_app_row(
         }
     };
 
-    let mut header_row = row()
+    let header_row = row()
         .size((Length::Fill, Length::Auto))
-        .gap(5.logical_px())
+        .gap(px(5.0))
         .align(Align::Center)
         .child(
-            Text::new(r.name.clone())
+            text(r.name.clone())
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(TEXT)
                 .ellipsis()
                 .max_lines(1)
                 .flex(1.0),
-        );
+        )
+        .child_if(can_route, || {
+            let current_dev = current_dev_id.and_then(|id| devices.iter().find(|d| d.id == id));
+            let dev_icon = current_dev.map_or(
+                if r.capture { "\u{f130}" } else { "\u{f028}" },
+                |d| device_icon(d, r.capture),
+            );
+            let dev_short = current_dev
+                .map(|d| truncate_chars(device_display_name(d), 10))
+                .unwrap_or_else(|| String::from("Route"));
+            let custom_routed = r.device_id.is_some()
+                && default_dev_id.is_some()
+                && r.device_id != default_dev_id;
+            let toggle_target = HoverTarget::MixerStreamRouteToggle(r.id);
+            let toggle_hovered = state.hovered == toggle_target;
+            let route_border = if expanded {
+                MAUVE
+            } else if custom_routed {
+                BLUE
+            } else if toggle_hovered {
+                SURFACE1
+            } else {
+                SURFACE0
+            };
+            let route_fg = if expanded {
+                MAUVE
+            } else if custom_routed {
+                BLUE
+            } else if toggle_hovered {
+                TEXT
+            } else {
+                SUBTEXT1
+            };
+            let caret = if expanded { "\u{f0d8}" } else { "\u{f0d7}" };
 
-    if can_route {
-        let current_dev = current_dev_id.and_then(|id| devices.iter().find(|d| d.id == id));
-        let dev_icon = current_dev.map_or(
-            if r.capture { "\u{f130}" } else { "\u{f028}" },
-            |d| device_icon(d, r.capture),
-        );
-        let dev_short = current_dev
-            .map(|d| truncate_chars(device_display_name(d), 10))
-            .unwrap_or_else(|| String::from("Route"));
-        let custom_routed = r.device_id.is_some()
-            && default_dev_id.is_some()
-            && r.device_id != default_dev_id;
-        let toggle_target = HoverTarget::MixerStreamRouteToggle(r.id);
-        let toggle_hovered = state.hovered == toggle_target;
-        let route_border = if expanded {
-            MAUVE
-        } else if custom_routed {
-            BLUE
-        } else if toggle_hovered {
-            SURFACE1
-        } else {
-            SURFACE0
-        };
-        let route_fg = if expanded {
-            MAUVE
-        } else if custom_routed {
-            BLUE
-        } else if toggle_hovered {
-            TEXT
-        } else {
-            SUBTEXT1
-        };
-        let caret = if expanded { "\u{f0d8}" } else { "\u{f0d7}" };
-
-        header_row = header_row.child(
             row()
                 .key(("mixer-stream-route-toggle", r.id))
                 .size(Size::auto())
@@ -729,9 +711,9 @@ fn build_app_row(
                 } else {
                     CRUST
                 })
-                .border(1.logical_px(), route_border)
-                .padding((1.logical_px(), 5.logical_px()))
-                .gap(4.logical_px())
+                .border(px(1.0), route_border)
+                .padding((px(1.0), px(5.0)))
+                .gap(px(4.0))
                 .align(Align::Center)
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(toggle_target))
@@ -741,38 +723,36 @@ fn build_app_row(
                     stream_id: r.id,
                 })
                 .child(
-                    Text::new(dev_icon)
+                    text(dev_icon)
                         .font(font_ui())
-                        .font_size(8.5.logical_px())
+                        .font_size(px(8.5))
                         .bounds_mode(TextBoundsMode::Optical)
                         .color(route_fg),
                 )
                 .child(
-                    Text::new(dev_short)
+                    text(dev_short)
                         .font(font_ui_semibold())
-                        .font_size(8.5.logical_px())
+                        .font_size(px(8.5))
                         .color(route_fg),
                 )
                 .child(
-                    Text::new(caret)
+                    text(caret)
                         .font(font_ui())
-                        .font_size(7.5.logical_px())
+                        .font_size(px(7.5))
                         .bounds_mode(TextBoundsMode::Optical)
                         .color(route_fg),
-                ),
-        );
-    }
-
-    header_row = header_row.child(
-        Text::new(if r.muted {
-            String::from("muted")
-        } else {
-            format!("{pct}%")
+                )
         })
-        .font(font_ui_semibold())
-        .font_size(9.5.logical_px())
-        .color(if r.muted { OVERLAY0 } else { SUBTEXT1 }),
-    );
+        .child(
+            text(if r.muted {
+                String::from("muted")
+            } else {
+                format!("{vol_pct}%")
+            })
+            .font(font_ui_semibold())
+            .font_size(px(9.5))
+            .color(if r.muted { OVERLAY0 } else { SUBTEXT1 }),
+        );
 
     let key = if r.capture {
         ("mixer-capture-row", r.id)
@@ -782,33 +762,33 @@ fn build_app_row(
 
     let main_row = row()
         .key(key)
-        .size((Length::Fill, ROW_HEIGHT.logical_px()))
+        .size((Length::Fill, px(ROW_HEIGHT)))
         .fill(MANTLE)
-        .border(1.logical_px(), if expanded { MAUVE } else { SURFACE0 })
-        .padding((0.logical_px(), 12.logical_px()))
-        .gap(12.logical_px())
+        .border(px(1.0), if expanded { MAUVE } else { SURFACE0 })
+        .padding((px(0.0), px(12.0)))
+        .gap(px(12.0))
         .align(Align::Center)
         .on_scroll(scroll)
         .child(
             stack()
-                .size((ICON_BADGE_PX.logical_px(), ICON_BADGE_PX.logical_px()))
+                .size((px(ICON_BADGE_PX), px(ICON_BADGE_PX)))
                 .child(icon),
         )
         .child(
             column()
-                .size((MIXER_TRACK_WIDTH.logical_px(), Length::Auto))
-                .gap(3.logical_px())
+                .size((px(MIXER_TRACK_WIDTH), Length::Auto))
+                .gap(px(3.0))
                 .child(header_row)
                 .child(
                     stack()
-                        .size((MIXER_TRACK_WIDTH.logical_px(), 5.logical_px()))
+                        .size((px(MIXER_TRACK_WIDTH), px(5.0)))
                         .fill(SURFACE0)
                         .cursor(CursorShape::EwResize)
                         .on_pointer_down(pointer)
                         .on_scroll(scroll)
                         .child(
-                            Container::new()
-                                .size((fill_w.logical_px(), 5.logical_px()))
+                            container()
+                                .size((px(fill_w), px(5.0)))
                                 .fill(if r.muted { OVERLAY0 } else { MAUVE }),
                         ),
                 ),
@@ -823,7 +803,7 @@ fn build_app_row(
     column()
         .key(("mixer-stream-wrap", r.id))
         .size((Length::Fill, Length::Auto))
-        .gap(ROUTE_PICKER_TOP_GAP.logical_px())
+        .gap(px(ROUTE_PICKER_TOP_GAP))
         .child(main_row)
         .child(picker)
         .into()
@@ -837,93 +817,86 @@ fn build_stream_route_picker(
     current_dev_id: Option<u32>,
     default_dev_id: Option<u32>,
 ) -> Element<Msg> {
-    let mut picker = column()
+    column()
         .key(("mixer-stream-route-picker", r.id))
         .size((Length::Fill, Length::Auto))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .padding(ROUTE_PICKER_PAD.logical_px())
-        .gap(ROUTE_OPT_GAP.logical_px());
-
-    for dev in devices {
-        let active = current_dev_id == Some(dev.id);
-        let is_default = default_dev_id == Some(dev.id);
-        let target = HoverTarget::MixerStreamRouteDevice(r.id, dev.id);
-        let hovered = state.hovered == target;
-        let bg = if hovered { SURFACE0 } else { MANTLE };
-        let border = if active {
-            MAUVE
-        } else if hovered {
-            SURFACE1
-        } else {
-            SURFACE0
-        };
-        let fg = if active {
-            MAUVE
-        } else if hovered {
-            TEXT
-        } else {
-            SUBTEXT1
-        };
-
-        let mut opt = row()
-            .key(("mixer-stream-route-opt", r.id, dev.id))
-            .size((Length::Fill, ROUTE_OPT_HEIGHT.logical_px()))
-            .fill(bg)
-            .border_sides(if active {
-                BorderSides::per_side(
-                    Border::new(1.logical_px(), MAUVE),
-                    Border::new(1.logical_px(), MAUVE),
-                    Border::new(1.logical_px(), MAUVE),
-                    Border::new(2.logical_px(), MAUVE),
-                )
+        .border(px(1.0), SURFACE1)
+        .padding(px(ROUTE_PICKER_PAD))
+        .gap(px(ROUTE_OPT_GAP))
+        .children(devices.iter().map(|dev| {
+            let active = current_dev_id == Some(dev.id);
+            let is_default = default_dev_id == Some(dev.id);
+            let target = HoverTarget::MixerStreamRouteDevice(r.id, dev.id);
+            let hovered = state.hovered == target;
+            let bg = if hovered { SURFACE0 } else { MANTLE };
+            let border = if active {
+                MAUVE
+            } else if hovered {
+                SURFACE1
             } else {
-                BorderSides::all(Border::new(1.logical_px(), border))
-            })
-            .padding((0.logical_px(), 7.logical_px()))
-            .gap(6.logical_px())
-            .align(Align::Center)
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(target))
-            .on_leave(Msg::Leave(target))
-            .on_click(Msg::MixerMoveStream {
-                direction,
-                stream_id: r.id,
-                device_id: dev.id,
-            })
-            .on_scroll(|_| None)
-            .child(
-                Text::new(device_icon(dev, r.capture))
-                    .font(font_ui())
-                    .font_size(9.5.logical_px())
-                    .bounds_mode(TextBoundsMode::Optical)
-                    .color(if active { MAUVE } else { fg }),
-            )
-            .child(
-                Text::new(device_display_name(dev).to_owned())
-                    .font(if active {
-                        font_ui_semibold()
-                    } else {
-                        font_ui()
-                    })
-                    .font_size(9.logical_px())
-                    .color(fg)
-                    .ellipsis()
-                    .max_lines(1)
-                    .flex(1.0),
-            );
+                SURFACE0
+            };
+            let fg = if active {
+                MAUVE
+            } else if hovered {
+                TEXT
+            } else {
+                SUBTEXT1
+            };
 
-        if is_default {
-            opt = opt.child(
-                Text::new("def")
-                    .font(font_ui())
-                    .font_size(8.logical_px())
-                    .color(OVERLAY0),
-            );
-        }
-
-        picker = picker.child(opt);
-    }
-
-    picker.into()
+            row()
+                .key(("mixer-stream-route-opt", r.id, dev.id))
+                .size((Length::Fill, px(ROUTE_OPT_HEIGHT)))
+                .fill(bg)
+                .border_sides(if active {
+                    BorderSides::per_side(
+                        Border::new(px(1.0), MAUVE),
+                        Border::new(px(1.0), MAUVE),
+                        Border::new(px(1.0), MAUVE),
+                        Border::new(px(2.0), MAUVE),
+                    )
+                } else {
+                    BorderSides::all(Border::new(px(1.0), border))
+                })
+                .padding((px(0.0), px(7.0)))
+                .gap(px(6.0))
+                .align(Align::Center)
+                .cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(target))
+                .on_leave(Msg::Leave(target))
+                .on_click(Msg::MixerMoveStream {
+                    direction,
+                    stream_id: r.id,
+                    device_id: dev.id,
+                })
+                .on_scroll(|_| None)
+                .child(
+                    text(device_icon(dev, r.capture))
+                        .font(font_ui())
+                        .font_size(px(9.5))
+                        .bounds_mode(TextBoundsMode::Optical)
+                        .color(if active { MAUVE } else { fg }),
+                )
+                .child(
+                    text(device_display_name(dev).to_owned())
+                        .font(if active {
+                            font_ui_semibold()
+                        } else {
+                            font_ui()
+                        })
+                        .font_size(px(9.0))
+                        .color(fg)
+                        .ellipsis()
+                        .max_lines(1)
+                        .flex(1.0),
+                )
+                .child_if(is_default, || {
+                    text("def")
+                        .font(font_ui())
+                        .font_size(px(8.0))
+                        .color(OVERLAY0)
+                })
+        }))
+        .into()
 }

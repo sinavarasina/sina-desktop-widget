@@ -19,7 +19,7 @@ const CARD_W: f32 = 152.0;
 const CARD_H: f32 = LOUPE_CANVAS_PX + 66.0;
 const CURSOR_OFFSET: f32 = 20.0;
 
-pub fn build_color_picker_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_color_picker_surface(state: &State) -> Option<LayerSurface<Msg>> {
     let snapshot = state.color_picker.snapshot?;
     let frame = state.color_picker.frame.clone()?;
     let w = state.color_picker.viewport_w.max(320.0);
@@ -30,7 +30,7 @@ pub fn build_color_picker_surface(state: &State) -> Option<Surface<Msg>> {
     let formatted = state.color_picker.formatted_current();
     let fmt_label = state.color_picker.format.label();
 
-    let (px, py) = state.color_picker.logical_to_pixel(cx, cy).unwrap_or((0, 0));
+    let (pix_x, pix_y) = state.color_picker.logical_to_pixel(cx, cy).unwrap_or((0, 0));
 
     // Auto-flip loupe card so it never clips off the right or bottom edge.
     let card_x = if cx + CURSOR_OFFSET + CARD_W <= w - 8.0 {
@@ -44,59 +44,59 @@ pub fn build_color_picker_surface(state: &State) -> Option<Surface<Msg>> {
         (cy - CURSOR_OFFSET - CARD_H).max(8.0)
     };
 
-    let loupe = build_loupe_canvas(frame, px, py);
+    let loupe = build_loupe_canvas(frame, pix_x, pix_y);
 
-    let swatch = Container::new()
-        .size((18.logical_px(), 18.logical_px()))
+    let swatch = container()
+        .size((px(18.0), px(18.0)))
         .fill(sample_col)
-        .border(1.logical_px(), SURFACE1);
+        .border(px(1.0), SURFACE1);
 
     let readout = column()
         .size(Size::auto())
-        .gap(1.logical_px())
+        .gap(px(1.0))
         .align(Align::Start)
         .child(
-            Text::new(formatted)
+            text(formatted)
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(TEXT),
         )
         .child(
-            Text::new(format!("{fmt_label} · {px},{py}"))
+            text(format!("{fmt_label} · {pix_x},{pix_y}"))
                 .font(font_ui())
-                .font_size(8.5.logical_px())
+                .font_size(px(8.5))
                 .color(SUBTEXT0),
         );
 
     let info_row = row()
-        .size(((CARD_W - 16.0).logical_px(), 22.logical_px()))
-        .gap(7.logical_px())
+        .size((px(CARD_W - 16.0), px(22.0)))
+        .gap(px(7.0))
         .align(Align::Center)
         .child(swatch)
         .child(readout);
 
-    let hint = Text::new("LMB copy · RMB fmt · Esc")
+    let hint = text("LMB copy · RMB fmt · Esc")
         .font(font_ui())
-        .font_size(8.logical_px())
+        .font_size(px(8.0))
         .color(OVERLAY0);
 
     let loupe_card = column()
         .key("colorpicker-loupe-card")
-        .position(Position::absolute(card_x.logical_px(), card_y.logical_px()))
-        .size((CARD_W.logical_px(), CARD_H.logical_px()))
-        .padding(8.logical_px())
-        .gap(6.logical_px())
+        .position(Position::absolute(px(card_x), px(card_y)))
+        .size((px(CARD_W), px(CARD_H)))
+        .padding(px(8.0))
+        .gap(px(6.0))
         .align(Align::Center)
         .fill(CRUST.with_opacity(0.95))
-        .border(1.logical_px(), PEACH)
+        .border(px(1.0), PEACH)
         .input_enabled(false)
         .child(loupe)
         .child(info_row)
         .child(hint);
 
-    let bg_img = Image::new(snapshot)
+    let bg_img = image(snapshot)
         .key("colorpicker-bg")
-        .size((w.logical_px(), h.logical_px()))
+        .size((px(w), px(h)))
         .fit(ImageFit::Fill)
         .filter(ImageFilter::Nearest)
         .input_enabled(false);
@@ -111,7 +111,7 @@ pub fn build_color_picker_surface(state: &State) -> Option<Surface<Msg>> {
         .child(bg_img)
         .child(loupe_card);
 
-    let surface = Surface::floating("screen-colorpicker", Output::Primary)
+    let surface = LayerSurface::floating("screen-colorpicker", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -127,8 +127,8 @@ pub fn build_color_picker_surface(state: &State) -> Option<Surface<Msg>> {
 }
 
 fn build_loupe_canvas(frame: Arc<ScreencopyFrame>, cx: u32, cy: u32) -> Element<Msg> {
-    let canvas = Canvas::new(
-        Size::new(LOUPE_CANVAS_PX.logical_px(), LOUPE_CANVAS_PX.logical_px()),
+    let canvas = canvas(
+        Size::new(px(LOUPE_CANVAS_PX), px(LOUPE_CANVAS_PX)),
         move |p| {
             p.clear(CRUST);
             let fw = frame.width as i64;
@@ -142,10 +142,10 @@ fn build_loupe_canvas(frame: Arc<ScreencopyFrame>, cx: u32, cy: u32) -> Element<
                     let gy = ((dy + LOUPE_HALF) as f32) * LOUPE_CELL_PX;
                     p.fill_rect(
                         Bounds::new(
-                            gx.logical_px(),
-                            gy.logical_px(),
-                            LOUPE_CELL_PX.logical_px(),
-                            LOUPE_CELL_PX.logical_px(),
+                            px(gx),
+                            px(gy),
+                            px(LOUPE_CELL_PX),
+                            px(LOUPE_CELL_PX),
                         ),
                         Color::rgba(r, g, b, 255),
                     );
@@ -157,19 +157,19 @@ fn build_loupe_canvas(frame: Arc<ScreencopyFrame>, cx: u32, cy: u32) -> Element<
                 let pos = (i as f32) * LOUPE_CELL_PX;
                 p.fill_rect(
                     Bounds::new(
-                        pos.logical_px(),
-                        0.logical_px(),
-                        0.5.logical_px(),
-                        LOUPE_CANVAS_PX.logical_px(),
+                        px(pos),
+                        px(0.0),
+                        px(0.5),
+                        px(LOUPE_CANVAS_PX),
                     ),
                     grid_col,
                 );
                 p.fill_rect(
                     Bounds::new(
-                        0.logical_px(),
-                        pos.logical_px(),
-                        LOUPE_CANVAS_PX.logical_px(),
-                        0.5.logical_px(),
+                        px(0.0),
+                        px(pos),
+                        px(LOUPE_CANVAS_PX),
+                        px(0.5),
                     ),
                     grid_col,
                 );
@@ -178,22 +178,22 @@ fn build_loupe_canvas(frame: Arc<ScreencopyFrame>, cx: u32, cy: u32) -> Element<
             let mid = (LOUPE_HALF as f32) * LOUPE_CELL_PX;
             p.stroke_rect(
                 Bounds::new(
-                    (mid - 1.0).logical_px(),
-                    (mid - 1.0).logical_px(),
-                    (LOUPE_CELL_PX + 2.0).logical_px(),
-                    (LOUPE_CELL_PX + 2.0).logical_px(),
+                    px(mid - 1.0),
+                    px(mid - 1.0),
+                    px(LOUPE_CELL_PX + 2.0),
+                    px(LOUPE_CELL_PX + 2.0),
                 ),
-                1.0.logical_px(),
+                px(1.0),
                 CRUST,
             );
             p.stroke_rect(
                 Bounds::new(
-                    mid.logical_px(),
-                    mid.logical_px(),
-                    LOUPE_CELL_PX.logical_px(),
-                    LOUPE_CELL_PX.logical_px(),
+                    px(mid),
+                    px(mid),
+                    px(LOUPE_CELL_PX),
+                    px(LOUPE_CELL_PX),
                 ),
-                1.2.logical_px(),
+                px(1.2),
                 MAUVE,
             );
         },
@@ -204,12 +204,12 @@ fn build_loupe_canvas(frame: Arc<ScreencopyFrame>, cx: u32, cy: u32) -> Element<
 
     row()
         .size((
-            (LOUPE_CANVAS_PX + 2.0).logical_px(),
-            (LOUPE_CANVAS_PX + 2.0).logical_px(),
+            px(LOUPE_CANVAS_PX + 2.0),
+            px(LOUPE_CANVAS_PX + 2.0),
         ))
-        .padding(1.logical_px())
+        .padding(px(1.0))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(canvas)
         .into()
 }

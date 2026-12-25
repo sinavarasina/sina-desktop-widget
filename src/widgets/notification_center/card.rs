@@ -93,59 +93,57 @@ pub fn build_notification_card(state: &State, item: &NotificationItem) -> Elemen
     let app_text = marquee_slice(&item.stored.app_name, 14, state.notifications.marquee_tick);
 
     let header_row = row()
-        .size((NOTIF_CARD_TEXT_WIDTH.logical_px(), 16.logical_px()))
-        .gap(6.logical_px())
+        .size((px(NOTIF_CARD_TEXT_WIDTH), px(16.0)))
+        .gap(px(6.0))
         .align(Align::Center)
         .clip(true)
         .child(
-            Text::new(summary_text)
+            text(summary_text)
                 .font(font_ui_bold())
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .color(TEXT),
         )
         .child(
-            Text::new(app_text)
+            text(app_text)
                 .font(font_ui())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(OVERLAY0),
         );
 
-    let mut text_col = column()
-        .size((NOTIF_CARD_TEXT_WIDTH.logical_px(), Length::Auto))
-        .gap(3.logical_px())
-        .child(header_row);
-
     let clean_body = item.stored.body.trim().replace('\n', " ");
-    if !clean_body.is_empty() {
-        let body_text = marquee_slice(&clean_body, MAX_BODY_COLS, state.notifications.marquee_tick);
-        text_col = text_col.child(
+    let actions = visible_actions(item);
+    let height = card_height(item);
+
+    let text_col = column()
+        .size((px(NOTIF_CARD_TEXT_WIDTH), Length::Auto))
+        .gap(px(3.0))
+        .child(header_row)
+        .child_if(!clean_body.is_empty(), || {
+            let body_text =
+                marquee_slice(&clean_body, MAX_BODY_COLS, state.notifications.marquee_tick);
             row()
-                .size((NOTIF_CARD_TEXT_WIDTH.logical_px(), 16.logical_px()))
+                .size((px(NOTIF_CARD_TEXT_WIDTH), px(16.0)))
                 .align(Align::Center)
                 .clip(true)
                 .child(
-                    Text::new(body_text)
+                    text(body_text)
                         .font(font_ui())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .line_height(1.2)
                         .color(if item.stored.read { SUBTEXT0 } else { SUBTEXT1 }),
-                ),
-        );
-    }
-
-    let actions = visible_actions(item);
-    let height = card_height(item);
-    if actions.len() >= 2 {
-        text_col = text_col.child(build_actions_row(state, item, id, &actions));
-    }
+                )
+        })
+        .child_if(actions.len() >= 2, || {
+            build_actions_row(state, item, id, &actions)
+        });
 
     row()
         .key(("notif-card", id))
-        .size((Length::Fill, height.logical_px()))
+        .size((Length::Fill, px(height)))
         .fill(bg)
-        .border(1.logical_px(), border_col)
-        .padding((8.logical_px(), 10.logical_px()))
-        .gap(8.logical_px())
+        .border(px(1.0), border_col)
+        .padding((px(8.0), px(10.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::NotifCenterItem(id)))
@@ -175,52 +173,46 @@ fn build_actions_row(
         .unwrap_or(0.0)
         .clamp(0.0, max_scroll);
 
-    let mut actions_strip = row()
+    let actions_strip = row()
         .key(("notif-actions-row", id))
-        .size((Length::Auto, ACTION_ROW_HEIGHT.logical_px()))
-        .gap(ACTION_BTN_GAP.logical_px())
+        .size((Length::Auto, px(ACTION_ROW_HEIGHT)))
+        .gap(px(ACTION_BTN_GAP))
         .align(Align::Center)
-        .position(Position::absolute((-scroll_x).logical_px(), 0.logical_px()));
+        .position(Position::absolute(px(-scroll_x), px(0.0)))
+        .children(actions.iter().enumerate().map(|(action_idx, (action_key, label))| {
+            let btn_hovered = state.hovered == HoverTarget::NotifAction { id, action_idx };
+            let btn_bg = if btn_hovered { SURFACE1 } else { MANTLE };
+            let btn_border = if btn_hovered { MAUVE } else { SURFACE1 };
+            let btn_fg = if btn_hovered { TEXT } else { SUBTEXT1 };
+            let key_owned = (*action_key).to_owned();
 
-    for (action_idx, (action_key, label)) in actions.iter().enumerate() {
-        let btn_hovered = state.hovered == HoverTarget::NotifAction { id, action_idx };
-        let btn_bg = if btn_hovered { SURFACE1 } else { MANTLE };
-        let btn_border = if btn_hovered { MAUVE } else { SURFACE1 };
-        let btn_fg = if btn_hovered { TEXT } else { SUBTEXT1 };
-        let key_owned = (*action_key).to_owned();
-
-        let btn = row()
-            .key(("notif-action-btn", id, action_idx))
-            .size(Size::auto())
-            .fill(btn_bg)
-            .border(1.logical_px(), btn_border)
-            .padding((2.logical_px(), 6.logical_px()))
-            .align(Align::Center)
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(HoverTarget::NotifAction { id, action_idx }))
-            .on_leave(Msg::Leave(HoverTarget::NotifAction { id, action_idx }))
-            .on_pointer_down(move |ev| {
-                (ev.button == Some(MouseButton::Left)).then(|| Msg::NotifCenterActionClick {
-                    id,
-                    action_key: key_owned.clone(),
+            row()
+                .key(("notif-action-btn", id, action_idx))
+                .size(Size::auto())
+                .fill(btn_bg)
+                .border(px(1.0), btn_border)
+                .padding((px(2.0), px(6.0)))
+                .align(Align::Center)
+                .cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(HoverTarget::NotifAction { id, action_idx }))
+                .on_leave(Msg::Leave(HoverTarget::NotifAction { id, action_idx }))
+                .on_pointer_down(move |ev| {
+                    (ev.button == Some(MouseButton::Left)).then(|| Msg::NotifCenterActionClick {
+                        id,
+                        action_key: key_owned.clone(),
+                    })
                 })
-            })
-            .on_scroll(move |sc| Some(Msg::NotifActionScroll { id, sc }))
-            .child(
-                Text::new((*label).to_owned())
-                    .font(font_ui_semibold())
-                    .font_size(10.logical_px())
-                    .color(btn_fg),
-            );
-
-        actions_strip = actions_strip.child(btn);
-    }
+                .on_scroll(move |sc| Some(Msg::NotifActionScroll { id, sc }))
+                .child(
+                    text((*label).to_owned())
+                        .font(font_ui_semibold())
+                        .font_size(px(10.0))
+                        .color(btn_fg),
+                )
+        }));
 
     stack()
-        .size((
-            NOTIF_CARD_TEXT_WIDTH.logical_px(),
-            ACTION_ROW_HEIGHT.logical_px(),
-        ))
+        .size((px(NOTIF_CARD_TEXT_WIDTH), px(ACTION_ROW_HEIGHT)))
         .clip(true)
         .on_scroll(move |sc| Some(Msg::NotifActionScroll { id, sc }))
         .child(actions_strip)

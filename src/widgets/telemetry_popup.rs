@@ -57,7 +57,7 @@ pub fn build_line_chart(spec: ChartSpec<'_>) -> Element<Msg> {
         .map(|s| (s.values.to_vec(), s.color, s.fill_alpha))
         .collect();
 
-    let plot_canvas = Canvas::new(Size::new(w.logical_px(), h.logical_px()), move |p| {
+    let plot_canvas = canvas(Size::new(px(w), px(h)), move |p| {
         let pad_l = 4.0_f32;
         let pad_r = 4.0_f32;
         let pad_t = 14.0_f32;
@@ -65,32 +65,31 @@ pub fn build_line_chart(spec: ChartSpec<'_>) -> Element<Msg> {
         let plot_w = (w - pad_l - pad_r).max(1.0);
         let plot_h = (h - pad_t - pad_b).max(1.0);
 
-        p.fill_rect(
-            Bounds::new(0.logical_px(), 0.logical_px(), w.logical_px(), h.logical_px()),
-            MANTLE,
-        );
+        p.fill_rect(Bounds::new(px(0.0), px(0.0), px(w), px(h)), MANTLE);
 
         // Horizontal subtle gridlines at 0%, 25%, 50%, 75%, 100%.
         for step in 0..=4 {
             let gy = pad_t + plot_h * (step as f32 / 4.0);
-            let mut grid = PathBuilder::new();
-            grid.move_to(pad_l.logical_px(), gy.logical_px())
-                .line_to((w - pad_r).logical_px(), gy.logical_px());
+            let mut grid_pb = PathBuilder::new();
+            grid_pb
+                .move_to(px(pad_l), px(gy))
+                .line_to(px(w - pad_r), px(gy));
             let col = if step == 0 || step == 4 {
                 SURFACE1.with_opacity(0.65)
             } else {
                 SURFACE0.with_opacity(0.9)
             };
-            p.stroke_path(&grid, 0.8.logical_px(), col);
+            p.stroke_path(&grid_pb, px(0.8), col);
         }
 
         // Subtle vertical quarter gridlines.
         for step in 1..4 {
             let gx = pad_l + plot_w * (step as f32 / 4.0);
-            let mut grid = PathBuilder::new();
-            grid.move_to(gx.logical_px(), pad_t.logical_px())
-                .line_to(gx.logical_px(), (pad_t + plot_h).logical_px());
-            p.stroke_path(&grid, 0.7.logical_px(), SURFACE0.with_opacity(0.55));
+            let mut grid_pb = PathBuilder::new();
+            grid_pb
+                .move_to(px(gx), px(pad_t))
+                .line_to(px(gx), px(pad_t + plot_h));
+            p.stroke_path(&grid_pb, px(0.7), SURFACE0.with_opacity(0.55));
         }
 
         let denom = (GRAPH_HISTORY_CAP.saturating_sub(1)).max(1) as f32;
@@ -114,12 +113,12 @@ pub fn build_line_chart(spec: ChartSpec<'_>) -> Element<Msg> {
             if n >= 2 {
                 if *fill_alpha > 0.0 {
                     let mut fill_pb = PathBuilder::new();
-                    fill_pb.move_to(x_of(0).logical_px(), baseline_y.logical_px());
+                    fill_pb.move_to(px(x_of(0)), px(baseline_y));
                     for (i, &v) in vals.iter().enumerate() {
-                        fill_pb.line_to(x_of(i).logical_px(), y_of(v).logical_px());
+                        fill_pb.line_to(px(x_of(i)), px(y_of(v)));
                     }
                     fill_pb
-                        .line_to(x_of(n - 1).logical_px(), baseline_y.logical_px())
+                        .line_to(px(x_of(n - 1)), px(baseline_y))
                         .close();
                     let grad = LinearGradient::vertical(
                         color.with_opacity((*fill_alpha * 1.4).min(0.45)),
@@ -129,107 +128,90 @@ pub fn build_line_chart(spec: ChartSpec<'_>) -> Element<Msg> {
                 }
 
                 let mut line_pb = PathBuilder::new();
-                line_pb.move_to(x_of(0).logical_px(), y_of(vals[0]).logical_px());
+                line_pb.move_to(px(x_of(0)), px(y_of(vals[0])));
                 for (i, &v) in vals.iter().enumerate().skip(1) {
-                    line_pb.line_to(x_of(i).logical_px(), y_of(v).logical_px());
+                    line_pb.line_to(px(x_of(i)), px(y_of(v)));
                 }
-                p.stroke_path(&line_pb, 1.6.logical_px(), *color);
+                p.stroke_path(&line_pb, px(1.6), *color);
             }
 
             // Sharp 4x4 square marker at the latest sample point.
             let lx = x_of(n - 1);
             let ly = y_of(vals[n - 1]);
             p.fill_rect(
-                Bounds::new(
-                    (lx - 2.0).logical_px(),
-                    (ly - 2.0).logical_px(),
-                    4.logical_px(),
-                    4.logical_px(),
-                ),
+                Bounds::new(px(lx - 2.0), px(ly - 2.0), px(4.0), px(4.0)),
                 *color,
             );
         }
 
         // Crisp 1px outer frame.
         p.stroke_rect(
-            Bounds::new(
-                0.5.logical_px(),
-                0.5.logical_px(),
-                (w - 1.0).logical_px(),
-                (h - 1.0).logical_px(),
-            ),
-            1.0.logical_px(),
+            Bounds::new(px(0.5), px(0.5), px(w - 1.0), px(h - 1.0)),
+            px(1.0),
             SURFACE1,
         );
     })
     .cache_key(("telemetry-chart", spec.cache_key))
     .key("telemetry-chart-canvas");
 
-    let mut legend = row()
+    let legend = row()
         .size(Size::auto())
-        .gap(8.logical_px())
+        .gap(px(8.0))
         .align(Align::Center)
-        .position(Position::absolute((w - 6.0).logical_px(), 3.logical_px()))
-        .anchor(ElementAnchor::TopRight);
-
-    for s in spec.series {
-        legend = legend.child(
+        .position(Position::absolute(px(w - 6.0), px(3.0)))
+        .anchor(ElementAnchor::TopRight)
+        .children(spec.series.iter().map(|s| {
             row()
                 .size(Size::auto())
-                .gap(3.logical_px())
+                .gap(px(3.0))
                 .align(Align::Center)
+                .child(container().size((px(6.0), px(2.0))).fill(s.color))
                 .child(
-                    Container::new()
-                        .size((6.logical_px(), 2.logical_px()))
-                        .fill(s.color),
-                )
-                .child(
-                    Text::new(s.label)
+                    text(s.label)
                         .font(font_ui_semibold())
-                        .font_size(8.logical_px())
+                        .font_size(px(8.0))
                         .color(SUBTEXT1),
-                ),
-        );
-    }
+                )
+        }));
 
     stack()
         .key("telemetry-chart-box")
-        .size((w.logical_px(), h.logical_px()))
+        .size((px(w), px(h)))
         .child(plot_canvas)
         .child(
-            Text::new(spec.y_top_label)
+            text(spec.y_top_label)
                 .font(font_ui())
-                .font_size(8.logical_px())
+                .font_size(px(8.0))
                 .color(OVERLAY0)
-                .position(Position::absolute(6.logical_px(), 2.logical_px())),
+                .position(Position::absolute(px(6.0), px(2.0))),
         )
         .child(
-            Text::new(spec.y_mid_label)
+            text(spec.y_mid_label)
                 .font(font_ui())
-                .font_size(8.logical_px())
+                .font_size(px(8.0))
                 .color(OVERLAY0)
-                .position(Position::absolute(6.logical_px(), (h * 0.5 - 5.0).logical_px())),
+                .position(Position::absolute(px(6.0), px(h * 0.5 - 5.0))),
         )
         .child(
-            Text::new(spec.y_bot_label)
+            text(spec.y_bot_label)
                 .font(font_ui())
-                .font_size(8.logical_px())
+                .font_size(px(8.0))
                 .color(OVERLAY0)
-                .position(Position::absolute(6.logical_px(), (h - 12.0).logical_px())),
+                .position(Position::absolute(px(6.0), px(h - 12.0))),
         )
         .child(
-            Text::new(spec.span_label)
+            text(spec.span_label)
                 .font(font_ui())
-                .font_size(8.logical_px())
+                .font_size(px(8.0))
                 .color(OVERLAY0)
-                .position(Position::absolute((w - 6.0).logical_px(), (h - 12.0).logical_px()))
+                .position(Position::absolute(px(w - 6.0), px(h - 12.0)))
                 .anchor(ElementAnchor::TopRight),
         )
         .child(legend)
         .into()
 }
 
-pub fn build_telemetry_popup_surface(state: &State) -> Surface<Msg> {
+pub fn build_telemetry_popup_surface(state: &State) -> LayerSurface<Msg> {
     let ease = state.telemetry_graph.popup_progress();
     let kind = state.telemetry_graph.active;
     let accent = kind_accent(kind);
@@ -266,48 +248,34 @@ pub fn build_telemetry_popup_surface(state: &State) -> Surface<Msg> {
 
     let (hero_parts, chart_el, stats) = build_kind_content(state, kind, accent);
 
-    let mut body_col = column()
+    let body_col = column()
         .size((Length::Fill, Length::Auto))
-        .padding(BODY_PAD.logical_px())
-        .gap(STAT_GAP.logical_px())
+        .padding(px(BODY_PAD))
+        .gap(px(STAT_GAP))
         .child(chart_el)
         .child(build_stat_row(&stats[0], &stats[1]))
-        .child(build_stat_row(&stats[2], &stats[3]));
-
-    if show_core_strip
-        && let Some(cpu) = &state.cpu
-    {
-        body_col = body_col.child(build_cpu_core_strip(
-            &cpu.per_core_percent,
-            state.telemetry_graph.sample_seq,
-        ));
-    }
+        .child(build_stat_row(&stats[2], &stats[3]))
+        .when_some(show_core_strip.then_some(state.cpu.as_ref()).flatten(), |col, cpu| {
+            col.child(build_cpu_core_strip(
+                &cpu.per_core_percent,
+                state.telemetry_graph.sample_seq,
+            ))
+        });
 
     let card_inner = column()
-        .size((POPUP_WIDTH.logical_px(), full_h.logical_px()))
+        .size((px(POPUP_WIDTH), px(full_h)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(build_header(kind, accent, &hero_parts))
-        .child(
-            Container::new()
-                .size((Length::Fill, 1.logical_px()))
-                .fill(SURFACE1),
-        )
+        .child(container().size((Length::Fill, px(1.0))).fill(SURFACE1))
         .child(build_tab_strip(state, kind))
-        .child(
-            Container::new()
-                .size((Length::Fill, 1.logical_px()))
-                .fill(SURFACE1),
-        )
+        .child(container().size((Length::Fill, px(1.0))).fill(SURFACE1))
         .child(body_col);
 
     let animated_box = stack()
         .key("telemetry-popup-box")
-        .position(Position::absolute(
-            left_x.logical_px(),
-            animated_y.logical_px(),
-        ))
-        .size((POPUP_WIDTH.logical_px(), animated_h.logical_px()))
+        .position(Position::absolute(px(left_x), px(animated_y)))
+        .size((px(POPUP_WIDTH), px(animated_h)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(card_inner);
@@ -318,7 +286,7 @@ pub fn build_telemetry_popup_surface(state: &State) -> Surface<Msg> {
         .on_pointer_down(|_| Some(Msg::CloseTelemetryPopup))
         .child(animated_box);
 
-    Surface::floating("bar-telemetry-popup", Output::Primary)
+    LayerSurface::floating("bar-telemetry-popup", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -345,41 +313,38 @@ fn build_header(
     accent: Color,
     hero_parts: &[(String, Color)],
 ) -> Element<Msg> {
-    let mut right_row = row()
+    let right_row = row()
         .size(Size::auto())
-        .gap(8.logical_px())
-        .align(Align::Center);
-
-    for (val, col) in hero_parts {
-        right_row = right_row.child(
-            Text::new(val.clone())
+        .gap(px(8.0))
+        .align(Align::Center)
+        .children(hero_parts.iter().map(|(val, col)| {
+            text(val.clone())
                 .font(font_ui_semibold())
-                .font_size(11.logical_px())
-                .color(*col),
-        );
-    }
+                .font_size(px(11.0))
+                .color(*col)
+        }));
 
     row()
-        .size((Length::Fill, HEADER_H.logical_px()))
-        .padding((0.logical_px(), 10.logical_px()))
+        .size((Length::Fill, px(HEADER_H)))
+        .padding((px(0.0), px(10.0)))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
         .child(
             row()
                 .size(Size::auto())
-                .gap(6.logical_px())
+                .gap(px(6.0))
                 .align(Align::Center)
                 .child(
-                    Text::new(kind.icon())
+                    text(kind.icon())
                         .font(font_ui())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .bounds_mode(TextBoundsMode::Optical)
                         .color(accent),
                 )
                 .child(
-                    Text::new(kind.title())
+                    text(kind.title())
                         .font(font_ui_semibold())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .color(TEXT),
                 ),
         )
@@ -389,67 +354,62 @@ fn build_header(
 
 fn build_tab_strip(state: &State, active: TelemetryGraphKind) -> Element<Msg> {
     let tab_w = (POPUP_WIDTH - 2.0) / 4.0;
-    let mut strip = row()
-        .size((Length::Fill, TABS_H.logical_px()))
-        .padding((0.logical_px(), 1.logical_px()))
-        .align(Align::Center);
+    row()
+        .size((Length::Fill, px(TABS_H)))
+        .padding((px(0.0), px(1.0)))
+        .align(Align::Center)
+        .children(TelemetryGraphKind::ALL.into_iter().map(|kind| {
+            let is_active = kind == active;
+            let hovered = state.hovered == HoverTarget::TelemetryTab(kind);
+            let accent = kind_accent(kind);
+            let bg = if is_active {
+                MANTLE
+            } else if hovered {
+                SURFACE0
+            } else {
+                CRUST
+            };
 
-    for kind in TelemetryGraphKind::ALL {
-        let is_active = kind == active;
-        let hovered = state.hovered == HoverTarget::TelemetryTab(kind);
-        let accent = kind_accent(kind);
-        let bg = if is_active {
-            MANTLE
-        } else if hovered {
-            SURFACE0
-        } else {
-            CRUST
-        };
-
-        let mut tab = row()
-            .key(("telemetry-tab", kind.id_u8()))
-            .size((tab_w.logical_px(), TABS_H.logical_px()))
-            .gap(5.logical_px())
-            .align(Align::Center)
-            .justify(Justify::Center)
-            .fill(bg)
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(HoverTarget::TelemetryTab(kind)))
-            .on_leave(Msg::Leave(HoverTarget::TelemetryTab(kind)))
-            .on_click(Msg::TelemetrySelectKind(kind))
-            .child(
-                Text::new(kind.icon())
-                    .font(font_ui())
-                    .font_size(10.logical_px())
-                    .bounds_mode(TextBoundsMode::Optical)
-                    .color(if is_active || hovered { accent } else { SUBTEXT0 }),
-            )
-            .child(
-                Text::new(kind.tab_label())
-                    .font(font_ui_semibold())
-                    .font_size(9.5.logical_px())
-                    .color(if is_active {
-                        TEXT
-                    } else if hovered {
-                        SUBTEXT1
-                    } else {
-                        SUBTEXT0
-                    }),
-            );
-
-        if is_active {
-            tab = tab.border_sides(BorderSides::per_side(
-                Border::NONE,
-                Border::NONE,
-                Border::new(2.logical_px(), accent),
-                Border::NONE,
-            ));
-        }
-
-        strip = strip.child(tab);
-    }
-
-    strip.into()
+            row()
+                .key(("telemetry-tab", kind.id_u8()))
+                .size((px(tab_w), px(TABS_H)))
+                .gap(px(5.0))
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .fill(bg)
+                .cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(HoverTarget::TelemetryTab(kind)))
+                .on_leave(Msg::Leave(HoverTarget::TelemetryTab(kind)))
+                .on_click(Msg::TelemetrySelectKind(kind))
+                .child(
+                    text(kind.icon())
+                        .font(font_ui())
+                        .font_size(px(10.0))
+                        .bounds_mode(TextBoundsMode::Optical)
+                        .color(if is_active || hovered { accent } else { SUBTEXT0 }),
+                )
+                .child(
+                    text(kind.tab_label())
+                        .font(font_ui_semibold())
+                        .font_size(px(9.5))
+                        .color(if is_active {
+                            TEXT
+                        } else if hovered {
+                            SUBTEXT1
+                        } else {
+                            SUBTEXT0
+                        }),
+                )
+                .when(is_active, |tab| {
+                    tab.border_sides(BorderSides::per_side(
+                        Border::NONE,
+                        Border::NONE,
+                        Border::new(px(2.0), accent),
+                        Border::NONE,
+                    ))
+                })
+        }))
+        .into()
 }
 
 struct StatItem {
@@ -460,8 +420,8 @@ struct StatItem {
 
 fn build_stat_row(left: &StatItem, right: &StatItem) -> Element<Msg> {
     row()
-        .size((CHART_W.logical_px(), STAT_CARD_H.logical_px()))
-        .gap(STAT_GAP.logical_px())
+        .size((px(CHART_W), px(STAT_CARD_H)))
+        .gap(px(STAT_GAP))
         .child(build_stat_card(left))
         .child(build_stat_card(right))
         .into()
@@ -469,24 +429,24 @@ fn build_stat_row(left: &StatItem, right: &StatItem) -> Element<Msg> {
 
 fn build_stat_card(item: &StatItem) -> Element<Msg> {
     column()
-        .size((Length::Fill, STAT_CARD_H.logical_px()))
+        .size((Length::Fill, px(STAT_CARD_H)))
         .flex(1.0)
         .fill(MANTLE)
-        .border(1.logical_px(), SURFACE1)
-        .padding((5.logical_px(), 8.logical_px()))
-        .gap(2.logical_px())
+        .border(px(1.0), SURFACE1)
+        .padding((px(5.0), px(8.0)))
+        .gap(px(2.0))
         .child(
-            Text::new(item.label)
+            text(item.label)
                 .font(font_ui())
-                .font_size(8.5.logical_px())
+                .font_size(px(8.5))
                 .color(SUBTEXT0)
                 .ellipsis()
                 .max_lines(1),
         )
         .child(
-            Text::new(item.value.clone())
+            text(item.value.clone())
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(item.accent)
                 .ellipsis()
                 .max_lines(1),
@@ -499,11 +459,8 @@ fn build_cpu_core_strip(cores: &[f32], seq: u64) -> Element<Msg> {
     let owned: Vec<f32> = cores.to_vec();
     let w = CHART_W;
     let h = CORE_STRIP_H;
-    let canvas = Canvas::new(Size::new(w.logical_px(), h.logical_px()), move |p| {
-        p.fill_rect(
-            Bounds::new(0.logical_px(), 0.logical_px(), w.logical_px(), h.logical_px()),
-            MANTLE,
-        );
+    canvas(Size::new(px(w), px(h)), move |p| {
+        p.fill_rect(Bounds::new(px(0.0), px(0.0), px(w), px(h)), MANTLE);
         let pad_x = 6.0_f32;
         let pad_y = 4.0_f32;
         let avail_w = (w - pad_x * 2.0).max(1.0);
@@ -512,52 +469,36 @@ fn build_cpu_core_strip(cores: &[f32], seq: u64) -> Element<Msg> {
         let gap = if n > 16 { 1.5_f32 } else { 3.0_f32 };
         let bar_w = ((avail_w - gap * (n.saturating_sub(1) as f32)) / n as f32).max(2.0);
 
-        for (i, &pct) in owned.iter().enumerate() {
+        for (i, &load_pct) in owned.iter().enumerate() {
             let x = pad_x + i as f32 * (bar_w + gap);
-            let norm = (pct / 100.0).clamp(0.0, 1.0);
+            let norm = (load_pct / 100.0).clamp(0.0, 1.0);
             p.fill_rect(
-                Bounds::new(
-                    x.logical_px(),
-                    pad_y.logical_px(),
-                    bar_w.logical_px(),
-                    avail_h.logical_px(),
-                ),
+                Bounds::new(px(x), px(pad_y), px(bar_w), px(avail_h)),
                 SURFACE0,
             );
             let fill_h = (norm * avail_h).max(1.0);
-            let col = if pct >= 85.0 {
+            let col = if load_pct >= 85.0 {
                 RED
-            } else if pct >= 60.0 {
+            } else if load_pct >= 60.0 {
                 PEACH
             } else {
                 MAUVE
             };
             p.fill_rect(
-                Bounds::new(
-                    x.logical_px(),
-                    (pad_y + avail_h - fill_h).logical_px(),
-                    bar_w.logical_px(),
-                    fill_h.logical_px(),
-                ),
+                Bounds::new(px(x), px(pad_y + avail_h - fill_h), px(bar_w), px(fill_h)),
                 col,
             );
         }
 
         p.stroke_rect(
-            Bounds::new(
-                0.5.logical_px(),
-                0.5.logical_px(),
-                (w - 1.0).logical_px(),
-                (h - 1.0).logical_px(),
-            ),
-            1.0.logical_px(),
+            Bounds::new(px(0.5), px(0.5), px(w - 1.0), px(h - 1.0)),
+            px(1.0),
             SURFACE1,
         );
     })
     .cache_key(("cpu-cores", seq, cores.len()))
-    .key("telemetry-cpu-cores");
-
-    canvas.into()
+    .key("telemetry-cpu-cores")
+    .into()
 }
 
 fn build_kind_content(

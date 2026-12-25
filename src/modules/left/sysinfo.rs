@@ -52,8 +52,8 @@ pub fn build_sysinfo(state: &State) -> Element<Msg> {
         ReelAlign::Center,
         ReelDirection::SlideUp,
     );
-    let divider = Container::new()
-        .size((divider_w.logical_px(), 1.logical_px()))
+    let divider = container()
+        .size((px(divider_w), px(1.0)))
         .fill(SURFACE1);
     let line_b = build_reel_slot(
         "sysinfo-text-b",
@@ -71,7 +71,7 @@ pub fn build_sysinfo(state: &State) -> Element<Msg> {
 
     let body = column()
         .key("mod-sysinfo-body")
-        .size((body_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(body_w), px(BAR_HEIGHT)))
         .fill(bg)
         .align(Align::Center)
         .justify(Justify::Center)
@@ -81,7 +81,7 @@ pub fn build_sysinfo(state: &State) -> Element<Msg> {
 
     row()
         .key("mod-sysinfo")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, px(BAR_HEIGHT)))
         .align(Align::Center)
         .on_hover(Msg::Hover(HoverTarget::SysInfo))
         .on_leave(Msg::Leave(HoverTarget::SysInfo))

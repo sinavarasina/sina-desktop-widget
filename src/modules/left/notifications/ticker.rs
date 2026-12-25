@@ -9,16 +9,16 @@ use crate::widgets::notification_icon::build_notif_icon;
 use crate::widgets::separators::{SepShape, separator};
 
 pub fn build_incoming_ticker(ticker: &IncomingTicker, ticker_width: f32) -> Element<Msg> {
-    let text_pos = Position::relative_to_parent(0.percent(), 50.percent())
-        .with_offset(ticker.offset_x.logical_px(), 0.logical_px());
+    let text_pos = Position::relative_to_parent(pct(0.0), pct(50.0))
+        .with_offset(px(ticker.offset_x), px(0.0));
 
     let scrolling_clip = stack()
-        .size((ticker_width.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(ticker_width), px(BAR_HEIGHT)))
         .clip(true)
         .child(
-            Text::new(ticker.text.clone())
+            text(ticker.text.clone())
                 .font(font_ui())
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .line_height(1.15)
                 .color(TEXT)
                 .position(text_pos)
@@ -27,16 +27,16 @@ pub fn build_incoming_ticker(ticker: &IncomingTicker, ticker_width: f32) -> Elem
 
     let body = row()
         .key(("notif-ticker", ticker.id))
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
-        .padding((0.logical_px(), 6.logical_px()))
-        .gap(6.logical_px())
+        .size((Length::Auto, px(BAR_HEIGHT)))
+        .padding((px(0.0), px(6.0)))
+        .gap(px(6.0))
         .align(Align::Center)
         .child(build_notif_icon(ticker.icon, false, NOTIF_ICON_SIZE))
         .child(scrolling_clip);
 
     row()
         .key("notif-ticker-wrap")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, px(BAR_HEIGHT)))
         .align(Align::Center)
         .child(body)
         .child(separator(

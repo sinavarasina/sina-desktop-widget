@@ -421,7 +421,7 @@ impl WifiUiState {
                     let metrics = ctx.measure_text_cursor(
                         &display,
                         &font_ui(),
-                        10.5.logical_px(),
+                        px(10.5),
                         self.username_input.display_cursor_bytes(),
                     );
                     self.input_cursor_x = metrics.cursor_x.get();
@@ -441,7 +441,7 @@ impl WifiUiState {
                     let metrics = ctx.measure_text_cursor(
                         &display,
                         &font_ui(),
-                        10.5.logical_px(),
+                        px(10.5),
                         cursor_bytes,
                     );
                     self.input_cursor_x = metrics.cursor_x.get();
@@ -452,7 +452,7 @@ impl WifiUiState {
             let metrics = ctx.measure_text_cursor(
                 &display,
                 &font_ui(),
-                10.5.logical_px(),
+                px(10.5),
                 self.hidden_ssid_input.display_cursor_bytes(),
             );
             self.hidden_cursor_x = metrics.cursor_x.get();
@@ -463,7 +463,7 @@ impl WifiUiState {
                     let metrics = ctx.measure_text_cursor(
                         &display,
                         &font_ui(),
-                        10.5.logical_px(),
+                        px(10.5),
                         self.ap_ssid_input.display_cursor_bytes(),
                     );
                     self.ap_cursor_x = metrics.cursor_x.get();
@@ -483,7 +483,7 @@ impl WifiUiState {
                     let metrics = ctx.measure_text_cursor(
                         &display,
                         &font_ui(),
-                        10.5.logical_px(),
+                        px(10.5),
                         cursor_bytes,
                     );
                     self.ap_cursor_x = metrics.cursor_x.get();

@@ -42,8 +42,8 @@ fn synthetic_frame(width: u32, height: u32) -> ScreencopyFrame {
 
 fn ptr_ev(x: f32, y: f32, button: Option<MouseButton>) -> PointerEvent {
     PointerEvent {
-        position: Point::new(x.logical_px(), y.logical_px()),
-        local_position: Point::new(x.logical_px(), y.logical_px()),
+        position: Point::new(px(x), px(y)),
+        local_position: Point::new(px(x), px(y)),
         button,
         modifiers: Modifiers::empty(),
     }
@@ -161,10 +161,10 @@ fn quick_menu_scrollable_action_rail_reveals_toolbox_and_launches_tools() {
 
     // Scroll down on action rail: reveals [Power, Toolbox], with QS above and Config below.
     let scroll_down = ScrollEvent {
-        position: Point::new(20.logical_px(), 120.logical_px()),
-        local_position: Point::new(20.logical_px(), 120.logical_px()),
-        delta_x: 0.logical_px(),
-        delta_y: 15.logical_px(),
+        position: Point::new(px(20.0), px(120.0)),
+        local_position: Point::new(px(20.0), px(120.0)),
+        delta_x: px(0.0),
+        delta_y: px(15.0),
         discrete_x: 0,
         discrete_y: 1,
         source: ScrollSource::Wheel,

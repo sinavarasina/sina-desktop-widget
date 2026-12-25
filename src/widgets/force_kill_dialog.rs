@@ -13,7 +13,7 @@ const ICON_PILL_W: f32 = 28.0;
 const APP_ICON_SIZE: f32 = 16.0;
 const BTN_W: f32 = 48.0;
 
-pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_force_kill_dialog_surface(state: &State) -> Option<LayerSurface<Msg>> {
     let target = state.force_kill.target.as_ref()?;
     let ease = state.force_kill.progress().clamp(0.0, 1.0);
     let animated_h = (BAR_HEIGHT * ease).max(1.0);
@@ -37,15 +37,15 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
 
     let icon_pill = stack()
         .key("fk-icon-pill")
-        .size((ICON_PILL_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(ICON_PILL_W), px(BAR_HEIGHT)))
         .fill(CRUST)
         .child(
-            Text::new("\u{f071}")
+            text("\u{f071}")
                 .font(font_ui())
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(RED)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         );
 
@@ -55,27 +55,22 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
         format!("{} · {}", target.class, target.title)
     };
 
-    let mut info_pill = row()
+    let info_pill = row()
         .key("fk-info-pill")
-        .size((info_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(info_w), px(BAR_HEIGHT)))
         .fill(MANTLE)
-        .padding((0.logical_px(), 8.logical_px()))
-        .gap(6.logical_px())
-        .align(Align::Center);
-
-    if let Some(img) = target.icon {
-        info_pill = info_pill.child(
-            Image::new(img)
-                .size((APP_ICON_SIZE.logical_px(), APP_ICON_SIZE.logical_px()))
-                .fit(ImageFit::Contain),
-        );
-    }
-
-    info_pill = info_pill
+        .padding((px(0.0), px(8.0)))
+        .gap(px(6.0))
+        .align(Align::Center)
+        .maybe_child(target.icon.map(|img| {
+            image(img)
+                .size((px(APP_ICON_SIZE), px(APP_ICON_SIZE)))
+                .fit(ImageFit::Contain)
+        }))
         .child(
-            Text::new(label)
+            text(label)
                 .font(font_ui_semibold())
-                .font_size(11.5.logical_px())
+                .font_size(px(11.5))
                 .line_height(1.2)
                 .color(TEXT)
                 .ellipsis()
@@ -83,9 +78,9 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
                 .flex(1.0),
         )
         .child(
-            Text::new(format!("#{}", target.pid))
+            text(format!("#{}", target.pid))
                 .font(font_ui())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .line_height(1.2)
                 .color(OVERLAY0),
         );
@@ -118,7 +113,7 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
 
     let strip = row()
         .key("fk-strip-row")
-        .size((total_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(total_w), px(BAR_HEIGHT)))
         .align(Align::Center)
         .child(separator(
             "sep-fk-l",
@@ -154,10 +149,10 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
     let animated_strip = stack()
         .key("fk-strip-clip")
         .position(Position::absolute(
-            origin_x.logical_px(),
-            POPUP_TOP_MARGIN.logical_px(),
+            px(origin_x),
+            px(POPUP_TOP_MARGIN),
         ))
-        .size((total_w.logical_px(), animated_h.logical_px()))
+        .size((px(total_w), px(animated_h)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(strip);
@@ -169,7 +164,7 @@ pub fn build_force_kill_dialog_surface(state: &State) -> Option<Surface<Msg>> {
         .child(animated_strip);
 
     Some(
-        Surface::floating("screen-force-kill", Output::Primary)
+        LayerSurface::floating("screen-force-kill", Output::Primary)
             .layer(Layer::Overlay)
             .ignore_exclusive_zone()
             .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -195,36 +190,34 @@ fn build_action_slot(
     hover: HoverTarget,
     on_click: Msg,
 ) -> Element<Msg> {
-    let mut slot = stack()
+    stack()
         .key(key)
-        .size((BTN_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(BTN_W), px(BAR_HEIGHT)))
         .fill(bg)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(hover))
         .on_leave(Msg::Leave(hover))
         .on_click(on_click)
         .child(
-            Text::new(label)
+            text(label)
                 .font(if active {
                     font_ui_semibold()
                 } else {
                     font_ui()
                 })
-                .font_size(11.5.logical_px())
+                .font_size(px(11.5))
                 .line_height(1.2)
                 .color(fg)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
-        );
-
-    if selected {
-        slot = slot.border_sides(BorderSides::per_side(
-            Border::NONE,
-            Border::NONE,
-            Border::new(1.5.logical_px(), accent),
-            Border::NONE,
-        ));
-    }
-
-    slot.into()
+        )
+        .when(selected, |s| {
+            s.border_sides(BorderSides::per_side(
+                Border::NONE,
+                Border::NONE,
+                Border::new(px(1.5), accent),
+                Border::NONE,
+            ))
+        })
+        .into()
 }

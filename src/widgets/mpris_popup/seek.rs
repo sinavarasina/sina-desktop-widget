@@ -21,39 +21,35 @@ pub fn build_seek_box(state: &State) -> Element<Msg> {
 
     let track = stack()
         .key("mpris-seek-track")
-        .size((MPRIS_SEEK_TRACK_WIDTH.logical_px(), 6.logical_px()))
+        .size((px(MPRIS_SEEK_TRACK_WIDTH), px(6.0)))
         .fill(SURFACE0)
         .cursor(CursorShape::EwResize)
         .on_hover(Msg::Hover(HoverTarget::MprisSeek))
         .on_leave(Msg::Leave(HoverTarget::MprisSeek))
         .on_pointer_down(|ev| Some(Msg::MprisSeekClick(ev)))
         .on_scroll(|sc| Some(Msg::MprisBarScroll(sc)))
-        .child(
-            Container::new()
-                .size((fill_w.logical_px(), 6.logical_px()))
-                .fill(MAUVE),
-        );
+        .child(container().size((px(fill_w), px(6.0))).fill(MAUVE));
 
     row()
         .key("mpris-seek-box")
-        .size((MPRIS_POPUP_WIDTH.logical_px(), 26.logical_px()))
+        .size((px(MPRIS_POPUP_WIDTH), px(26.0)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .padding((0.logical_px(), 10.logical_px()))
-        .gap(8.logical_px())
+        .border(px(1.0), SURFACE1)
+        .padding((px(0.0), px(10.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .on_scroll(|sc| Some(Msg::MprisBarScroll(sc)))
         .child(
-            Text::new(format_mm_ss(pos_us))
+            text(format_mm_ss(pos_us))
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(SUBTEXT1),
         )
         .child(track)
         .child(
-            Text::new(format_mm_ss(len_us))
+            text(format_mm_ss(len_us))
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(OVERLAY0),
         )
         .into()

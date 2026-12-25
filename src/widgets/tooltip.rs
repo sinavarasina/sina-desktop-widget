@@ -11,7 +11,7 @@ use crate::theme::{
 
 /// Builds the floating hover tooltip surface for the currently hovered bar target.
 /// Suppressed automatically while any modal popup or overlay menu is open.
-pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_tooltip_surface(state: &State) -> Option<LayerSurface<Msg>> {
     if state.has_open_bar_popup() {
         return None;
     }
@@ -120,12 +120,7 @@ pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
     let (anchor, margin) = if let Some(left_margin) = left_anchor_margin {
         (
             Anchor::TOP | Anchor::LEFT,
-            Edges::new(
-                POPUP_TOP_MARGIN.logical_px(),
-                0.logical_px(),
-                0.logical_px(),
-                left_margin.logical_px(),
-            ),
+            Edges::new(px(POPUP_TOP_MARGIN), px(0.0), px(0.0), px(left_margin)),
         )
     } else {
         let right_margin = state
@@ -133,40 +128,37 @@ pub fn build_tooltip_surface(state: &State) -> Option<Surface<Msg>> {
             .right_margin_hint(state.clock_alt, state.tray_items.len());
         (
             Anchor::TOP | Anchor::RIGHT,
-            Edges::top_right(POPUP_TOP_MARGIN.logical_px(), right_margin.logical_px()),
+            Edges::top_right(px(POPUP_TOP_MARGIN), px(right_margin)),
         )
     };
 
-    let mut card = column()
+    let card = column()
         .size(Size::auto())
         .fill(CRUST)
         .border_sides(BorderSides::per_side(
-            Border::new(1.logical_px(), SURFACE1),
-            Border::new(1.logical_px(), SURFACE1),
-            Border::new(1.logical_px(), SURFACE1),
-            Border::new(2.logical_px(), MAUVE),
+            Border::new(px(1.0), SURFACE1),
+            Border::new(px(1.0), SURFACE1),
+            Border::new(px(1.0), SURFACE1),
+            Border::new(px(2.0), MAUVE),
         ))
-        .padding((7.logical_px(), 10.logical_px()))
-        .gap(2.logical_px());
-
-    for (line_idx, line) in body.lines().enumerate() {
-        let display_line = if line.is_empty() { " " } else { line };
-        let is_title = line_idx == 0;
-        card = card.child(
-            Text::new(display_line.to_owned())
+        .padding((px(7.0), px(10.0)))
+        .gap(px(2.0))
+        .children(body.lines().enumerate().map(|(line_idx, line)| {
+            let display_line = if line.is_empty() { " " } else { line };
+            let is_title = line_idx == 0;
+            text(display_line.to_owned())
                 .font(if is_title {
                     font_ui_semibold()
                 } else {
                     font_ui()
                 })
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .line_height(1.2)
-                .color(if is_title { TEXT } else { SUBTEXT1 }),
-        );
-    }
+                .color(if is_title { TEXT } else { SUBTEXT1 })
+        }));
 
     Some(
-        Surface::floating("bar-tooltip", Output::Primary)
+        LayerSurface::floating("bar-tooltip", Output::Primary)
             .layer(Layer::Overlay)
             .ignore_exclusive_zone()
             .anchor(anchor)

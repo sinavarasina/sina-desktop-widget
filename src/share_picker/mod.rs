@@ -104,11 +104,9 @@ impl Application for SharePickerApp {
     }
 
     fn subscriptions(state: &Self::State) -> Subscriptions<Self::Message> {
-        let mut subs = Subscriptions::new();
-        if !state.selecting_region {
-            subs.push(ForeignToplevel::subscribe(PickerMsg::ToplevelsUpdated));
-        }
-        subs
+        Subscriptions::new().when(!state.selecting_region, |s| {
+            s.with(ForeignToplevel::subscribe(PickerMsg::ToplevelsUpdated))
+        })
     }
 }
 

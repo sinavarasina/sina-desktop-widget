@@ -21,7 +21,7 @@ const TOOLBAR_HEIGHT: f32 = 34.0;
 const BTN_SIZE: f32 = 24.0;
 const SWATCH_SIZE: f32 = 16.0;
 
-pub fn build_annotate_surface(state: &State) -> Surface<Msg> {
+pub fn build_annotate_surface(state: &State) -> LayerSurface<Msg> {
     let ws = state.active_workspace_key();
     let active = state.annotate.is_active();
     let ease = state.annotate.progress();
@@ -35,7 +35,7 @@ pub fn build_annotate_surface(state: &State) -> Surface<Msg> {
         .map(|b| (b.strokes.clone(), b.revision))
         .unwrap_or_default();
 
-    let committed_canvas = Canvas::new(Size::new(w.logical_px(), h.logical_px()), move |painter| {
+    let committed_canvas = canvas(Size::new(px(w), px(h)), move |painter| {
         for stroke in &committed_strokes {
             draw_stroke(painter, stroke);
         }
@@ -69,92 +69,80 @@ pub fn build_annotate_surface(state: &State) -> Surface<Msg> {
         None
     };
 
-    let mut stage = stack()
+    let track_pointer_move = state.annotate.active_stroke.is_some()
+        || state.annotate.active_eraser.is_some()
+        || state.annotate.tool == AnnotateTool::Eraser
+        || state.annotate.stylus_barrel_eraser;
+
+    let stage = stack()
         .key("annotate-stage")
         .size(Size::fill())
-        .child(committed_canvas);
+        .child(committed_canvas)
+        .maybe_child(live_stroke.map(|stroke| {
+            let bx = (stroke.bounds.min_x - 2.0).floor().clamp(0.0, (w - 1.0).max(0.0));
+            let by = (stroke.bounds.min_y - 2.0).floor().clamp(0.0, (h - 1.0).max(0.0));
+            let bx2 = (stroke.bounds.max_x + 2.0).ceil().clamp(bx + 1.0, w);
+            let by2 = (stroke.bounds.max_y + 2.0).ceil().clamp(by + 1.0, h);
+            let bw = (bx2 - bx).max(1.0);
+            let bh = (by2 - by).max(1.0);
 
-    if let Some(stroke) = live_stroke {
-        let bx = (stroke.bounds.min_x - 2.0).floor().clamp(0.0, (w - 1.0).max(0.0));
-        let by = (stroke.bounds.min_y - 2.0).floor().clamp(0.0, (h - 1.0).max(0.0));
-        let bx2 = (stroke.bounds.max_x + 2.0).ceil().clamp(bx + 1.0, w);
-        let by2 = (stroke.bounds.max_y + 2.0).ceil().clamp(by + 1.0, h);
-        let bw = (bx2 - bx).max(1.0);
-        let bh = (by2 - by).max(1.0);
-
-        let live_canvas = Canvas::new(Size::new(bw.logical_px(), bh.logical_px()), move |painter| {
-            draw_stroke_offset(painter, &stroke, bx, by);
-        })
-        .position(Position::absolute(bx.logical_px(), by.logical_px()))
-        .cache_key(("annotate-live", state.annotate.live_seq, bx.to_bits(), by.to_bits()))
-        .key("annotate-live-canvas")
-        .input_enabled(false);
-        stage = stage.child(live_canvas);
-    }
-
-    if let Some((x, y, radius, color)) = eraser_ring {
-        let d = radius * 2.0;
-        stage = stage.child(
-            Container::new()
+            canvas(Size::new(px(bw), px(bh)), move |painter| {
+                draw_stroke_offset(painter, &stroke, bx, by);
+            })
+            .position(Position::absolute(px(bx), px(by)))
+            .cache_key(("annotate-live", state.annotate.live_seq, bx.to_bits(), by.to_bits()))
+            .key("annotate-live-canvas")
+            .input_enabled(false)
+        }))
+        .maybe_child(eraser_ring.map(|(x, y, radius, color)| {
+            let d = radius * 2.0;
+            container()
                 .key("annotate-eraser-ring")
                 .position(Position::absolute(
-                    (x - radius).logical_px(),
-                    (y - radius).logical_px(),
+                    px(x - radius),
+                    px(y - radius),
                 ))
-                .size((d.logical_px(), d.logical_px()))
-                .corner_radius(radius.logical_px())
-                .border(1.25.logical_px(), color)
-                .input_enabled(false),
-        );
-    }
+                .size((px(d), px(d)))
+                .corner_radius(px(radius))
+                .border(px(1.25), color)
+                .input_enabled(false)
+        }))
+        .when(active, |s| {
+            s.cursor(CursorShape::Crosshair)
+                .on_pointer_down(|ev| Some(Msg::AnnotatePointerDown(ev)))
+                .on_pointer_up(|ev| Some(Msg::AnnotatePointerUp(ev)))
+                .on_scroll(|sc| Some(Msg::AnnotateScroll(sc)))
+                .on_tablet(|ev| Some(Msg::AnnotateTablet(ev)))
+                .on_touch(|ev| Some(Msg::AnnotateTouch(ev)))
+                .when(track_pointer_move, |s| {
+                    s.on_pointer_move(|ev| Some(Msg::AnnotatePointerMove(ev)))
+                })
+        });
 
-    if active {
-        let track_pointer_move = state.annotate.active_stroke.is_some()
-            || state.annotate.active_eraser.is_some()
-            || state.annotate.tool == AnnotateTool::Eraser
-            || state.annotate.stylus_barrel_eraser;
-        stage = stage
-            .cursor(CursorShape::Crosshair)
-            .on_pointer_down(|ev| Some(Msg::AnnotatePointerDown(ev)))
-            .on_pointer_up(|ev| Some(Msg::AnnotatePointerUp(ev)))
-            .on_scroll(|sc| Some(Msg::AnnotateScroll(sc)))
-            .on_tablet(|ev| Some(Msg::AnnotateTablet(ev)))
-            .on_touch(|ev| Some(Msg::AnnotateTouch(ev)));
-        if track_pointer_move {
-            stage = stage.on_pointer_move(|ev| Some(Msg::AnnotatePointerMove(ev)));
-        }
-    }
-
-    let mut root = stack()
+    let root = stack()
         .key("annotate-root")
         .size(Size::fill())
-        .child(stage);
+        .child(stage)
+        .child_if(ease > 0.01, || build_floating_toolbar(state, &ws, ease));
 
-    if ease > 0.01 {
-        root = root.child(build_floating_toolbar(state, &ws, ease));
-    }
-
-    let mut surface = Surface::floating("screen-annotate", Output::Primary)
+    LayerSurface::floating("screen-annotate", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
         .size(state.viewport_size())
         .background(Color::TRANSPARENT)
-        .on_close(Msg::CloseAnnotate);
-
-    if active {
-        surface = surface
-            .input_mode(InputMode::Full)
-            .keyboard_interactivity(KeyboardInteractivity::Exclusive)
-            .on_key(|ev| Some(Msg::AnnotateKey(ev)))
-            .on_pointer_up(|ev| Some(Msg::AnnotatePointerUp(ev)));
-    } else {
-        surface = surface
-            .input_mode(InputMode::PassThrough)
-            .keyboard_interactivity(KeyboardInteractivity::None);
-    }
-
-    surface.child(root)
+        .on_close(Msg::CloseAnnotate)
+        .when(active, |s| {
+            s.input_mode(InputMode::Full)
+                .keyboard_interactivity(KeyboardInteractivity::Exclusive)
+                .on_key(|ev| Some(Msg::AnnotateKey(ev)))
+                .on_pointer_up(|ev| Some(Msg::AnnotatePointerUp(ev)))
+        })
+        .when(!active, |s| {
+            s.input_mode(InputMode::PassThrough)
+                .keyboard_interactivity(KeyboardInteractivity::None)
+        })
+        .child(root)
 }
 
 fn build_floating_toolbar(
@@ -177,15 +165,15 @@ fn build_floating_toolbar(
     };
 
     // 1. Workspace badge
-    let ws_badge = Text::new(ws_label)
+    let ws_badge = text(ws_label)
         .font(font_ui_semibold())
-        .font_size(10.logical_px())
+        .font_size(px(10.0))
         .color(MAUVE);
 
     // 2. Tools: Pen, Highlighter, Eraser
     let tools_row = row()
         .size(Size::auto())
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .align(Align::Center)
         .child(tool_btn(
             state,
@@ -210,33 +198,39 @@ fn build_floating_toolbar(
         ));
 
     // 3. Catppuccin Mocha color swatches
-    let mut colors_row = row()
+    let colors_row = row()
         .size(Size::auto())
-        .gap(4.logical_px())
-        .align(Align::Center);
-    for (idx, &(color, _)) in ANNOTATE_PALETTE.iter().enumerate() {
-        colors_row = colors_row.child(color_swatch(state, idx, color));
-    }
+        .gap(px(4.0))
+        .align(Align::Center)
+        .children(
+            ANNOTATE_PALETTE
+                .iter()
+                .enumerate()
+                .map(|(idx, &(color, _))| color_swatch(state, idx, color)),
+        );
 
     // 4. Brush size presets + exact px readout
-    let mut sizes_row = row()
+    let sizes_row = row()
         .size(Size::auto())
-        .gap(3.logical_px())
-        .align(Align::Center);
-    for (idx, &preset) in SIZE_PRESETS.iter().enumerate() {
-        sizes_row = sizes_row.child(size_btn(state, idx, preset));
-    }
-    sizes_row = sizes_row.child(
-        Text::new(format!("{}px", state.annotate.brush_size.round() as u16))
-            .font(font_ui_semibold())
-            .font_size(9.5.logical_px())
-            .color(SUBTEXT1),
-    );
+        .gap(px(3.0))
+        .align(Align::Center)
+        .children(
+            SIZE_PRESETS
+                .iter()
+                .enumerate()
+                .map(|(idx, &preset)| size_btn(state, idx, preset)),
+        )
+        .child(
+            text(format!("{}px", state.annotate.brush_size.round() as u16))
+                .font(font_ui_semibold())
+                .font_size(px(9.5))
+                .color(SUBTEXT1),
+        );
 
     // 5. History, Clear, Pin, Exit
     let actions_row = row()
         .size(Size::auto())
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .align(Align::Center)
         .child(action_icon_btn(
             state,
@@ -295,12 +289,12 @@ fn build_floating_toolbar(
     // Absorb pointer/tablet/touch/scroll on toolbar background so clicks never draw underneath.
     let bar_card = row()
         .key("annotate-toolbar-card")
-        .size((Length::Auto, TOOLBAR_HEIGHT.logical_px()))
-        .padding((0.logical_px(), 8.logical_px()))
-        .gap(7.logical_px())
+        .size((Length::Auto, px(TOOLBAR_HEIGHT)))
+        .padding((px(0.0), px(8.0)))
+        .gap(px(7.0))
         .align(Align::Center)
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .on_pointer_down(|_| None)
         .on_tablet(|_| None)
         .on_touch(|_| None)
@@ -316,43 +310,40 @@ fn build_floating_toolbar(
         .child(actions_row);
 
     let slide_y = POPUP_TOP_MARGIN + (1.0 - ease) * -12.0;
-    let mut hud_col = column()
+    column()
         .key("annotate-hud")
         .size(Size::auto())
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .align(Align::Center)
         .opacity(ease)
         .position(
-            Position::relative_to_parent(50.percent(), 0.percent())
-                .with_offset(0.logical_px(), slide_y.logical_px()),
+            Position::relative_to_parent(pct(50.0), pct(0.0))
+                .with_offset(px(0.0), px(slide_y)),
         )
         .anchor(ElementAnchor::TopCenter)
-        .child(bar_card);
-
-    if let Some(hint) = hover_hint_text(state) {
-        let hint_chip = row()
-            .key("annotate-hint-chip")
-            .size(Size::auto())
-            .padding((2.logical_px(), 7.logical_px()))
-            .align(Align::Center)
-            .fill(CRUST)
-            .border(1.logical_px(), SURFACE0)
-            .input_enabled(false)
-            .child(
-                Text::new(hint)
-                    .font(font_ui())
-                    .font_size(9.5.logical_px())
-                    .color(SUBTEXT1),
-            );
-        hud_col = hud_col.child(hint_chip);
-    }
-
-    hud_col.into()
+        .child(bar_card)
+        .maybe_child(hover_hint_text(state).map(|hint| {
+            row()
+                .key("annotate-hint-chip")
+                .size(Size::auto())
+                .padding((px(2.0), px(7.0)))
+                .align(Align::Center)
+                .fill(CRUST)
+                .border(px(1.0), SURFACE0)
+                .input_enabled(false)
+                .child(
+                    text(hint)
+                        .font(font_ui())
+                        .font_size(px(9.5))
+                        .color(SUBTEXT1),
+                )
+        }))
+        .into()
 }
 
 fn divider() -> Element<Msg> {
-    Container::new()
-        .size((1.logical_px(), 16.logical_px()))
+    container()
+        .size((px(1.0), px(16.0)))
         .fill(SURFACE0)
         .into()
 }
@@ -393,15 +384,15 @@ fn tool_btn(
 
     let btn = row()
         .key(key)
-        .size((BTN_SIZE.logical_px(), BTN_SIZE.logical_px()))
+        .size((px(BTN_SIZE), px(BTN_SIZE)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .child(
-            Text::new(glyph)
+            text(glyph)
                 .font(font_ui())
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(fg),
         );
@@ -423,14 +414,14 @@ fn color_swatch(state: &State, idx: usize, color: Color) -> Element<Msg> {
 
     let btn = row()
         .key(("annotate-color", idx))
-        .size(((SWATCH_SIZE + 4.0).logical_px(), (SWATCH_SIZE + 4.0).logical_px()))
+        .size((px(SWATCH_SIZE + 4.0), px(SWATCH_SIZE + 4.0)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(MANTLE)
-        .border(1.logical_px(), frame_border)
+        .border(px(1.0), frame_border)
         .child(
-            Container::new()
-                .size(((SWATCH_SIZE - 2.0).logical_px(), (SWATCH_SIZE - 2.0).logical_px()))
+            container()
+                .size((px(SWATCH_SIZE - 2.0), px(SWATCH_SIZE - 2.0)))
                 .fill(color),
         );
 
@@ -458,15 +449,15 @@ fn size_btn(state: &State, idx: usize, preset: f32) -> Element<Msg> {
 
     let btn = row()
         .key(("annotate-size", idx))
-        .size((20.logical_px(), 20.logical_px()))
+        .size((px(20.0), px(20.0)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .child(
-            Container::new()
-                .size((dot_px.logical_px(), dot_px.logical_px()))
-                .corner_radius((dot_px * 0.5).logical_px())
+            container()
+                .size((px(dot_px), px(dot_px)))
+                .corner_radius(px(dot_px * 0.5))
                 .fill(dot_col),
         );
 
@@ -503,15 +494,15 @@ fn action_icon_btn(
 
     let btn = row()
         .key(key)
-        .size((BTN_SIZE.logical_px(), BTN_SIZE.logical_px()))
+        .size((px(BTN_SIZE), px(BTN_SIZE)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .child(
-            Text::new(glyph)
+            text(glyph)
                 .font(font_ui())
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(fg),
         );
@@ -541,15 +532,15 @@ fn clear_all_btn(state: &State, enabled: bool) -> Element<Msg> {
 
     let btn = row()
         .key("annotate-clear-all")
-        .size((34.logical_px(), BTN_SIZE.logical_px()))
+        .size((px(34.0), px(BTN_SIZE)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .child(
-            Text::new("All")
+            text("All")
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(fg),
         );
 

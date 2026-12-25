@@ -17,7 +17,7 @@ const CARD_GAP: f32 = 4.0;
 const LIST_PAD: f32 = 6.0;
 const MAX_VISIBLE_CARDS: usize = 7;
 
-pub fn build_clipboard_popup_surface(state: &State) -> Surface<Msg> {
+pub fn build_clipboard_popup_surface(state: &State) -> LayerSurface<Msg> {
     let ease = state.clipboard.popup_progress();
     let max_visible = state.layout().clipboard_max_cards.min(MAX_VISIBLE_CARDS);
     let total = state.clipboard.entries.len();
@@ -52,108 +52,96 @@ pub fn build_clipboard_popup_surface(state: &State) -> Surface<Msg> {
     }
     .clamp(8.0, (state.bar_width - POPUP_WIDTH - 8.0).max(8.0));
 
-    let mut list_body = column()
-        .size((Length::Fill, body_h.logical_px()))
-        .gap(CARD_GAP.logical_px())
-        .padding(LIST_PAD.logical_px())
-        .on_scroll(|sc| Some(Msg::ClipboardPopupScroll(sc)));
+    let list_body = column()
+        .size((Length::Fill, px(body_h)))
+        .gap(px(CARD_GAP))
+        .padding(px(LIST_PAD))
+        .on_scroll(|sc| Some(Msg::ClipboardPopupScroll(sc)))
+        .apply(|body| {
+            if visible.is_empty() {
+                body.child(
+                    row()
+                        .size((Length::Fill, px(44.0)))
+                        .padding((px(0.0), px(10.0)))
+                        .align(Align::Center)
+                        .child(
+                            text("Clipboard is empty")
+                                .font(font_ui())
+                                .font_size(px(11.0))
+                                .color(OVERLAY0),
+                        ),
+                )
+            } else {
+                body.children(visible.iter().map(|entry| build_entry_card(state, entry)))
+            }
+        });
 
-    if visible.is_empty() {
-        list_body = list_body.child(
-            row()
-                .size((Length::Fill, 44.logical_px()))
-                .padding((0.logical_px(), 10.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new("Clipboard is empty")
-                        .font(font_ui())
-                        .font_size(11.logical_px())
-                        .color(OVERLAY0),
-                ),
-        );
-    } else {
-        for entry in visible {
-            list_body = list_body.child(build_entry_card(state, entry));
-        }
-    }
-
-    let mut card_inner = column()
-        .size((POPUP_WIDTH.logical_px(), full_h.logical_px()))
+    let card_inner = column()
+        .size((px(POPUP_WIDTH), px(full_h)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(build_header(state))
-        .child(
-            Container::new()
-                .size((Length::Fill, 1.logical_px()))
-                .fill(SURFACE1),
-        );
-
-    if show_privacy_banner {
-        let (banner_icon, banner_text, banner_col) = if state.clipboard.incognito
-            || state.clipboard.privacy_mode == ClipboardPrivacyMode::Paused
-        {
-            (
-                "\u{f023}",
-                String::from("Private mode: clipboard recording paused"),
-                MAUVE,
-            )
-        } else if state.clipboard.privacy_mode == ClipboardPrivacyMode::NoSecrets {
-            (
-                "\u{f132}",
-                String::from("No Secrets: credentials not saved in RAM"),
-                TEAL,
-            )
-        } else {
-            let n = state.clipboard.blocked_sensitive_count;
-            let suffix = if n == 1 { "copy" } else { "copies" };
-            (
-                "\u{f132}",
-                format!("Privacy shield: {n} password-manager {suffix} skipped"),
-                TEAL,
-            )
-        };
-        card_inner = card_inner.child(
+        .child(container().size((Length::Fill, px(1.0))).fill(SURFACE1))
+        .child_if(show_privacy_banner, || {
+            let (banner_icon, banner_text, banner_col) = if state.clipboard.incognito
+                || state.clipboard.privacy_mode == ClipboardPrivacyMode::Paused
+            {
+                (
+                    "\u{f023}",
+                    String::from("Private mode: clipboard recording paused"),
+                    MAUVE,
+                )
+            } else if state.clipboard.privacy_mode == ClipboardPrivacyMode::NoSecrets {
+                (
+                    "\u{f132}",
+                    String::from("No Secrets: credentials not saved in RAM"),
+                    TEAL,
+                )
+            } else {
+                let n = state.clipboard.blocked_sensitive_count;
+                let suffix = if n == 1 { "copy" } else { "copies" };
+                (
+                    "\u{f132}",
+                    format!("Privacy shield: {n} password-manager {suffix} skipped"),
+                    TEAL,
+                )
+            };
             row()
                 .key("clipboard-privacy-banner")
-                .size((Length::Fill, (PRIVACY_BANNER_HEIGHT + 1.0).logical_px()))
+                .size((Length::Fill, px(PRIVACY_BANNER_HEIGHT + 1.0)))
                 .fill(MANTLE)
                 .border_sides(BorderSides::per_side(
                     Border::NONE,
-                    Border::new(1.logical_px(), SURFACE1),
-                    Border::new(1.logical_px(), SURFACE0),
-                    Border::new(1.logical_px(), SURFACE1),
+                    Border::new(px(1.0), SURFACE1),
+                    Border::new(px(1.0), SURFACE0),
+                    Border::new(px(1.0), SURFACE1),
                 ))
-                .padding((0.logical_px(), 10.logical_px()))
-                .gap(6.logical_px())
+                .padding((px(0.0), px(10.0)))
+                .gap(px(6.0))
                 .align(Align::Center)
                 .child(
-                    Text::new(banner_icon)
+                    text(banner_icon)
                         .font(font_ui())
-                        .font_size(9.logical_px())
+                        .font_size(px(9.0))
                         .bounds_mode(TextBoundsMode::Optical)
                         .color(banner_col),
                 )
                 .child(
-                    Text::new(banner_text)
+                    text(banner_text)
                         .font(font_ui_semibold())
-                        .font_size(9.logical_px())
+                        .font_size(px(9.0))
                         .color(banner_col)
                         .ellipsis()
                         .max_lines(1)
                         .flex(1.0),
-                ),
-        );
-    }
-
-    card_inner = card_inner.child(list_body);
+                )
+        })
+        .child(list_body);
 
     let animated_box = stack()
         .key("clipboard-popup-box")
-        .position(Position::absolute(
-            left_x.logical_px(),
-            animated_y.logical_px(),
-        ))
-        .size((POPUP_WIDTH.logical_px(), animated_h.logical_px()))
+        .position(Position::absolute(px(left_x), px(animated_y)))
+        .size((px(POPUP_WIDTH), px(animated_h)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(card_inner);
@@ -164,7 +152,7 @@ pub fn build_clipboard_popup_surface(state: &State) -> Surface<Msg> {
         .on_pointer_down(|_| Some(Msg::CloseClipboardPopup))
         .child(animated_box);
 
-    Surface::floating("bar-clipboard-popup", Output::Primary)
+    LayerSurface::floating("bar-clipboard-popup", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -185,7 +173,7 @@ fn build_header(state: &State) -> Element<Msg> {
 
     let priv_btn = row()
         .key("clipboard-private-btn")
-        .size((Length::Auto, 22.logical_px()))
+        .size((Length::Auto, px(22.0)))
         .fill(if priv_on {
             SURFACE1
         } else if priv_hov {
@@ -193,77 +181,74 @@ fn build_header(state: &State) -> Element<Msg> {
         } else {
             MANTLE
         })
-        .border(
-            1.logical_px(),
-            if priv_on || priv_hov { MAUVE } else { SURFACE1 },
-        )
-        .padding((0.logical_px(), 6.logical_px()))
-        .gap(4.logical_px())
+        .border(px(1.0), if priv_on || priv_hov { MAUVE } else { SURFACE1 })
+        .padding((px(0.0), px(6.0)))
+        .gap(px(4.0))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::ClipboardIncognitoToggle))
         .on_leave(Msg::Leave(HoverTarget::ClipboardIncognitoToggle))
         .on_click(Msg::ClipboardToggleIncognito)
         .child(
-            Text::new(if priv_on { "\u{f023}" } else { "\u{f132}" })
+            text(if priv_on { "\u{f023}" } else { "\u{f132}" })
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if priv_on || priv_hov { MAUVE } else { SUBTEXT1 }),
         )
         .child(
-            Text::new("Private")
+            text("Private")
                 .font(font_ui_semibold())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .color(if priv_on || priv_hov { MAUVE } else { SUBTEXT1 }),
         );
 
     let clear_btn = row()
         .key("clipboard-clear-btn")
-        .size((Length::Auto, 22.logical_px()))
+        .size((Length::Auto, px(22.0)))
         .fill(if clear_hov { SURFACE0 } else { MANTLE })
-        .border(1.logical_px(), if clear_hov { RED } else { SURFACE1 })
-        .padding((0.logical_px(), 7.logical_px()))
+        .border(px(1.0), if clear_hov { RED } else { SURFACE1 })
+        .padding((px(0.0), px(7.0)))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::ClipboardClear))
         .on_leave(Msg::Leave(HoverTarget::ClipboardClear))
         .on_click(Msg::ClipboardClearUnpinned)
         .child(
-            Text::new("Clear")
+            text("Clear")
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(if clear_hov { RED } else { SUBTEXT1 }),
         );
 
     row()
-        .size((Length::Fill, HEADER_HEIGHT.logical_px()))
-        .padding((0.logical_px(), 10.logical_px()))
+        .size((Length::Fill, px(HEADER_HEIGHT)))
+        .padding((px(0.0), px(10.0)))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
         .child(
             row()
                 .size(Size::auto())
-                .gap(6.logical_px())
+                .gap(px(6.0))
                 .align(Align::Center)
                 .child(
-                    Text::new("\u{f0ea}")
+                    text("\u{f0ea}")
                         .font(font_ui())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .bounds_mode(TextBoundsMode::Optical)
                         .color(MAUVE),
                 )
                 .child(
-                    Text::new(format!("Clipboard ({count})"))
+                    text(format!("Clipboard ({count})"))
                         .font(font_ui_semibold())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .color(MAUVE),
                 ),
         )
         .child(
             row()
                 .size(Size::auto())
-                .gap(5.logical_px())
+                .gap(px(5.0))
                 .align(Align::Center)
                 .child(priv_btn)
                 .child(clear_btn),
@@ -310,27 +295,27 @@ fn build_entry_card(state: &State, entry: &ClipboardEntry) -> Element<Msg> {
         ClipboardEntryKind::Image {
             thumb: Some(asset), ..
         } => stack()
-            .size((36.logical_px(), 28.logical_px()))
+            .size((px(36.0), px(28.0)))
             .fill(CRUST)
-            .border(1.logical_px(), SURFACE1)
+            .border(px(1.0), SURFACE1)
             .child(
-                Image::new(*asset)
-                    .position(Position::absolute(1.logical_px(), 1.logical_px()))
-                    .size((34.logical_px(), 26.logical_px()))
+                image(*asset)
+                    .position(Position::absolute(px(1.0), px(1.0)))
+                    .size((px(34.0), px(26.0)))
                     .fit(ImageFit::Contain),
             )
             .into(),
         ClipboardEntryKind::Image { thumb: None, .. } => stack()
-            .size((36.logical_px(), 28.logical_px()))
+            .size((px(36.0), px(28.0)))
             .fill(CRUST)
-            .border(1.logical_px(), SURFACE1)
+            .border(px(1.0), SURFACE1)
             .child(
-                Text::new("\u{f03e}")
+                text("\u{f03e}")
                     .font(font_ui())
-                    .font_size(12.logical_px())
+                    .font_size(px(12.0))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(SUBTEXT0)
-                    .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                    .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                     .anchor(ElementAnchor::Center),
             )
             .into(),
@@ -338,69 +323,31 @@ fn build_entry_card(state: &State, entry: &ClipboardEntry) -> Element<Msg> {
             sensitive_reason: Some(_),
             revealed,
             ..
-        } => Text::new(if *revealed { "\u{f09c}" } else { "\u{f023}" })
+        } => text(if *revealed { "\u{f09c}" } else { "\u{f023}" })
             .font(font_ui())
-            .font_size(11.logical_px())
+            .font_size(px(11.0))
             .bounds_mode(TextBoundsMode::Optical)
             .color(if *revealed { GREEN } else { PEACH })
             .into(),
         ClipboardEntryKind::Text {
             hex_color: Some(col),
             ..
-        } => Container::new()
-            .size((20.logical_px(), 20.logical_px()))
+        } => container()
+            .size((px(20.0), px(20.0)))
             .fill(*col)
-            .border(1.logical_px(), SURFACE1)
+            .border(px(1.0), SURFACE1)
             .into(),
         ClipboardEntryKind::Text {
             hex_color: None, ..
-        } => Text::new("\u{f15c}")
+        } => text("\u{f15c}")
             .font(font_ui())
-            .font_size(11.logical_px())
+            .font_size(px(11.0))
             .bounds_mode(TextBoundsMode::Optical)
             .color(if hovered { MAUVE } else { OVERLAY0 })
             .into(),
     };
 
     let preview = entry.preview_line();
-
-    let mut right_actions = row()
-        .size(Size::auto())
-        .gap(4.logical_px())
-        .align(Align::Center);
-
-    if is_sensitive {
-        let rev_accent = if is_auth_pending {
-            MAUVE
-        } else if is_masked {
-            PEACH
-        } else {
-            GREEN
-        };
-        let rev_btn = action_icon_btn(
-            ("clip-reveal", id),
-            if is_masked { "\u{f06e}" } else { "\u{f070}" },
-            rev_hov,
-            rev_hov || !is_masked || is_auth_pending,
-            rev_accent,
-            PEACH,
-            HoverTarget::ClipboardReveal(id),
-            Msg::ClipboardRequestReveal(id),
-        );
-        right_actions = right_actions.child(rev_btn);
-    } else if can_open {
-        let open_btn = action_icon_btn(
-            ("clip-open", id),
-            "\u{f08e}",
-            open_hov,
-            open_hov,
-            BLUE,
-            SUBTEXT1,
-            HoverTarget::ClipboardOpen(id),
-            Msg::ClipboardOpenEntry(id),
-        );
-        right_actions = right_actions.child(open_btn);
-    }
 
     let pin_btn = action_icon_btn(
         ("clip-pin", id),
@@ -423,11 +370,50 @@ fn build_entry_card(state: &State, entry: &ClipboardEntry) -> Element<Msg> {
         Msg::ClipboardDeleteEntry(id),
     );
 
-    right_actions = right_actions.child(pin_btn).child(del_btn);
+    let right_actions = row()
+        .size(Size::auto())
+        .gap(px(4.0))
+        .align(Align::Center)
+        .apply(|r| {
+            if is_sensitive {
+                let rev_accent = if is_auth_pending {
+                    MAUVE
+                } else if is_masked {
+                    PEACH
+                } else {
+                    GREEN
+                };
+                r.child(action_icon_btn(
+                    ("clip-reveal", id),
+                    if is_masked { "\u{f06e}" } else { "\u{f070}" },
+                    rev_hov,
+                    rev_hov || !is_masked || is_auth_pending,
+                    rev_accent,
+                    PEACH,
+                    HoverTarget::ClipboardReveal(id),
+                    Msg::ClipboardRequestReveal(id),
+                ))
+            } else if can_open {
+                r.child(action_icon_btn(
+                    ("clip-open", id),
+                    "\u{f08e}",
+                    open_hov,
+                    open_hov,
+                    BLUE,
+                    SUBTEXT1,
+                    HoverTarget::ClipboardOpen(id),
+                    Msg::ClipboardOpenEntry(id),
+                ))
+            } else {
+                r
+            }
+        })
+        .child(pin_btn)
+        .child(del_btn);
 
-    let text_el = Text::new(preview)
+    let text_el = text(preview)
         .font(font_ui())
-        .font_size(10.5.logical_px())
+        .font_size(px(10.5))
         .color(if is_masked {
             PEACH
         } else if hovered {
@@ -441,11 +427,11 @@ fn build_entry_card(state: &State, entry: &ClipboardEntry) -> Element<Msg> {
 
     row()
         .key(("clip-card", id))
-        .size((Length::Fill, CARD_HEIGHT.logical_px()))
+        .size((Length::Fill, px(CARD_HEIGHT)))
         .fill(bg)
-        .border(1.logical_px(), border)
-        .padding((0.logical_px(), 8.logical_px()))
-        .gap(8.logical_px())
+        .border(px(1.0), border)
+        .padding((px(0.0), px(8.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::ClipboardItem(id)))
@@ -471,20 +457,20 @@ fn action_icon_btn(
 ) -> Element<Msg> {
     stack()
         .key(key)
-        .size((22.logical_px(), 22.logical_px()))
+        .size((px(22.0), px(22.0)))
         .fill(if hovered { SURFACE1 } else { CRUST })
-        .border(1.logical_px(), if highlighted { accent } else { SURFACE1 })
+        .border(px(1.0), if highlighted { accent } else { SURFACE1 })
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(hover_target))
         .on_leave(Msg::Leave(hover_target))
         .on_click(on_click)
         .child(
-            Text::new(glyph)
+            text(glyph)
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if highlighted { accent } else { idle_fg })
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         )
         .into()

@@ -125,8 +125,8 @@ pub fn build_settings_panel(state: &State) -> Element<Msg> {
     let panel_h = settings_panel_height(state);
     row()
         .key("quick-settings-panel")
-        .size((QUICK_MENU_WIDTH.logical_px(), panel_h.logical_px()))
-        .gap(SETTINGS_GAP.logical_px())
+        .size((px(QUICK_MENU_WIDTH), px(panel_h)))
+        .gap(px(SETTINGS_GAP))
         .child(build_section_rail(state, panel_h))
         .child(build_section_body(state, panel_h))
         .into()
@@ -139,12 +139,7 @@ fn build_section_rail(state: &State, panel_h: f32) -> Element<Msg> {
     let max_scroll = (content_h - rail_view_h).max(0.0);
     let scroll_y = state.settings_ui.rail_scroll_y.clamp(0.0, max_scroll);
 
-    let mut tab_col = column()
-        .size((tab_w.logical_px(), content_h.logical_px()))
-        .gap(RAIL_TAB_GAP.logical_px())
-        .position(Position::absolute(0.logical_px(), (-scroll_y).logical_px()));
-
-    for section in SettingsSection::ALL {
+    let tabs = SettingsSection::ALL.into_iter().map(|section| {
         let idx = section.index();
         let active = state.settings_ui.active_section == section;
         let hovered = state.hovered == HoverTarget::SettingsTab(idx);
@@ -172,16 +167,16 @@ fn build_section_rail(state: &State, panel_h: f32) -> Element<Msg> {
         let label_col = if active || hovered { TEXT } else { OVERLAY0 };
 
         let tab_borders = if active {
-            let side = Border::new(1.logical_px(), border);
-            BorderSides::per_side(side, side, side, Border::new(2.logical_px(), MAUVE))
+            let side = Border::new(px(1.0), border);
+            BorderSides::per_side(side, side, side, Border::new(px(2.0), MAUVE))
         } else {
-            BorderSides::all(Border::new(1.logical_px(), border))
+            BorderSides::all(Border::new(px(1.0), border))
         };
 
-        let tab = column()
+        column()
             .key(("settings-tab", idx))
-            .size((tab_w.logical_px(), RAIL_TAB_H.logical_px()))
-            .gap(3.logical_px())
+            .size((px(tab_w), px(RAIL_TAB_H)))
+            .gap(px(3.0))
             .align(Align::Center)
             .justify(Justify::Center)
             .fill(bg)
@@ -191,50 +186,52 @@ fn build_section_rail(state: &State, panel_h: f32) -> Element<Msg> {
             .on_leave(Msg::Leave(HoverTarget::SettingsTab(idx)))
             .on_click(Msg::SettingsSelectSection(section))
             .child(
-                Text::new(section.icon())
+                text(section.icon())
                     .font(font_ui())
-                    .font_size(12.5.logical_px())
+                    .font_size(px(12.5))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(icon_col),
             )
             .child(
-                Text::new(section.short_label())
+                text(section.short_label())
                     .font(font_ui_semibold())
-                    .font_size(8.5.logical_px())
+                    .font_size(px(8.5))
                     .color(label_col),
-            );
+            )
+    });
 
-        tab_col = tab_col.child(tab);
-    }
+    let tab_col = column()
+        .size((px(tab_w), px(content_h)))
+        .gap(px(RAIL_TAB_GAP))
+        .position(Position::absolute(px(0.0), px(-scroll_y)))
+        .children(tabs);
 
     let viewport = stack()
-        .size((tab_w.logical_px(), rail_view_h.logical_px()))
+        .size((px(tab_w), px(rail_view_h)))
         .position(Position::absolute(
-            RAIL_PAD.logical_px(),
-            RAIL_PAD.logical_px(),
+            px(RAIL_PAD),
+            px(RAIL_PAD),
         ))
         .clip(true)
         .on_scroll(|sc| Some(Msg::SettingsRailScroll(sc)))
         .child(tab_col);
 
-    let mut rail = stack()
+    stack()
         .key("settings-section-rail")
-        .size((SETTINGS_RAIL_W.logical_px(), panel_h.logical_px()))
+        .size((px(SETTINGS_RAIL_W), px(panel_h)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .child(viewport);
-
-    if max_scroll > 0.5 {
-        rail = rail.child(build_scrollbar_thumb(
-            SETTINGS_RAIL_W - 3.0,
-            RAIL_PAD,
-            rail_view_h,
-            content_h,
-            scroll_y,
-        ));
-    }
-
-    rail.into()
+        .border(px(1.0), SURFACE1)
+        .child(viewport)
+        .child_if(max_scroll > 0.5, || {
+            build_scrollbar_thumb(
+                SETTINGS_RAIL_W - 3.0,
+                RAIL_PAD,
+                rail_view_h,
+                content_h,
+                scroll_y,
+            )
+        })
+        .into()
 }
 
 fn build_section_body(state: &State, panel_h: f32) -> Element<Msg> {
@@ -254,42 +251,38 @@ fn build_section_body(state: &State, panel_h: f32) -> Element<Msg> {
         SettingsSection::Bar => build_bar_rows(state),
     };
 
-    let mut list_col = column()
-        .size((LIST_CONTENT_W.logical_px(), content_h.logical_px()))
-        .gap(ROW_GAP.logical_px())
-        .position(Position::absolute(0.logical_px(), (-scroll_y).logical_px()));
+    let list_col = column()
+        .size((px(LIST_CONTENT_W), px(content_h)))
+        .gap(px(ROW_GAP))
+        .position(Position::absolute(px(0.0), px(-scroll_y)))
+        .children(rows);
 
-    for row_el in rows {
-        list_col = list_col.child(row_el);
-    }
-
-    let mut viewport_group = stack()
-        .size((inner_w.logical_px(), list_view_h.logical_px()))
+    let viewport_group = stack()
+        .size((px(inner_w), px(list_view_h)))
         .child(
             stack()
-                .size((LIST_CONTENT_W.logical_px(), list_view_h.logical_px()))
+                .size((px(LIST_CONTENT_W), px(list_view_h)))
                 .clip(true)
                 .on_scroll(|sc| Some(Msg::SettingsListScroll(sc)))
                 .child(list_col),
-        );
-
-    if max_scroll > 0.5 {
-        viewport_group = viewport_group.child(build_scrollbar_thumb(
-            inner_w - 2.0,
-            0.0,
-            list_view_h,
-            content_h,
-            scroll_y,
-        ));
-    }
+        )
+        .child_if(max_scroll > 0.5, || {
+            build_scrollbar_thumb(
+                inner_w - 2.0,
+                0.0,
+                list_view_h,
+                content_h,
+                scroll_y,
+            )
+        });
 
     column()
         .key("settings-section-body")
-        .size((SETTINGS_BODY_W.logical_px(), panel_h.logical_px()))
+        .size((px(SETTINGS_BODY_W), px(panel_h)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .padding(BODY_PAD.logical_px())
-        .gap(HEADER_GAP.logical_px())
+        .border(px(1.0), SURFACE1)
+        .padding(px(BODY_PAD))
+        .gap(px(HEADER_GAP))
         .child(banner)
         .child(viewport_group)
         .into()
@@ -297,35 +290,35 @@ fn build_section_body(state: &State, panel_h: f32) -> Element<Msg> {
 
 /// Powerline-notched section title banner (`>  Section  <`) matching the bar's sharp chevron language.
 fn build_notched_section_banner(title: &'static str, width: f32) -> Element<Msg> {
-    let ribbon_canvas = Canvas::new(
-        Size::new(width.logical_px(), HEADER_H.logical_px()),
+    let ribbon_canvas = canvas(
+        Size::new(px(width), px(HEADER_H)),
         move |p| {
             let notch = 9.0_f32;
             let mid_y = HEADER_H * 0.5;
             let mut pb = PathBuilder::new();
-            pb.move_to(0.5.logical_px(), 0.5.logical_px())
-                .line_to((width - 0.5).logical_px(), 0.5.logical_px())
-                .line_to((width - notch).logical_px(), mid_y.logical_px())
-                .line_to((width - 0.5).logical_px(), (HEADER_H - 0.5).logical_px())
-                .line_to(0.5.logical_px(), (HEADER_H - 0.5).logical_px())
-                .line_to(notch.logical_px(), mid_y.logical_px())
+            pb.move_to(px(0.5), px(0.5))
+                .line_to(px(width - 0.5), px(0.5))
+                .line_to(px(width - notch), px(mid_y))
+                .line_to(px(width - 0.5), px(HEADER_H - 0.5))
+                .line_to(px(0.5), px(HEADER_H - 0.5))
+                .line_to(px(notch), px(mid_y))
                 .close();
             p.fill_path(&pb, SURFACE0);
-            p.stroke_path(&pb, 1.0.logical_px(), SURFACE1);
+            p.stroke_path(&pb, px(1.0), SURFACE1);
 
             let mut left_accent = PathBuilder::new();
             left_accent
-                .move_to(2.0.logical_px(), 1.5.logical_px())
-                .line_to((notch + 1.5).logical_px(), mid_y.logical_px())
-                .line_to(2.0.logical_px(), (HEADER_H - 1.5).logical_px());
-            p.stroke_path(&left_accent, 1.2.logical_px(), MAUVE);
+                .move_to(px(2.0), px(1.5))
+                .line_to(px(notch + 1.5), px(mid_y))
+                .line_to(px(2.0), px(HEADER_H - 1.5));
+            p.stroke_path(&left_accent, px(1.2), MAUVE);
 
             let mut right_accent = PathBuilder::new();
             right_accent
-                .move_to((width - 2.0).logical_px(), 1.5.logical_px())
-                .line_to((width - notch - 1.5).logical_px(), mid_y.logical_px())
-                .line_to((width - 2.0).logical_px(), (HEADER_H - 1.5).logical_px());
-            p.stroke_path(&right_accent, 1.2.logical_px(), MAUVE);
+                .move_to(px(width - 2.0), px(1.5))
+                .line_to(px(width - notch - 1.5), px(mid_y))
+                .line_to(px(width - 2.0), px(HEADER_H - 1.5));
+            p.stroke_path(&right_accent, px(1.2), MAUVE);
         },
     )
     .cache_key(("settings-banner", title, width.to_bits()))
@@ -333,14 +326,14 @@ fn build_notched_section_banner(title: &'static str, width: f32) -> Element<Msg>
 
     stack()
         .key(("settings-header", title))
-        .size((width.logical_px(), HEADER_H.logical_px()))
+        .size((px(width), px(HEADER_H)))
         .child(ribbon_canvas)
         .child(
-            Text::new(title)
+            text(title)
                 .font(font_ui_semibold())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .color(TEXT)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         )
         .into()
@@ -360,16 +353,16 @@ fn build_scrollbar_thumb(
     let thumb_y = top_y + (scroll_y / max_scroll) * track_span;
 
     stack()
-        .position(Position::absolute(x.logical_px(), top_y.logical_px()))
-        .size((2.logical_px(), view_h.logical_px()))
+        .position(Position::absolute(px(x), px(top_y)))
+        .size((px(2.0), px(view_h)))
         .fill(SURFACE0)
         .child(
-            Container::new()
+            container()
                 .position(Position::absolute(
-                    0.logical_px(),
-                    (thumb_y - top_y).logical_px(),
+                    px(0.0),
+                    px(thumb_y - top_y),
                 ))
-                .size((2.logical_px(), thumb_h.logical_px()))
+                .size((px(2.0), px(thumb_h)))
                 .fill(MAUVE),
         )
         .into()
@@ -381,23 +374,23 @@ fn build_scrollbar_thumb(
 fn subsection_header(key: &'static str, title: &'static str) -> Element<Msg> {
     row()
         .key(("settings-sub", key))
-        .size((LIST_CONTENT_W.logical_px(), SUBSECTION_H.logical_px()))
-        .gap(6.logical_px())
+        .size((px(LIST_CONTENT_W), px(SUBSECTION_H)))
+        .gap(px(6.0))
         .align(Align::Center)
         .child(
-            Container::new()
-                .size((2.logical_px(), 10.logical_px()))
+            container()
+                .size((px(2.0), px(10.0)))
                 .fill(MAUVE),
         )
         .child(
-            Text::new(title)
+            text(title)
                 .font(font_ui_semibold())
-                .font_size(8.5.logical_px())
+                .font_size(px(8.5))
                 .color(MAUVE),
         )
         .child(
-            Container::new()
-                .size((Length::Fill, 1.logical_px()))
+            container()
+                .size((Length::Fill, px(1.0)))
                 .fill(SURFACE0),
         )
         .into()
@@ -684,13 +677,13 @@ fn build_desktop_rows(state: &State) -> Vec<Element<Msg>> {
         rows.push(
             row()
                 .key("settings-wp-err")
-                .size((LIST_CONTENT_W.logical_px(), ERROR_LINE_H.logical_px()))
-                .padding((0.logical_px(), 6.logical_px()))
+                .size((px(LIST_CONTENT_W), px(ERROR_LINE_H)))
+                .padding((px(0.0), px(6.0)))
                 .align(Align::Center)
                 .child(
-                    Text::new(marquee_slice(err, 44, 0))
+                    text(marquee_slice(err, 44, 0))
                         .font(font_ui())
-                        .font_size(9.logical_px())
+                        .font_size(px(9.0))
                         .color(RED),
                 )
                 .into(),
@@ -901,19 +894,19 @@ fn metric_slot_row(
 
     let place_btn = row()
         .key(("settings-metric-place", slot.id as usize))
-        .size((56.logical_px(), 22.logical_px()))
+        .size((px(56.0), px(22.0)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(if place_hovered { SURFACE0 } else { CRUST })
-        .border(1.logical_px(), place_border)
+        .border(px(1.0), place_border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(place_target))
         .on_leave(Msg::Leave(place_target))
         .on_click(Msg::SettingsCycleMetricPlacement(slot.id))
         .child(
-            Text::new(slot.placement.label())
+            text(slot.placement.label())
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(place_accent),
         );
 
@@ -923,14 +916,14 @@ fn metric_slot_row(
                      hovered: bool,
                      enabled: bool,
                      delta: i32| {
-        let mut btn = row()
+        row()
             .key((key_tag, slot.id as usize))
-            .size((20.logical_px(), 22.logical_px()))
+            .size((px(20.0), px(22.0)))
             .align(Align::Center)
             .justify(Justify::Center)
             .fill(if enabled && hovered { SURFACE0 } else { CRUST })
             .border(
-                1.logical_px(),
+                px(1.0),
                 if enabled && hovered {
                     MAUVE
                 } else if enabled {
@@ -940,9 +933,9 @@ fn metric_slot_row(
                 },
             )
             .child(
-                Text::new(glyph)
+                text(glyph)
                     .font(font_ui())
-                    .font_size(9.5.logical_px())
+                    .font_size(px(9.5))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(if !enabled {
                         SURFACE1
@@ -951,24 +944,22 @@ fn metric_slot_row(
                     } else {
                         SUBTEXT1
                     }),
-            );
-        if enabled {
-            btn = btn
-                .cursor(CursorShape::Pointer)
-                .on_hover(Msg::Hover(target))
-                .on_leave(Msg::Leave(target))
-                .on_click(Msg::SettingsMoveMetric { id: slot.id, delta });
-        }
-        btn
+            )
+            .when(enabled, |btn| {
+                btn.cursor(CursorShape::Pointer)
+                    .on_hover(Msg::Hover(target))
+                    .on_leave(Msg::Leave(target))
+                    .on_click(Msg::SettingsMoveMetric { id: slot.id, delta })
+            })
     };
 
     let controls = row()
         .size(Size::auto())
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .align(Align::Center)
         .position(Position::absolute(
-            (LIST_CONTENT_W - 8.0).logical_px(),
-            (ROW_H * 0.5).logical_px(),
+            px(LIST_CONTENT_W - 8.0),
+            px(ROW_H * 0.5),
         ))
         .anchor(ElementAnchor::CenterRight)
         .child(place_btn)
@@ -1010,17 +1001,17 @@ fn row_shell(row_id: usize, hovered: bool, border_override: Option<Color>) -> Co
     let border = border_override.unwrap_or(if hovered { SURFACE1 } else { SURFACE0 });
     stack()
         .key(("settings-row", row_id))
-        .size((LIST_CONTENT_W.logical_px(), ROW_H.logical_px()))
+        .size((px(LIST_CONTENT_W), px(ROW_H)))
         .fill(MANTLE)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
 }
 
 fn row_label(label: &'static str, color: Color) -> Element<Msg> {
-    Text::new(label)
+    text(label)
         .font(font_ui())
-        .font_size(10.5.logical_px())
+        .font_size(px(10.5))
         .color(color)
-        .position(Position::absolute(8.logical_px(), (ROW_H * 0.5).logical_px()))
+        .position(Position::absolute(px(8.0), px(ROW_H * 0.5)))
         .anchor(ElementAnchor::CenterLeft)
         .into()
 }
@@ -1045,17 +1036,17 @@ fn toggle_row(
 
     let switch = stack()
         .position(Position::absolute(
-            (LIST_CONTENT_W - 8.0).logical_px(),
-            (ROW_H * 0.5).logical_px(),
+            px(LIST_CONTENT_W - 8.0),
+            px(ROW_H * 0.5),
         ))
         .anchor(ElementAnchor::CenterRight)
-        .size((track_w.logical_px(), track_h.logical_px()))
+        .size((px(track_w), px(track_h)))
         .fill(CRUST)
-        .border(1.logical_px(), track_border)
+        .border(px(1.0), track_border)
         .child(
-            Container::new()
-                .position(Position::absolute(thumb_x.logical_px(), 3.logical_px()))
-                .size((thumb_w.logical_px(), thumb_h.logical_px()))
+            container()
+                .position(Position::absolute(px(thumb_x), px(3.0)))
+                .size((px(thumb_w), px(thumb_h)))
                 .fill(thumb_col),
         );
 
@@ -1087,53 +1078,50 @@ fn build_wallpaper_path_row(state: &State, row_id: usize) -> Element<Msg> {
         .wallpaper_cursor_x
         .clamp(0.0, input_w - 10.0);
 
-    let mut input_box = stack()
+    let input_box = stack()
         .key("settings-wp-input")
-        .size((input_w.logical_px(), input_h.logical_px()))
+        .size((px(input_w), px(input_h)))
         .fill(CRUST)
-        .border(1.logical_px(), if focused { MAUVE } else { SURFACE1 })
+        .border(px(1.0), if focused { MAUVE } else { SURFACE1 })
         .cursor(CursorShape::Text)
         .on_click(Msg::SettingsWallpaperPathFocus)
         .child(
-            Text::new(visible_text)
+            text(visible_text)
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(if is_empty { OVERLAY0 } else { TEXT })
                 .position(Position::absolute(
-                    5.logical_px(),
-                    (input_h * 0.5).logical_px(),
+                    px(5.0),
+                    px(input_h * 0.5),
                 ))
                 .anchor(ElementAnchor::CenterLeft),
-        );
-
-    if focused {
-        input_box = input_box.child(
-            Container::new()
+        )
+        .child_if(focused, || {
+            container()
                 .position(Position::absolute(
-                    (5.0 + cursor_x).logical_px(),
-                    5.logical_px(),
+                    px(5.0 + cursor_x),
+                    px(5.0),
                 ))
-                .size((1.5.logical_px(), 12.logical_px()))
-                .fill(MAUVE),
-        );
-    }
+                .size((px(1.5), px(12.0)))
+                .fill(MAUVE)
+        });
 
     let apply_hovered = state.hovered == HoverTarget::SettingsPathApply;
     let apply_btn = row()
         .key("settings-wp-apply")
-        .size((22.logical_px(), input_h.logical_px()))
+        .size((px(22.0), px(input_h)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(if apply_hovered { SURFACE0 } else { CRUST })
-        .border(1.logical_px(), if apply_hovered { GREEN } else { SURFACE1 })
+        .border(px(1.0), if apply_hovered { GREEN } else { SURFACE1 })
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::SettingsPathApply))
         .on_leave(Msg::Leave(HoverTarget::SettingsPathApply))
         .on_click(Msg::SettingsWallpaperPathApply)
         .child(
-            Text::new("\u{f00c}")
+            text("\u{f00c}")
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if apply_hovered { GREEN } else { SUBTEXT1 }),
         );
@@ -1141,30 +1129,30 @@ fn build_wallpaper_path_row(state: &State, row_id: usize) -> Element<Msg> {
     let clear_hovered = state.hovered == HoverTarget::SettingsPathClear;
     let clear_btn = row()
         .key("settings-wp-clear")
-        .size((22.logical_px(), input_h.logical_px()))
+        .size((px(22.0), px(input_h)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(if clear_hovered { SURFACE0 } else { CRUST })
-        .border(1.logical_px(), if clear_hovered { RED } else { SURFACE1 })
+        .border(px(1.0), if clear_hovered { RED } else { SURFACE1 })
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::SettingsPathClear))
         .on_leave(Msg::Leave(HoverTarget::SettingsPathClear))
         .on_click(Msg::SettingsWallpaperPathClear)
         .child(
-            Text::new("\u{f00d}")
+            text("\u{f00d}")
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if clear_hovered { RED } else { SUBTEXT1 }),
         );
 
     let controls = row()
         .size(Size::auto())
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .align(Align::Center)
         .position(Position::absolute(
-            (LIST_CONTENT_W - 6.0).logical_px(),
-            (ROW_H * 0.5).logical_px(),
+            px(LIST_CONTENT_W - 6.0),
+            px(ROW_H * 0.5),
         ))
         .anchor(ElementAnchor::CenterRight)
         .child(input_box)
@@ -1185,20 +1173,20 @@ fn value_row(
     accent: Color,
 ) -> Element<Msg> {
     let pill = row()
-        .size((116.logical_px(), 20.logical_px()))
+        .size((px(116.0), px(20.0)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .position(Position::absolute(
-            (LIST_CONTENT_W - 8.0).logical_px(),
-            (ROW_H * 0.5).logical_px(),
+            px(LIST_CONTENT_W - 8.0),
+            px(ROW_H * 0.5),
         ))
         .anchor(ElementAnchor::CenterRight)
         .child(
-            Text::new(value.to_owned())
+            text(value.to_owned())
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(accent),
         );
 
@@ -1222,14 +1210,14 @@ fn action_row(
 
     let btn = row()
         .key(("settings-action", row_id))
-        .size((92.logical_px(), 20.logical_px()))
+        .size((px(92.0), px(20.0)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(if hovered { SURFACE0 } else { CRUST })
-        .border(1.logical_px(), if hovered { accent } else { SURFACE1 })
+        .border(px(1.0), if hovered { accent } else { SURFACE1 })
         .position(Position::absolute(
-            (LIST_CONTENT_W - 8.0).logical_px(),
-            (ROW_H * 0.5).logical_px(),
+            px(LIST_CONTENT_W - 8.0),
+            px(ROW_H * 0.5),
         ))
         .anchor(ElementAnchor::CenterRight)
         .cursor(CursorShape::Pointer)
@@ -1237,9 +1225,9 @@ fn action_row(
         .on_leave(Msg::Leave(target))
         .on_click(msg)
         .child(
-            Text::new(button_label)
+            text(button_label)
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(if hovered { accent } else { TEXT }),
         );
 
@@ -1262,31 +1250,31 @@ fn dropdown_row(
     let caret = if is_open { "\u{f0d8}" } else { "\u{f0d7}" };
 
     let trigger = stack()
-        .size((DROPDOWN_BOX_W.logical_px(), 22.logical_px()))
+        .size((px(DROPDOWN_BOX_W), px(22.0)))
         .fill(if is_open || hovered { SURFACE0 } else { CRUST })
-        .border(1.logical_px(), if is_open { MAUVE } else { SURFACE1 })
+        .border(px(1.0), if is_open { MAUVE } else { SURFACE1 })
         .position(Position::absolute(
-            (LIST_CONTENT_W - 8.0).logical_px(),
-            (ROW_H * 0.5).logical_px(),
+            px(LIST_CONTENT_W - 8.0),
+            px(ROW_H * 0.5),
         ))
         .anchor(ElementAnchor::CenterRight)
         .child(
-            Text::new(current_value)
+            text(current_value)
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(if is_open { MAUVE } else { TEXT })
-                .position(Position::absolute(8.logical_px(), 11.logical_px()))
+                .position(Position::absolute(px(8.0), px(11.0)))
                 .anchor(ElementAnchor::CenterLeft),
         )
         .child(
-            Text::new(caret)
+            text(caret)
                 .font(font_ui())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if is_open { MAUVE } else { SUBTEXT1 })
                 .position(Position::absolute(
-                    (DROPDOWN_BOX_W - 8.0).logical_px(),
-                    11.logical_px(),
+                    px(DROPDOWN_BOX_W - 8.0),
+                    px(11.0),
                 ))
                 .anchor(ElementAnchor::CenterRight),
         );
@@ -1314,16 +1302,7 @@ fn dropdown_options_block(
     let block_h = (options.len() as f32) * DROPDOWN_OPT_H
         + (options.len().saturating_sub(1) as f32) * DROPDOWN_OPT_GAP;
 
-    let mut opt_col = column()
-        .size((DROPDOWN_BOX_W.logical_px(), block_h.logical_px()))
-        .gap(DROPDOWN_OPT_GAP.logical_px())
-        .position(Position::absolute(
-            (LIST_CONTENT_W - 8.0).logical_px(),
-            0.logical_px(),
-        ))
-        .anchor(ElementAnchor::TopRight);
-
-    for (idx, &opt_label) in options.iter().enumerate() {
+    let opts = options.iter().enumerate().map(|(idx, &opt_label)| {
         let target = HoverTarget::SettingsDropdownOpt(hover_base + idx);
         let hovered = state.hovered == target;
         let selected = idx == active_index;
@@ -1343,13 +1322,13 @@ fn dropdown_options_block(
             SUBTEXT1
         };
 
-        let opt = row()
+        row()
             .key(("settings-dd-opt", hover_base + idx))
-            .size((DROPDOWN_BOX_W.logical_px(), DROPDOWN_OPT_H.logical_px()))
+            .size((px(DROPDOWN_BOX_W), px(DROPDOWN_OPT_H)))
             .align(Align::Center)
             .justify(Justify::Center)
             .fill(bg)
-            .border(1.logical_px(), border)
+            .border(px(1.0), border)
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(target))
             .on_leave(Msg::Leave(target))
@@ -1358,22 +1337,30 @@ fn dropdown_options_block(
                 index: idx,
             })
             .child(
-                Text::new(opt_label)
+                text(opt_label)
                     .font(if selected {
                         font_ui_semibold()
                     } else {
                         font_ui()
                     })
-                    .font_size(9.5.logical_px())
+                    .font_size(px(9.5))
                     .color(fg),
-            );
+            )
+    });
 
-        opt_col = opt_col.child(opt);
-    }
+    let opt_col = column()
+        .size((px(DROPDOWN_BOX_W), px(block_h)))
+        .gap(px(DROPDOWN_OPT_GAP))
+        .position(Position::absolute(
+            px(LIST_CONTENT_W - 8.0),
+            px(0.0),
+        ))
+        .anchor(ElementAnchor::TopRight)
+        .children(opts);
 
     stack()
         .key(("settings-dd-block", hover_base))
-        .size((LIST_CONTENT_W.logical_px(), block_h.logical_px()))
+        .size((px(LIST_CONTENT_W), px(block_h)))
         .child(opt_col)
         .into()
 }
@@ -1397,11 +1384,11 @@ fn stepper_row(
                     delta: i32| {
         row()
             .key((key_tag, row_id))
-            .size((22.logical_px(), 22.logical_px()))
+            .size((px(22.0), px(22.0)))
             .align(Align::Center)
             .justify(Justify::Center)
             .fill(if hovered { SURFACE0 } else { CRUST })
-            .border(1.logical_px(), if hovered { MAUVE } else { SURFACE1 })
+            .border(px(1.0), if hovered { MAUVE } else { SURFACE1 })
             .cursor(CursorShape::Pointer)
             .on_hover(Msg::Hover(target))
             .on_leave(Msg::Leave(target))
@@ -1410,33 +1397,33 @@ fn stepper_row(
                 delta,
             })
             .child(
-                Text::new(glyph)
+                text(glyph)
                     .font(font_ui_semibold())
-                    .font_size(11.logical_px())
+                    .font_size(px(11.0))
                     .color(if hovered { MAUVE } else { TEXT }),
             )
     };
 
     let val_box = row()
-        .size((58.logical_px(), 22.logical_px()))
+        .size((px(58.0), px(22.0)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(
-            Text::new(value_label.to_owned())
+            text(value_label.to_owned())
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(TEXT),
         );
 
     let controls = row()
         .size(Size::auto())
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .align(Align::Center)
         .position(Position::absolute(
-            (LIST_CONTENT_W - 8.0).logical_px(),
-            (ROW_H * 0.5).logical_px(),
+            px(LIST_CONTENT_W - 8.0),
+            px(ROW_H * 0.5),
         ))
         .anchor(ElementAnchor::CenterRight)
         .child(step_btn("settings-step-m", "-", minus_target, minus_hovered, -1))

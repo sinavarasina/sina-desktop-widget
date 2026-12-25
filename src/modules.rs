@@ -38,127 +38,108 @@ use crate::widgets::wifi_popup::build_wifi_popup_surface;
 use crate::widgets::zoom_overlay::build_zoom_surface;
 
 pub fn build_surfaces(state: &State) -> Surfaces<Msg> {
-    let mut surfaces = Surfaces::new();
-    if state.config.wallpaper.enabled
-        && let Some(wp) = state.wallpaper_asset
-    {
-        surfaces.push(build_wallpaper_surface(
-            wp,
-            state.config.wallpaper.fit,
-            state.bar_width,
-            state.screen_height,
-        ));
-    }
-    if let Some(sprite) = build_desktop_sprite_surface(state) {
-        surfaces.push(sprite);
-    }
     let bar_memo_dep = (
         state.bar_view_epoch,
         state.bar_width.to_bits(),
         state.caffeine_active,
     );
-    surfaces.push(Surface::memo("bar", &bar_memo_dep, |_| build_main_panel(state)));
-    if let Some(tip) = build_tooltip_surface(state) {
-        surfaces.push(tip);
-    }
-    if let Some(menu) = &state.tray_menu {
-        surfaces.push(build_tray_menu_surface(state, menu));
-    }
-    if state.notifications.is_center_visible() {
-        surfaces.push(build_notification_center_surface(state));
-    }
-    if state.clipboard.is_popup_visible() {
-        surfaces.push(build_clipboard_popup_surface(state));
-    }
-    if state.share_picker.is_selecting_region()
-        && let Some(region_surface) = crate::share_picker::view::build_daemon_region_surface(state)
-    {
-        surfaces.push(region_surface);
-    } else if state.share_picker.is_popup_visible()
-        && let Some(picker_surface) = crate::share_picker::view::build_daemon_popup_surface(state)
-    {
-        surfaces.push(picker_surface);
-    }
-    if state.mpris.is_popup_visible() {
-        surfaces.push(build_mpris_popup_surface(state));
-    }
-    if state.bt_ui.is_popup_visible() {
-        surfaces.push(build_bluetooth_popup_surface(state));
-    }
-    if state.disk_ui.is_popup_visible() {
-        surfaces.push(build_disk_popup_surface(state));
-    }
-    if state.audio_ui.is_popup_visible() {
-        surfaces.push(build_mixer_popup_surface(state));
-    }
-    if state.telemetry_graph.is_popup_visible() {
-        surfaces.push(build_telemetry_popup_surface(state));
-    }
-    if state.wifi_ui.is_popup_visible() {
-        surfaces.push(build_wifi_popup_surface(state));
-    }
-    if state.calendar_open || state.calendar_anim.is_visible() {
-        surfaces.push(build_calendar_tooltip_surface(state));
-    }
-    if state.quick_menu.is_popup_visible() {
-        surfaces.push(build_quick_menu_surface(state));
-    }
-    if state.drun.is_visible() {
-        surfaces.push(build_drun_surface(state));
-    }
     let active_ws = state.active_workspace_key();
-    if state.annotate.should_mount_surface(&active_ws) {
-        surfaces.push(build_annotate_surface(state));
-    }
-    if state.zoom.should_mount_surface()
-        && let Some(zoom_surface) = build_zoom_surface(state)
-    {
-        surfaces.push(zoom_surface);
-    }
-    if state.color_picker.should_mount_surface()
-        && let Some(cp_surface) = build_color_picker_surface(state)
-    {
-        surfaces.push(cp_surface);
-    }
-    if state.screenshot.should_mount_surface()
-        && let Some(ss_surface) = build_screenshot_surface(state)
-    {
-        surfaces.push(ss_surface);
-    }
-    if state.screenshot.has_visible_preview()
-        && let Some(preview_surface) = build_screenshot_preview_surface(state)
-    {
-        surfaces.push(preview_surface);
-    }
-    if state.force_kill.is_visible()
-        && let Some(fk_surface) = build_force_kill_dialog_surface(state)
-    {
-        surfaces.push(fk_surface);
-    }
-    if state.polkit.is_visible()
-        && let Some(pk_surface) = build_polkit_dialog_surface(state)
-    {
-        surfaces.push(pk_surface);
-    }
-    surfaces
+
+    Surfaces::new()
+        .when_some(
+            state.config.wallpaper.enabled.then_some(state.wallpaper_asset).flatten(),
+            |s, wp| {
+                s.surface(build_wallpaper_surface(
+                    wp,
+                    state.config.wallpaper.fit,
+                    state.bar_width,
+                    state.screen_height,
+                ))
+            },
+        )
+        .maybe_surface(build_desktop_sprite_surface(state))
+        .surface(Surface::memo("bar", &bar_memo_dep, |_| build_main_panel(state)))
+        .maybe_surface(build_tooltip_surface(state))
+        .when_some(state.tray_menu.as_ref(), |s, menu| {
+            s.surface(build_tray_menu_surface(state, menu))
+        })
+        .surface_if(state.notifications.is_center_visible(), || {
+            build_notification_center_surface(state)
+        })
+        .surface_if(state.clipboard.is_popup_visible(), || {
+            build_clipboard_popup_surface(state)
+        })
+        .maybe_surface(if state.share_picker.is_selecting_region() {
+            crate::share_picker::view::build_daemon_region_surface(state)
+        } else if state.share_picker.is_popup_visible() {
+            crate::share_picker::view::build_daemon_popup_surface(state)
+        } else {
+            None
+        })
+        .surface_if(state.mpris.is_popup_visible(), || {
+            build_mpris_popup_surface(state)
+        })
+        .surface_if(state.bt_ui.is_popup_visible(), || {
+            build_bluetooth_popup_surface(state)
+        })
+        .surface_if(state.disk_ui.is_popup_visible(), || {
+            build_disk_popup_surface(state)
+        })
+        .surface_if(state.audio_ui.is_popup_visible(), || {
+            build_mixer_popup_surface(state)
+        })
+        .surface_if(state.telemetry_graph.is_popup_visible(), || {
+            build_telemetry_popup_surface(state)
+        })
+        .surface_if(state.wifi_ui.is_popup_visible(), || {
+            build_wifi_popup_surface(state)
+        })
+        .surface_if(state.calendar_open || state.calendar_anim.is_visible(), || {
+            build_calendar_tooltip_surface(state)
+        })
+        .surface_if(state.quick_menu.is_popup_visible(), || {
+            build_quick_menu_surface(state)
+        })
+        .surface_if(state.drun.is_visible(), || build_drun_surface(state))
+        .surface_if(state.annotate.should_mount_surface(&active_ws), || {
+            build_annotate_surface(state)
+        })
+        .when(state.zoom.should_mount_surface(), |s| {
+            s.maybe_surface(build_zoom_surface(state))
+        })
+        .when(state.color_picker.should_mount_surface(), |s| {
+            s.maybe_surface(build_color_picker_surface(state))
+        })
+        .when(state.screenshot.should_mount_surface(), |s| {
+            s.maybe_surface(build_screenshot_surface(state))
+        })
+        .when(state.screenshot.has_visible_preview(), |s| {
+            s.maybe_surface(build_screenshot_preview_surface(state))
+        })
+        .when(state.force_kill.is_visible(), |s| {
+            s.maybe_surface(build_force_kill_dialog_surface(state))
+        })
+        .when(state.polkit.is_visible(), |s| {
+            s.maybe_surface(build_polkit_dialog_surface(state))
+        })
 }
 
-fn build_main_panel(state: &State) -> Surface<Msg> {
+fn build_main_panel(state: &State) -> LayerSurface<Msg> {
     let root = stack()
         .size(Size::fill())
         .child(left::build_left_modules(state))
         .child(
             right::build_right_modules(state)
-                .position(Position::relative_to_parent(100.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(100.0), pct(50.0)))
                 .anchor(ElementAnchor::CenterRight),
         );
 
-    Surface::panel("bar", Output::Primary)
+    LayerSurface::panel("bar", Output::Primary)
         .layer(Layer::Top)
         .inhibit_idle(state.caffeine_active)
         .anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT)
-        .size((state.bar_width.logical_px(), BAR_HEIGHT.logical_px()))
-        .exclusive_zone(BAR_HEIGHT.logical_px())
+        .size((px(state.bar_width), px(BAR_HEIGHT)))
+        .exclusive_zone(px(BAR_HEIGHT))
         .input_mode(InputMode::Selective)
         .keyboard_interactivity(KeyboardInteractivity::None)
         .background(Color::TRANSPARENT)

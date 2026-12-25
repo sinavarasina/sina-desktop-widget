@@ -51,53 +51,45 @@ pub fn build_visualizer(state: &State) -> Option<Element<Msg>> {
     let vu_pl = state.visualizer.vu_peak_left;
     let vu_pr = state.visualizer.vu_peak_right;
 
-    let canvas = Canvas::new(Size::new(width.logical_px(), height.logical_px()), move |p| {
-        match mode {
-            VisualizerMode::Bars => {
-                draw_spectrum_bars(p, width, height, &bands, &band_peaks, palette)
-            }
-            VisualizerMode::Mirror => draw_mirror_bars(p, width, height, &bands, palette),
-            VisualizerMode::Oscilloscope => draw_oscilloscope(p, width, height, &scope, palette),
-            VisualizerMode::StereoVu => draw_stereo_vu(p, width, height, vu_l, vu_r, vu_pl, vu_pr),
-            VisualizerMode::Wave => draw_wave_spectrum(p, width, height, &bands, palette),
-            VisualizerMode::LedLadder => {
-                draw_led_ladder(p, width, height, &bands, &band_peaks, palette)
-            }
-            VisualizerMode::MinimalDots => {
-                draw_minimal_dots(p, width, height, &bands, &band_peaks, palette)
-            }
+    let viz_canvas = canvas(Size::new(px(width), px(height)), move |p| match mode {
+        VisualizerMode::Bars => draw_spectrum_bars(p, width, height, &bands, &band_peaks, palette),
+        VisualizerMode::Mirror => draw_mirror_bars(p, width, height, &bands, palette),
+        VisualizerMode::Oscilloscope => draw_oscilloscope(p, width, height, &scope, palette),
+        VisualizerMode::StereoVu => draw_stereo_vu(p, width, height, vu_l, vu_r, vu_pl, vu_pr),
+        VisualizerMode::Wave => draw_wave_spectrum(p, width, height, &bands, palette),
+        VisualizerMode::LedLadder => draw_led_ladder(p, width, height, &bands, &band_peaks, palette),
+        VisualizerMode::MinimalDots => {
+            draw_minimal_dots(p, width, height, &bands, &band_peaks, palette)
         }
     })
     .cache_key(("bar-viz", mode.id_u8(), palette.id_u8(), seq, width.to_bits()))
     .key("bar-visualizer-canvas");
 
-    let mut body = stack()
+    let body = stack()
         .key("bar-visualizer-body")
-        .size((width.logical_px(), height.logical_px()))
+        .size((px(width), px(height)))
         .opacity(presence)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::VisualizerBar))
         .on_leave(Msg::Leave(HoverTarget::VisualizerBar))
         .on_pointer_down(|ev| Some(Msg::VisualizerPointerDown(ev)))
-        .child(canvas);
-
-    if mode == VisualizerMode::StereoVu {
-        body = body
-            .child(
-                Text::new("L")
+        .child(viz_canvas)
+        .when(mode == VisualizerMode::StereoVu, |b| {
+            b.child(
+                text("L")
                     .font(font_ui_semibold())
-                    .font_size(7.logical_px())
+                    .font_size(px(7.0))
                     .color(OVERLAY0)
-                    .position(Position::absolute(2.logical_px(), 3.logical_px())),
+                    .position(Position::absolute(px(2.0), px(3.0))),
             )
             .child(
-                Text::new("R")
+                text("R")
                     .font(font_ui_semibold())
-                    .font_size(7.logical_px())
+                    .font_size(px(7.0))
                     .color(OVERLAY0)
-                    .position(Position::absolute(2.logical_px(), 13.logical_px())),
-            );
-    }
+                    .position(Position::absolute(px(2.0), px(13.0))),
+            )
+        });
 
     let left_slash = separator(
         "sep-viz-l",
@@ -109,7 +101,7 @@ pub fn build_visualizer(state: &State) -> Option<Element<Msg>> {
     Some(
         row()
             .key("mod-visualizer")
-            .size((Length::Auto, height.logical_px()))
+            .size((Length::Auto, px(height)))
             .align(Align::Center)
             .child(left_slash)
             .child(body)
@@ -136,10 +128,10 @@ fn draw_spectrum_bars(
     // Subtle baseline hairline.
     p.fill_rect(
         Bounds::new(
-            pad_x.logical_px(),
-            (base_y - 0.5).logical_px(),
-            plot_w.logical_px(),
-            1.logical_px(),
+            px(pad_x),
+            px(base_y - 0.5),
+            px(plot_w),
+            px(1.0),
         ),
         SURFACE0.with_opacity(0.75),
     );
@@ -161,10 +153,10 @@ fn draw_spectrum_bars(
         let bh = (bands[i].clamp(0.0, 1.0) * plot_h).max(1.2);
         p.fill_rect(
             Bounds::new(
-                x.logical_px(),
-                (base_y - bh).logical_px(),
-                bar_w.logical_px(),
-                bh.logical_px(),
+                px(x),
+                px(base_y - bh),
+                px(bar_w),
+                px(bh),
             ),
             grad.clone(),
         );
@@ -174,10 +166,10 @@ fn draw_spectrum_bars(
             let py = (base_y - pk * plot_h - 1.5).clamp(pad_t, base_y - 1.5);
             p.fill_rect(
                 Bounds::new(
-                    x.logical_px(),
-                    py.logical_px(),
-                    bar_w.logical_px(),
-                    1.3.logical_px(),
+                    px(x),
+                    px(py),
+                    px(bar_w),
+                    px(1.3),
                 ),
                 peak_col.with_opacity(0.85),
             );
@@ -202,10 +194,10 @@ fn draw_mirror_bars(
     // Subtle center spine.
     p.fill_rect(
         Bounds::new(
-            pad_x.logical_px(),
-            (mid_y - 0.5).logical_px(),
-            plot_w.logical_px(),
-            1.logical_px(),
+            px(pad_x),
+            px(mid_y - 0.5),
+            px(plot_w),
+            px(1.0),
         ),
         SURFACE1.with_opacity(0.6),
     );
@@ -227,10 +219,10 @@ fn draw_mirror_bars(
         let ext = (val.clamp(0.0, 1.0) * half_h).max(1.0);
         p.fill_rect(
             Bounds::new(
-                x.logical_px(),
-                (mid_y - ext).logical_px(),
-                bar_w.logical_px(),
-                (ext * 2.0).logical_px(),
+                px(x),
+                px(mid_y - ext),
+                px(bar_w),
+                px(ext * 2.0),
             ),
             grad.clone(),
         );
@@ -253,9 +245,9 @@ fn draw_oscilloscope(
 
     // Subtle zero-crossing axis.
     let mut axis = PathBuilder::new();
-    axis.move_to(pad_x.logical_px(), mid_y.logical_px())
-        .line_to((w - pad_x).logical_px(), mid_y.logical_px());
-    p.stroke_path(&axis, 0.8.logical_px(), SURFACE0.with_opacity(0.85));
+    axis.move_to(px(pad_x), px(mid_y))
+        .line_to(px(w - pad_x), px(mid_y));
+    p.stroke_path(&axis, px(0.8), SURFACE0.with_opacity(0.85));
 
     let denom = (SCOPE_POINTS - 1) as f32;
     let x_of = |i: usize| pad_x + (i as f32 / denom) * plot_w;
@@ -263,21 +255,21 @@ fn draw_oscilloscope(
 
     // Translucent ribbon fill back to center line.
     let mut fill_pb = PathBuilder::new();
-    fill_pb.move_to(x_of(0).logical_px(), mid_y.logical_px());
+    fill_pb.move_to(px(x_of(0)), px(mid_y));
     for (i, &v) in scope.iter().enumerate() {
-        fill_pb.line_to(x_of(i).logical_px(), y_of(v).logical_px());
+        fill_pb.line_to(px(x_of(i)), px(y_of(v)));
     }
     fill_pb
-        .line_to(x_of(SCOPE_POINTS - 1).logical_px(), mid_y.logical_px())
+        .line_to(px(x_of(SCOPE_POINTS - 1)), px(mid_y))
         .close();
     p.fill_path(&fill_pb, mid.with_opacity(0.18));
 
     let mut line_pb = PathBuilder::new();
-    line_pb.move_to(x_of(0).logical_px(), y_of(scope[0]).logical_px());
+    line_pb.move_to(px(x_of(0)), px(y_of(scope[0])));
     for (i, &v) in scope.iter().enumerate().skip(1) {
-        line_pb.line_to(x_of(i).logical_px(), y_of(v).logical_px());
+        line_pb.line_to(px(x_of(i)), px(y_of(v)));
     }
-    p.stroke_path(&line_pb, 1.5.logical_px(), mid);
+    p.stroke_path(&line_pb, px(1.5), mid);
 }
 
 fn draw_stereo_vu(
@@ -324,7 +316,7 @@ fn draw_stereo_vu(
                 SURFACE0.with_opacity(0.7)
             };
             p.fill_rect(
-                Bounds::new(x.logical_px(), y.logical_px(), seg_w.logical_px(), bar_h.logical_px()),
+                Bounds::new(px(x), px(y), px(seg_w), px(bar_h)),
                 col,
             );
         }
@@ -354,22 +346,22 @@ fn draw_wave_spectrum(
     let y_of = |v: f32| base_y - v.clamp(0.0, 1.0) * plot_h;
 
     let mut fill_pb = PathBuilder::new();
-    fill_pb.move_to(x_of(0).logical_px(), base_y.logical_px());
+    fill_pb.move_to(px(x_of(0)), px(base_y));
     for (i, &v) in bands.iter().enumerate() {
-        fill_pb.line_to(x_of(i).logical_px(), y_of(v).logical_px());
+        fill_pb.line_to(px(x_of(i)), px(y_of(v)));
     }
     fill_pb
-        .line_to(x_of(VIZ_BANDS - 1).logical_px(), base_y.logical_px())
+        .line_to(px(x_of(VIZ_BANDS - 1)), px(base_y))
         .close();
     let grad = LinearGradient::vertical(mid.with_opacity(0.45), low.with_opacity(0.06));
     p.fill_path(&fill_pb, grad);
 
     let mut line_pb = PathBuilder::new();
-    line_pb.move_to(x_of(0).logical_px(), y_of(bands[0]).logical_px());
+    line_pb.move_to(px(x_of(0)), px(y_of(bands[0])));
     for (i, &v) in bands.iter().enumerate().skip(1) {
-        line_pb.line_to(x_of(i).logical_px(), y_of(v).logical_px());
+        line_pb.line_to(px(x_of(i)), px(y_of(v)));
     }
-    p.stroke_path(&line_pb, 1.5.logical_px(), mid);
+    p.stroke_path(&line_pb, px(1.5), mid);
 }
 
 /// Hardware/DAW-style segmented 2px sharp LED ladder (`BLUE` -> `MAUVE` -> `PEACH` + `TEXT` peak cap).
@@ -425,7 +417,7 @@ fn draw_led_ladder(
                 SURFACE0.with_opacity(0.35)
             };
             p.fill_rect(
-                Bounds::new(x.logical_px(), y.logical_px(), bar_w.logical_px(), cell_h.logical_px()),
+                Bounds::new(px(x), px(y), px(bar_w), px(cell_h)),
                 col,
             );
         }
@@ -459,10 +451,10 @@ fn draw_minimal_dots(
         // Subtle vertical guide stem.
         p.fill_rect(
             Bounds::new(
-                center_x.logical_px(),
-                pad_y.logical_px(),
-                1.logical_px(),
-                plot_h.logical_px(),
+                px(center_x),
+                px(pad_y),
+                px(1.0),
+                px(plot_h),
             ),
             SURFACE0.with_opacity(0.55),
         );
@@ -473,10 +465,10 @@ fn draw_minimal_dots(
             let stem_col = if val > 0.72 { high } else if val > 0.35 { mid } else { low };
             p.fill_rect(
                 Bounds::new(
-                    center_x.logical_px(),
-                    (base_y - lh).logical_px(),
-                    1.logical_px(),
-                    lh.logical_px(),
+                    px(center_x),
+                    px(base_y - lh),
+                    px(1.0),
+                    px(lh),
                 ),
                 stem_col.with_opacity(0.7),
             );
@@ -493,10 +485,10 @@ fn draw_minimal_dots(
         };
         p.fill_rect(
             Bounds::new(
-                x.logical_px(),
-                py.logical_px(),
-                bar_w.logical_px(),
-                2.logical_px(),
+                px(x),
+                px(py),
+                px(bar_w),
+                px(2.0),
             ),
             cap_col,
         );

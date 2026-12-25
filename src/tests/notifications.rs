@@ -66,8 +66,8 @@ fn incoming_notification_scrolls_right_to_left_and_respects_dnd() {
 
     // Right-click cycles Normal -> No Sound (Silent) -> DND.
     let right_click = PointerEvent {
-        position: Point::new(350.logical_px(), 12.logical_px()),
-        local_position: Point::new(10.logical_px(), 12.logical_px()),
+        position: Point::new(px(350.0), px(12.0)),
+        local_position: Point::new(px(10.0), px(12.0)),
         button: Some(MouseButton::Right),
         modifiers: Modifiers::empty(),
     };
@@ -118,8 +118,8 @@ fn notification_center_opens_on_left_click_closes_on_outside_or_esc_and_bounds_r
 
     // Left-click bar pill opens overlay notification center and animates it open.
     rt.enqueue(Msg::NotifBarPointerDown(PointerEvent {
-        position: Point::new(350.logical_px(), 12.logical_px()),
-        local_position: Point::new(10.logical_px(), 12.logical_px()),
+        position: Point::new(px(350.0), px(12.0)),
+        local_position: Point::new(px(10.0), px(12.0)),
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
     }));
@@ -143,8 +143,8 @@ fn notification_center_opens_on_left_click_closes_on_outside_or_esc_and_bounds_r
     rt.enqueue(Msg::NotifCenterCardPointerDown {
         id: newest_id,
         ev: PointerEvent {
-            position: Point::new(100.logical_px(), 80.logical_px()),
-            local_position: Point::new(80.logical_px(), 20.logical_px()),
+            position: Point::new(px(100.0), px(80.0)),
+            local_position: Point::new(px(80.0), px(20.0)),
             button: Some(MouseButton::Left),
             modifiers: Modifiers::empty(),
         },
@@ -160,8 +160,8 @@ fn notification_center_opens_on_left_click_closes_on_outside_or_esc_and_bounds_r
     rt.enqueue(Msg::NotifCenterCardPointerDown {
         id: next_id,
         ev: PointerEvent {
-            position: Point::new(100.logical_px(), 80.logical_px()),
-            local_position: Point::new(80.logical_px(), 20.logical_px()),
+            position: Point::new(px(100.0), px(80.0)),
+            local_position: Point::new(px(80.0), px(20.0)),
             button: Some(MouseButton::Right),
             modifiers: Modifiers::empty(),
         },
@@ -252,8 +252,8 @@ fn notification_center_shows_multi_actions_with_variable_height_and_horizontal_s
 
     // Open Notification Center and render both variable-height cards.
     rt.enqueue(Msg::NotifBarPointerDown(PointerEvent {
-        position: Point::new(400.logical_px(), 12.logical_px()),
-        local_position: Point::new(8.logical_px(), 12.logical_px()),
+        position: Point::new(px(400.0), px(12.0)),
+        local_position: Point::new(px(8.0), px(12.0)),
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
     }));
@@ -268,10 +268,10 @@ fn notification_center_shows_multi_actions_with_variable_height_and_horizontal_s
     rt.enqueue(Msg::NotifActionScroll {
         id: 202,
         sc: ScrollEvent {
-            position: Point::new(100.logical_px(), 110.logical_px()),
+            position: Point::new(px(100.0), px(110.0)),
             local_position: Point::ZERO,
-            delta_x: 0.logical_px(),
-            delta_y: 1.logical_px(),
+            delta_x: px(0.0),
+            delta_y: px(1.0),
             discrete_x: 0,
             discrete_y: 1,
             modifiers: Modifiers::empty(),
@@ -496,8 +496,8 @@ fn xdg_sound_theme_engine_tracks_transitions_cooldowns_and_dnd() {
     let scroll_up = ScrollEvent {
         position: Point::ZERO,
         local_position: Point::ZERO,
-        delta_x: 0.logical_px(),
-        delta_y: (-15.0).logical_px(),
+        delta_x: px(0.0),
+        delta_y: px(-15.0),
         discrete_x: 0,
         discrete_y: -1,
         modifiers: Modifiers::empty(),

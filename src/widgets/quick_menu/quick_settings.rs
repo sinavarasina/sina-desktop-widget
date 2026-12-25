@@ -267,21 +267,20 @@ pub fn build_quick_settings_card(state: &State) -> Element<Msg> {
     let deck = build_tile_deck(state, &tiles, content_w, scroll_x);
     let brightness = build_brightness_bar(state);
 
-    let mut inner = column()
+    column()
         .key("quick-settings-card")
-        .size((QUICK_MENU_WIDTH.logical_px(), panel_h.logical_px()))
+        .size((px(QUICK_MENU_WIDTH), px(panel_h)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
-        .padding(CARD_PAD.logical_px())
-        .gap(SECTION_GAP.logical_px())
+        .border(px(1.0), SURFACE1)
+        .padding(px(CARD_PAD))
+        .gap(px(SECTION_GAP))
         .child(header)
-        .child(deck);
-
-    if has_scroll {
-        inner = inner.child(build_scroll_track(content_w, scroll_x, max_scroll));
-    }
-
-    inner.child(brightness).into()
+        .child(deck)
+        .child_if(has_scroll, || {
+            build_scroll_track(content_w, scroll_x, max_scroll)
+        })
+        .child(brightness)
+        .into()
 }
 
 fn build_header(state: &State, scroll_x: f32, max_scroll: f32) -> Element<Msg> {
@@ -292,17 +291,13 @@ fn build_header(state: &State, scroll_x: f32, max_scroll: f32) -> Element<Msg> {
 
     let left = row()
         .size(Size::auto())
-        .gap(6.logical_px())
+        .gap(px(6.0))
         .align(Align::Center)
+        .child(container().size((px(2.0), px(12.0))).fill(MAUVE))
         .child(
-            Container::new()
-                .size((2.logical_px(), 12.logical_px()))
-                .fill(MAUVE),
-        )
-        .child(
-            Text::new("QUICK SETTINGS")
+            text("QUICK SETTINGS")
                 .font(font_ui_bold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(TEXT),
         );
 
@@ -321,33 +316,31 @@ fn build_header(state: &State, scroll_x: f32, max_scroll: f32) -> Element<Msg> {
         };
         let border = if enabled && hovered { MAUVE } else { SURFACE1 };
         let bg = if enabled && hovered { SURFACE0 } else { MANTLE };
-        let mut b = row()
+        row()
             .key(key)
-            .size((18.logical_px(), 18.logical_px()))
+            .size((px(18.0), px(18.0)))
             .align(Align::Center)
             .justify(Justify::Center)
             .fill(bg)
-            .border(1.logical_px(), border)
+            .border(px(1.0), border)
             .child(
-                Text::new(glyph)
+                text(glyph)
                     .font(font_ui())
-                    .font_size(9.logical_px())
+                    .font_size(px(9.0))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(fg),
-            );
-        if enabled {
-            b = b
-                .cursor(CursorShape::Pointer)
-                .on_hover(Msg::Hover(target))
-                .on_leave(Msg::Leave(target))
-                .on_click(Msg::QsPageStep(delta));
-        }
-        b
+            )
+            .when(enabled, |b| {
+                b.cursor(CursorShape::Pointer)
+                    .on_hover(Msg::Hover(target))
+                    .on_leave(Msg::Leave(target))
+                    .on_click(Msg::QsPageStep(delta))
+            })
     };
 
     let controls = row()
         .size(Size::auto())
-        .gap(4.logical_px())
+        .gap(px(4.0))
         .align(Align::Center)
         .child(nav_btn(
             "qs-scroll-prev",
@@ -367,7 +360,7 @@ fn build_header(state: &State, scroll_x: f32, max_scroll: f32) -> Element<Msg> {
         ));
 
     row()
-        .size((QS_VIEWPORT_W.logical_px(), HEADER_H.logical_px()))
+        .size((px(QS_VIEWPORT_W), px(HEADER_H)))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
         .child(left)
@@ -381,28 +374,26 @@ fn build_tile_deck(
     content_w: f32,
     scroll_x: f32,
 ) -> Element<Msg> {
-    let mut strip = row()
+    let strip = row()
         .key("qs-tile-strip")
-        .position(Position::absolute((-scroll_x).logical_px(), 0.logical_px()))
-        .size((content_w.logical_px(), DECK_H.logical_px()))
-        .gap(TILE_GAP_X.logical_px())
-        .align(Align::Start);
-
-    for (col_idx, chunk) in tiles.chunks(DECK_ROWS).enumerate() {
-        let mut col = column()
-            .key(("qs-tile-col", col_idx))
-            .size((TILE_W.logical_px(), DECK_H.logical_px()))
-            .gap(TILE_GAP_Y.logical_px());
-        for (row_offset, spec) in chunk.iter().enumerate() {
-            let idx = col_idx * DECK_ROWS + row_offset;
-            col = col.child(build_tile(state, idx, spec));
-        }
-        strip = strip.child(col);
-    }
+        .position(Position::absolute(px(-scroll_x), px(0.0)))
+        .size((px(content_w), px(DECK_H)))
+        .gap(px(TILE_GAP_X))
+        .align(Align::Start)
+        .children(tiles.chunks(DECK_ROWS).enumerate().map(|(col_idx, chunk)| {
+            column()
+                .key(("qs-tile-col", col_idx))
+                .size((px(TILE_W), px(DECK_H)))
+                .gap(px(TILE_GAP_Y))
+                .children(chunk.iter().enumerate().map(move |(row_offset, spec)| {
+                    let idx = col_idx * DECK_ROWS + row_offset;
+                    build_tile(state, idx, spec)
+                }))
+        }));
 
     stack()
         .key("qs-tile-viewport")
-        .size((QS_VIEWPORT_W.logical_px(), DECK_H.logical_px()))
+        .size((px(QS_VIEWPORT_W), px(DECK_H)))
         .clip(true)
         .on_scroll(|sc| Some(Msg::QsScrollX(sc)))
         .child(strip)
@@ -437,70 +428,70 @@ fn build_tile(state: &State, idx: usize, spec: &QsTileSpec) -> Element<Msg> {
     let status_col = if active { accent } else { OVERLAY0 };
 
     let icon_badge = row()
-        .size((26.logical_px(), 26.logical_px()))
+        .size((px(26.0), px(26.0)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(icon_bg)
-        .border(1.logical_px(), icon_border)
+        .border(px(1.0), icon_border)
         .child(
-            Text::new(spec.icon)
+            text(spec.icon)
                 .font(font_ui())
-                .font_size(11.5.logical_px())
+                .font_size(px(11.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(icon_fg),
         );
 
     let labels = column()
-        .size((72.logical_px(), Length::Auto))
-        .gap(1.logical_px())
+        .size((px(72.0), Length::Auto))
+        .gap(px(1.0))
         .child(
-            Text::new(spec.title)
+            text(spec.title)
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(title_col)
                 .ellipsis()
                 .max_lines(1),
         )
         .child(
-            Text::new(spec.status.clone())
+            text(spec.status.clone())
                 .font(font_ui())
-                .font_size(8.5.logical_px())
+                .font_size(px(8.5))
                 .color(status_col)
                 .ellipsis()
                 .max_lines(1),
         );
 
-    let mut tile = row()
+    row()
         .key(("qs-tile", idx))
-        .size((TILE_W.logical_px(), TILE_H.logical_px()))
+        .size((px(TILE_W), px(TILE_H)))
         .fill(bg)
         .border_sides(BorderSides::per_side(
-            Border::new(1.logical_px(), border_col),
-            Border::new(1.logical_px(), border_col),
-            Border::new(1.logical_px(), border_col),
-            Border::new(2.logical_px(), left_bar),
+            Border::new(px(1.0), border_col),
+            Border::new(px(1.0), border_col),
+            Border::new(px(1.0), border_col),
+            Border::new(px(2.0), left_bar),
         ))
-        .padding((0.logical_px(), 7.logical_px()))
-        .gap(7.logical_px())
+        .padding((px(0.0), px(7.0)))
+        .gap(px(7.0))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .child(icon_badge)
-        .child(labels);
-
-    if let Some(right_msg) = spec.right_msg.clone() {
-        let left_msg = spec.msg.clone();
-        tile = tile.on_pointer_down(move |ev| match ev.button {
-            Some(MouseButton::Left) => Some(left_msg.clone()),
-            Some(MouseButton::Right) => Some(right_msg.clone()),
-            _ => None,
-        });
-    } else {
-        tile = tile.on_click(spec.msg.clone());
-    }
-
-    tile.into()
+        .child(labels)
+        .apply(|tile| {
+            if let Some(right_msg) = spec.right_msg.clone() {
+                let left_msg = spec.msg.clone();
+                tile.on_pointer_down(move |ev| match ev.button {
+                    Some(MouseButton::Left) => Some(left_msg.clone()),
+                    Some(MouseButton::Right) => Some(right_msg.clone()),
+                    _ => None,
+                })
+            } else {
+                tile.on_click(spec.msg.clone())
+            }
+        })
+        .into()
 }
 
 fn build_scroll_track(content_w: f32, scroll_x: f32, max_scroll: f32) -> Element<Msg> {
@@ -514,12 +505,12 @@ fn build_scroll_track(content_w: f32, scroll_x: f32, max_scroll: f32) -> Element
 
     stack()
         .key("qs-scroll-track")
-        .size((QS_VIEWPORT_W.logical_px(), SCROLL_TRACK_H.logical_px()))
+        .size((px(QS_VIEWPORT_W), px(SCROLL_TRACK_H)))
         .fill(MANTLE)
         .child(
-            Container::new()
-                .position(Position::absolute(thumb_x.logical_px(), 0.logical_px()))
-                .size((thumb_w.logical_px(), SCROLL_TRACK_H.logical_px()))
+            container()
+                .position(Position::absolute(px(thumb_x), px(0.0)))
+                .size((px(thumb_w), px(SCROLL_TRACK_H)))
                 .fill(MAUVE),
         )
         .into()
@@ -528,20 +519,23 @@ fn build_scroll_track(content_w: f32, scroll_x: f32, max_scroll: f32) -> Element
 fn build_brightness_bar(state: &State) -> Element<Msg> {
     let target_info = active_brightness_target(state);
     let available = target_info.is_some();
-    let dragging = matches!(state.active_drag, Some(ActiveSliderDrag::QsBrightness { .. }));
+    let dragging = matches!(
+        state.active_drag,
+        Some(ActiveSliderDrag::QsBrightness { .. })
+    );
     let bar_hovered = state.hovered == HoverTarget::QsBrightnessBar || dragging;
     let btn_hovered = state.hovered == HoverTarget::QsBrightnessTarget;
 
-    let (pct, label, multi_target) = match target_info {
+    let (brightness_pct, label, multi_target) = match target_info {
         Some((info, total)) => (info.percent(), info.short_label(total), total > 1),
         None => (0.0, String::from("No display backlight"), false),
     };
-    let ratio = (pct / 100.0).clamp(0.0, 1.0);
+    let ratio = (brightness_pct / 100.0).clamp(0.0, 1.0);
     let fill_w = (QS_BRIGHTNESS_TRACK_W * ratio).clamp(0.0, QS_BRIGHTNESS_TRACK_W);
 
-    let mut target_btn = row()
+    let target_btn = row()
         .key("qs-brightness-target")
-        .size((BRIGHTNESS_BTN_W.logical_px(), BRIGHTNESS_ROW_H.logical_px()))
+        .size((px(BRIGHTNESS_BTN_W), px(BRIGHTNESS_ROW_H)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(if multi_target && btn_hovered {
@@ -550,7 +544,7 @@ fn build_brightness_bar(state: &State) -> Element<Msg> {
             MANTLE
         })
         .border(
-            1.logical_px(),
+            px(1.0),
             if multi_target && btn_hovered {
                 PEACH
             } else {
@@ -558,19 +552,18 @@ fn build_brightness_bar(state: &State) -> Element<Msg> {
             },
         )
         .child(
-            Text::new("\u{f185}")
+            text("\u{f185}")
                 .font(font_ui())
-                .font_size(12.logical_px())
+                .font_size(px(12.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if available { PEACH } else { OVERLAY0 }),
-        );
-    if multi_target {
-        target_btn = target_btn
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(HoverTarget::QsBrightnessTarget))
-            .on_leave(Msg::Leave(HoverTarget::QsBrightnessTarget))
-            .on_click(Msg::QsBrightnessCycleTarget);
-    }
+        )
+        .when(multi_target, |b| {
+            b.cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(HoverTarget::QsBrightnessTarget))
+                .on_leave(Msg::Leave(HoverTarget::QsBrightnessTarget))
+                .on_click(Msg::QsBrightnessCycleTarget)
+        });
 
     let track_border = if available && bar_hovered {
         PEACH
@@ -579,94 +572,80 @@ fn build_brightness_bar(state: &State) -> Element<Msg> {
     };
     let fill_tint = Color::rgba(250, 179, 135, if bar_hovered { 48 } else { 32 });
 
-    let mut track = stack()
+    let track = stack()
         .key("qs-brightness-track")
-        .size((
-            QS_BRIGHTNESS_TRACK_W.logical_px(),
-            BRIGHTNESS_ROW_H.logical_px(),
-        ))
+        .size((px(QS_BRIGHTNESS_TRACK_W), px(BRIGHTNESS_ROW_H)))
         .fill(MANTLE)
-        .border(1.logical_px(), track_border)
-        .clip(true);
-
-    if available && fill_w > 0.5 {
-        track = track
-            .child(
-                Container::new()
-                    .position(Position::absolute(0.logical_px(), 0.logical_px()))
-                    .size((fill_w.logical_px(), BRIGHTNESS_ROW_H.logical_px()))
+        .border(px(1.0), track_border)
+        .clip(true)
+        .when(available && fill_w > 0.5, |t| {
+            t.child(
+                container()
+                    .position(Position::absolute(px(0.0), px(0.0)))
+                    .size((px(fill_w), px(BRIGHTNESS_ROW_H)))
                     .fill(fill_tint)
                     .input_enabled(false),
             )
             .child(
-                Container::new()
-                    .position(Position::absolute(
-                        0.logical_px(),
-                        (BRIGHTNESS_ROW_H - 3.0).logical_px(),
-                    ))
-                    .size((fill_w.logical_px(), 3.logical_px()))
+                container()
+                    .position(Position::absolute(px(0.0), px(BRIGHTNESS_ROW_H - 3.0)))
+                    .size((px(fill_w), px(3.0)))
                     .fill(PEACH)
                     .input_enabled(false),
             )
             .child(
-                Container::new()
-                    .position(Position::absolute(
-                        (fill_w - 2.0).max(0.0).logical_px(),
-                        0.logical_px(),
-                    ))
-                    .size((2.logical_px(), BRIGHTNESS_ROW_H.logical_px()))
+                container()
+                    .position(Position::absolute(px((fill_w - 2.0).max(0.0)), px(0.0)))
+                    .size((px(2.0), px(BRIGHTNESS_ROW_H)))
                     .fill(PEACH)
                     .input_enabled(false),
-            );
-    }
-
-    track = track.child(
-        row()
-            .size(Size::fill())
-            .padding((0.logical_px(), 10.logical_px()))
-            .align(Align::Center)
-            .input_enabled(false)
-            .child(
-                Text::new(label)
-                    .font(font_ui_semibold())
-                    .font_size(9.5.logical_px())
-                    .color(if available { TEXT } else { OVERLAY0 })
-                    .ellipsis()
-                    .max_lines(1),
-            ),
-    );
-
-    if available {
-        track = track
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(HoverTarget::QsBrightnessBar))
-            .on_leave(Msg::Leave(HoverTarget::QsBrightnessBar))
-            .on_pointer_down(|ev| Some(Msg::QsBrightnessPointerDown(ev)))
-            .on_scroll(|sc| Some(Msg::QsBrightnessScroll(sc)));
-    }
+            )
+        })
+        .child(
+            row()
+                .size(Size::fill())
+                .padding((px(0.0), px(10.0)))
+                .align(Align::Center)
+                .input_enabled(false)
+                .child(
+                    text(label)
+                        .font(font_ui_semibold())
+                        .font_size(px(9.5))
+                        .color(if available { TEXT } else { OVERLAY0 })
+                        .ellipsis()
+                        .max_lines(1),
+                ),
+        )
+        .when(available, |t| {
+            t.cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(HoverTarget::QsBrightnessBar))
+                .on_leave(Msg::Leave(HoverTarget::QsBrightnessBar))
+                .on_pointer_down(|ev| Some(Msg::QsBrightnessPointerDown(ev)))
+                .on_scroll(|sc| Some(Msg::QsBrightnessScroll(sc)))
+        });
 
     let readout = row()
         .key("qs-brightness-readout")
-        .size((BRIGHTNESS_VAL_W.logical_px(), BRIGHTNESS_ROW_H.logical_px()))
+        .size((px(BRIGHTNESS_VAL_W), px(BRIGHTNESS_ROW_H)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(MANTLE)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(
-            Text::new(if available {
-                format!("{}%", pct.round() as u32)
+            text(if available {
+                format!("{}%", brightness_pct.round() as u32)
             } else {
                 String::from("--")
             })
             .font(font_ui_bold())
-            .font_size(9.5.logical_px())
+            .font_size(px(9.5))
             .color(if available { PEACH } else { OVERLAY0 }),
         );
 
     row()
         .key("qs-brightness-row")
-        .size((QS_VIEWPORT_W.logical_px(), BRIGHTNESS_ROW_H.logical_px()))
-        .gap(BRIGHTNESS_GAP.logical_px())
+        .size((px(QS_VIEWPORT_W), px(BRIGHTNESS_ROW_H)))
+        .gap(px(BRIGHTNESS_GAP))
         .align(Align::Center)
         .child(target_btn)
         .child(track)

@@ -29,61 +29,59 @@ pub fn metric_module(cfg: MetricModuleConfig) -> Element<Msg> {
     };
     let fg = if dim_inactive { SUBTEXT0 } else { TEXT };
 
-    let mut lines_col = column().size(Size::auto()).align(Align::Start);
-    for line in cfg.metric.lines {
-        lines_col = lines_col.child(metric_row(line, fg));
-    }
+    let lines_col = column()
+        .size(Size::auto())
+        .align(Align::Start)
+        .children(cfg.metric.lines.into_iter().map(|line| metric_row(line, fg)));
 
     let container_size = match cfg.fixed_width {
-        Some(w) => Size::new(w.logical_px(), BAR_HEIGHT.logical_px()),
-        None => Size::new(Length::Auto, BAR_HEIGHT.logical_px()),
+        Some(w) => Size::new(px(w), px(BAR_HEIGHT)),
+        None => Size::new(Length::Auto, px(BAR_HEIGHT)),
     };
 
-    let mut cell = row()
+    row()
         .key(cfg.key)
         .size(container_size)
         .fill(bg)
-        .padding((0.logical_px(), MODULE_PAD_H.logical_px()))
+        .padding((px(0.0), px(MODULE_PAD_H)))
         .align(Align::Center)
         .on_hover(Msg::Hover(cfg.target))
         .on_leave(Msg::Leave(cfg.target))
-        .child(lines_col);
-
-    if let Some(cb) = cfg.on_pointer_down {
-        cell = cell
-            .cursor(CursorShape::Pointer)
-            .on_pointer_down(move |ev| Some(cb(ev)));
-    }
-    if let Some(sc) = cfg.on_scroll {
-        cell = cell.on_scroll(move |ev| Some(sc(ev)));
-    }
-    cell.into()
+        .child(lines_col)
+        .when_some(cfg.on_pointer_down, |cell, cb| {
+            cell.cursor(CursorShape::Pointer)
+                .on_pointer_down(move |ev| Some(cb(ev)))
+        })
+        .when_some(cfg.on_scroll, |cell, sc| {
+            cell.on_scroll(move |ev| Some(sc(ev)))
+        })
+        .into()
 }
 
 /// Renders one icon + value row, drawing the strike-through across the row itself when the
 /// line is muted so only that row's state is struck (output and input stay independent).
 fn metric_row(line: MetricLine, fg: Color) -> Element<Msg> {
     let icon_cell = stack()
-        .size((METRIC_ICON_WIDTH.logical_px(), 10.logical_px()))
+        .size((px(METRIC_ICON_WIDTH), px(10.0)))
         .child(
-            Text::new(line.icon)
+            text(line.icon)
                 .font(font_ui_semibold())
-                .font_size(8.logical_px())
+                .font_size(px(8.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(fg)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         );
 
-    let value_el = Text::new(line.text)
+    let value_el = text(line.text)
         .font(font_ui_semibold())
-        .font_size(8.logical_px())
+        .font_size(px(8.0))
         .line_height(1.1)
         .color(fg);
 
     let content = row()
-        .size((Length::Auto, 10.logical_px()))
-        .gap(METRIC_ICON_GAP.logical_px())
+        .size((Length::Auto, px(10.0)))
+        .gap(px(METRIC_ICON_GAP))
         .align(Align::Center)
         .child(icon_cell)
         .child(value_el);
@@ -93,13 +91,13 @@ fn metric_row(line: MetricLine, fg: Color) -> Element<Msg> {
     }
 
     stack()
-        .size((Length::Auto, 10.logical_px()))
+        .size((Length::Auto, px(10.0)))
         .child(content)
         .child(
-            Container::new()
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+            container()
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center)
-                .size((92.percent(), 1.logical_px()))
+                .size((pct(92.0), px(1.0)))
                 .fill(SUBTEXT0),
         )
         .into()

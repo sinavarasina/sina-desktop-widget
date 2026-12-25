@@ -16,7 +16,7 @@ use slots::{COUNT_PILL_W, build_hidden_count_pill, build_results_section};
 const RUNNER_PILL_W: f32 = 28.0;
 const INPUT_PAD_X: f32 = 6.0;
 
-pub fn build_drun_surface(state: &State) -> Surface<Msg> {
+pub fn build_drun_surface(state: &State) -> LayerSurface<Msg> {
     let ease = state.drun.progress();
     let animated_h = (BAR_HEIGHT * ease).max(1.0);
 
@@ -50,7 +50,7 @@ pub fn build_drun_surface(state: &State) -> Surface<Msg> {
 
     let strip = row()
         .key("drun-strip-row")
-        .size((state.bar_width.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(state.bar_width), px(BAR_HEIGHT)))
         .align(Align::Center)
         .on_scroll(|sc| Some(Msg::DrunScroll(sc)))
         .child(runner_pill)
@@ -74,10 +74,10 @@ pub fn build_drun_surface(state: &State) -> Surface<Msg> {
     let animated_strip = stack()
         .key("drun-strip-clip")
         .position(Position::absolute(
-            0.logical_px(),
-            POPUP_TOP_MARGIN.logical_px(),
+            px(0.0),
+            px(POPUP_TOP_MARGIN),
         ))
-        .size((state.bar_width.logical_px(), animated_h.logical_px()))
+        .size((px(state.bar_width), px(animated_h)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(strip);
@@ -92,7 +92,7 @@ pub fn build_drun_surface(state: &State) -> Surface<Msg> {
         .from_text_input(&state.drun.input)
         .cursor_rect(state.drun.ime_cursor_rect(state.bar_width));
 
-    Surface::floating("bar-drun", Output::Primary)
+    LayerSurface::floating("bar-drun", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -110,15 +110,15 @@ pub fn build_drun_surface(state: &State) -> Surface<Msg> {
 fn build_runner_pill() -> Element<Msg> {
     stack()
         .key("drun-runner-pill")
-        .size((RUNNER_PILL_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(RUNNER_PILL_W), px(BAR_HEIGHT)))
         .fill(CRUST)
         .child(
-            Text::new(">_")
+            text(">_")
                 .font(font_ui_semibold())
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(MAUVE)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         )
         .into()
@@ -132,47 +132,47 @@ fn build_input_field(state: &State, input_w: f32) -> Element<Msg> {
     let cursor_draw_x = (state.drun.cursor_x - pan_x).clamp(0.0, inner_w - 2.0);
 
     let text_el: Element<Msg> = if has_text {
-        Text::new(display)
+        text(display)
             .font(font_ui())
-            .font_size(11.5.logical_px())
+            .font_size(px(11.5))
             .line_height(1.2)
             .color(TEXT)
             .position(
-                Position::relative_to_parent(0.percent(), 50.percent())
-                    .with_offset((-pan_x).logical_px(), 0.logical_px()),
+                Position::relative_to_parent(pct(0.0), pct(50.0))
+                    .with_offset(px(-pan_x), px(0.0)),
             )
             .anchor(ElementAnchor::CenterLeft)
             .into()
     } else {
-        Text::new("Search apps...")
+        text("Search apps...")
             .font(font_ui())
-            .font_size(11.logical_px())
+            .font_size(px(11.0))
             .line_height(1.2)
             .color(OVERLAY0)
-            .position(Position::relative_to_parent(0.percent(), 50.percent()))
+            .position(Position::relative_to_parent(pct(0.0), pct(50.0)))
             .anchor(ElementAnchor::CenterLeft)
             .into()
     };
 
-    let cursor_el = Container::new()
-        .size((1.5.logical_px(), 13.logical_px()))
+    let cursor_el = container()
+        .size((px(1.5), px(13.0)))
         .fill(MAUVE)
         .position(
-            Position::relative_to_parent(0.percent(), 50.percent())
-                .with_offset(cursor_draw_x.logical_px(), 0.logical_px()),
+            Position::relative_to_parent(pct(0.0), pct(50.0))
+                .with_offset(px(cursor_draw_x), px(0.0)),
         )
         .anchor(ElementAnchor::CenterLeft);
 
     stack()
         .key("drun-input-field")
-        .size((input_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(input_w), px(BAR_HEIGHT)))
         .fill(MANTLE)
         .cursor(CursorShape::Text)
         .child(
             stack()
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center)
-                .size((inner_w.logical_px(), BAR_HEIGHT.logical_px()))
+                .size((px(inner_w), px(BAR_HEIGHT)))
                 .clip(true)
                 .child(text_el)
                 .child(cursor_el),

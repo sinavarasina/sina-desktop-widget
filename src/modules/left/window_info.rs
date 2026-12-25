@@ -36,25 +36,22 @@ pub fn build_window_info(state: &State) -> Element<Msg> {
         OVERLAY0
     };
     let cat_line = stack()
-        .size((cat_w.logical_px(), ROW_HEIGHT.logical_px()))
-        .position(Position::absolute(
-            TOP_SLANT_INDENT.logical_px(),
-            1.logical_px(),
-        ))
+        .size((px(cat_w), px(ROW_HEIGHT)))
+        .position(Position::absolute(px(TOP_SLANT_INDENT), px(1.0)))
         .clip(true)
         .child(
-            Text::new(state.window_info.category.clone())
+            text(state.window_info.category.clone())
                 .font(font_ui_semibold())
-                .font_size(8.0.logical_px())
+                .font_size(px(8.0))
                 .line_height(1.0)
                 .color(cat_color)
-                .position(Position::relative_to_parent(0.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(0.0), pct(50.0)))
                 .anchor(ElementAnchor::CenterLeft),
         );
 
     let info_line = stack()
-        .size((info_w.logical_px(), ROW_HEIGHT.logical_px()))
-        .position(Position::absolute(0.logical_px(), 12.logical_px()))
+        .size((px(info_w), px(ROW_HEIGHT)))
+        .position(Position::absolute(px(0.0), px(12.0)))
         .child(build_reel_slot(
             "win-info-reel",
             info_w,
@@ -71,14 +68,14 @@ pub fn build_window_info(state: &State) -> Element<Msg> {
 
     let body = stack()
         .key("mod-window-info-body")
-        .size((body_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(body_w), px(BAR_HEIGHT)))
         .fill(bg)
         .child(cat_line)
         .child(info_line);
 
     row()
         .key("mod-window-info")
-        .size((Length::Auto, BAR_HEIGHT.logical_px()))
+        .size((Length::Auto, px(BAR_HEIGHT)))
         .align(Align::Center)
         .on_hover(Msg::Hover(HoverTarget::WindowInfo))
         .on_leave(Msg::Leave(HoverTarget::WindowInfo))

@@ -16,7 +16,7 @@ const BT_HEADER_HEIGHT: f32 = 34.0;
 const BT_ROW_HEIGHT: f32 = 38.0;
 const BT_ROW_GAP: f32 = 4.0;
 
-pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
+pub fn build_bluetooth_popup_surface(state: &State) -> LayerSurface<Msg> {
     let ease = state.bt_ui.popup_progress();
 
     let fallback_left = (state.bar_width - BT_POPUP_WIDTH - 68.0).max(8.0);
@@ -51,36 +51,36 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
         ((count as f32) * BT_ROW_HEIGHT + gaps + 14.0).min(max_body_height)
     };
 
-    let mut list_col = column()
-        .size((Length::Fill, body_height.logical_px()))
-        .gap(BT_ROW_GAP.logical_px())
-        .padding(6.logical_px())
+    let list_col = column()
+        .size((Length::Fill, px(body_height)))
+        .gap(px(BT_ROW_GAP))
+        .padding(px(6.0))
         .clip(true)
-        .on_scroll(|sc| Some(Msg::BtPopupScroll(sc)));
-
-    if shown_devs.is_empty() {
-        list_col = list_col.child(
-            row()
-                .size((Length::Fill, 36.logical_px()))
-                .padding((0.logical_px(), 8.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new("No devices")
-                        .font(font_ui())
-                        .font_size(11.logical_px())
-                        .color(OVERLAY0),
-                ),
-        );
-    } else {
-        for (idx, dev) in shown_devs.iter().enumerate() {
-            let elem = if state.bt_ui.menu_path.as_deref() == Some(dev.object_path.as_str()) {
-                build_device_menu(state, dev, start + idx)
+        .on_scroll(|sc| Some(Msg::BtPopupScroll(sc)))
+        .apply(|col| {
+            if shown_devs.is_empty() {
+                col.child(
+                    row()
+                        .size((Length::Fill, px(36.0)))
+                        .padding((px(0.0), px(8.0)))
+                        .align(Align::Center)
+                        .child(
+                            text("No devices")
+                                .font(font_ui())
+                                .font_size(px(11.0))
+                                .color(OVERLAY0),
+                        ),
+                )
             } else {
-                build_device_row(state, dev, start + idx)
-            };
-            list_col = list_col.child(elem);
-        }
-    }
+                col.children(shown_devs.iter().enumerate().map(|(idx, dev)| {
+                    if state.bt_ui.menu_path.as_deref() == Some(dev.object_path.as_str()) {
+                        build_device_menu(state, dev, start + idx)
+                    } else {
+                        build_device_row(state, dev, start + idx)
+                    }
+                }))
+            }
+        });
 
     let prompt_height = if state.bt_ui.pending_prompt.is_some() {
         34.0
@@ -96,45 +96,36 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
     let animated_h = (full_height * ease).max(1.0);
     let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
 
-    let mut box_col = column()
-        .size((BT_POPUP_WIDTH.logical_px(), full_height.logical_px()))
+    let box_col = column()
+        .size((px(BT_POPUP_WIDTH), px(full_height)))
         .fill(CRUST)
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .child(build_header(state))
-        .child(
-            Container::new()
-                .size((Length::Fill, 1.logical_px()))
-                .fill(SURFACE1),
-        );
-
-    if let Some(prompt) = &state.bt_ui.pending_prompt {
-        box_col = box_col.child(build_prompt_banner(prompt.request_id, &prompt.label));
-    }
-    if let Some(err) = &state.bt_ui.last_error {
-        box_col = box_col.child(
-            row()
-                .key("bt-err-banner")
-                .size((Length::Fill, 22.logical_px()))
-                .padding((0.logical_px(), 10.logical_px()))
-                .align(Align::Center)
-                .child(
-                    Text::new(marquee_slice(err, 36, 0))
-                        .font(font_ui())
-                        .font_size(10.logical_px())
-                        .color(RED),
-                ),
-        );
-    }
-
-    box_col = box_col.child(list_col);
+        .child(container().size((Length::Fill, px(1.0))).fill(SURFACE1))
+        .when_some(state.bt_ui.pending_prompt.as_ref(), |col, prompt| {
+            col.child(build_prompt_banner(prompt.request_id, &prompt.label))
+        })
+        .when_some(state.bt_ui.last_error.as_ref(), |col, err| {
+            col.child(
+                row()
+                    .key("bt-err-banner")
+                    .size((Length::Fill, px(22.0)))
+                    .padding((px(0.0), px(10.0)))
+                    .align(Align::Center)
+                    .child(
+                        text(marquee_slice(err, 36, 0))
+                            .font(font_ui())
+                            .font_size(px(10.0))
+                            .color(RED),
+                    ),
+            )
+        })
+        .child(list_col);
 
     let animated_box = stack()
         .key("bluetooth-popup-box")
-        .position(Position::absolute(
-            left_x.logical_px(),
-            animated_y.logical_px(),
-        ))
-        .size((BT_POPUP_WIDTH.logical_px(), animated_h.logical_px()))
+        .position(Position::absolute(px(left_x), px(animated_y)))
+        .size((px(BT_POPUP_WIDTH), px(animated_h)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(box_col);
@@ -145,7 +136,7 @@ pub fn build_bluetooth_popup_surface(state: &State) -> Surface<Msg> {
         .on_pointer_down(|_| Some(Msg::CloseBtPopup))
         .child(animated_box);
 
-    Surface::floating("bar-bluetooth-popup", Output::Primary)
+    LayerSurface::floating("bar-bluetooth-popup", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -193,14 +184,14 @@ fn build_header(state: &State) -> Element<Msg> {
     );
 
     row()
-        .size((Length::Fill, BT_HEADER_HEIGHT.logical_px()))
-        .padding((0.logical_px(), 10.logical_px()))
-        .gap(8.logical_px())
+        .size((Length::Fill, px(BT_HEADER_HEIGHT)))
+        .padding((px(0.0), px(10.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .child(
-            Text::new("Bluetooth")
+            text("Bluetooth")
                 .font(font_ui_bold())
-                .font_size(12.logical_px())
+                .font_size(px(12.0))
                 .color(MAUVE),
         )
         .child(power_btn)
@@ -225,17 +216,17 @@ fn header_btn(
         .key(key)
         .size(Size::auto())
         .fill(bg)
-        .border(1.logical_px(), if active { accent } else { SURFACE0 })
-        .padding((3.logical_px(), 8.logical_px()))
+        .border(px(1.0), if active { accent } else { SURFACE0 })
+        .padding((px(3.0), px(8.0)))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(msg)
         .child(
-            Text::new(label)
+            text(label)
                 .font(font_ui_semibold())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .color(fg),
         )
         .into()
@@ -255,34 +246,34 @@ fn menu_btn(
         .key(key)
         .size(Size::auto())
         .fill(bg)
-        .border(1.logical_px(), accent)
-        .padding((2.logical_px(), 6.logical_px()))
+        .border(px(1.0), accent)
+        .padding((px(2.0), px(6.0)))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(msg)
         .child(
-            Text::new(label)
+            text(label)
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(accent),
         )
         .into()
 }
 
 fn build_prompt_banner(request_id: u64, label: &str) -> Element<Msg> {
-    let text = marquee_slice(label, 24, 0);
+    let prompt_label = marquee_slice(label, 24, 0);
     row()
         .key(("bt-prompt", request_id))
-        .size((Length::Fill, 34.logical_px()))
-        .padding((4.logical_px(), 10.logical_px()))
-        .gap(6.logical_px())
+        .size((Length::Fill, px(34.0)))
+        .padding((px(4.0), px(10.0)))
+        .gap(px(6.0))
         .align(Align::Center)
         .child(
-            Text::new(text)
+            text(prompt_label)
                 .font(font_ui_semibold())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .color(TEXT),
         )
         .child(prompt_btn(
@@ -311,15 +302,15 @@ fn prompt_btn(key: &'static str, label: &'static str, col: Color, msg: Msg) -> E
         .key(key)
         .size(Size::auto())
         .fill(MANTLE)
-        .border(1.logical_px(), col)
-        .padding((2.logical_px(), 6.logical_px()))
+        .border(px(1.0), col)
+        .padding((px(2.0), px(6.0)))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_click(msg)
         .child(
-            Text::new(label)
+            text(label)
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(col),
         )
         .into()
@@ -367,11 +358,11 @@ fn build_device_row(state: &State, dev: &BluetoothDevice, idx: usize) -> Element
     let path = dev.object_path.clone();
     row()
         .key(("bt-dev", idx))
-        .size((Length::Fill, BT_ROW_HEIGHT.logical_px()))
+        .size((Length::Fill, px(BT_ROW_HEIGHT)))
         .fill(bg)
-        .border(1.logical_px(), border_col)
-        .padding((0.logical_px(), 10.logical_px()))
-        .gap(8.logical_px())
+        .border(px(1.0), border_col)
+        .padding((px(0.0), px(10.0)))
+        .gap(px(8.0))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::BtDevice(idx)))
@@ -384,37 +375,37 @@ fn build_device_row(state: &State, dev: &BluetoothDevice, idx: usize) -> Element
         })
         .on_scroll(|sc| Some(Msg::BtPopupScroll(sc)))
         .child(
-            Text::new(if dev.connected {
+            text(if dev.connected {
                 "\u{f00b1}"
             } else {
                 "\u{f294}"
             })
             .font(font_ui())
-            .font_size(12.logical_px())
+            .font_size(px(12.0))
             .bounds_mode(TextBoundsMode::Optical)
             .color(if dev.connected { MAUVE } else { OVERLAY0 }),
         )
         .child(
             stack()
-                .size((168.logical_px(), 16.logical_px()))
+                .size((px(168.0), px(16.0)))
                 .clip(true)
                 .child(
-                    Text::new(name_text)
+                    text(name_text)
                         .font(font_ui_semibold())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .color(TEXT),
                 ),
         )
         .child(
-            Text::new(status_text)
+            text(status_text)
                 .font(font_ui_semibold())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .color(status_col),
         )
         .child(
-            Text::new("\u{f00c}")
+            text("\u{f00c}")
                 .font(font_ui())
-                .font_size(9.logical_px())
+                .font_size(px(9.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(MAUVE)
                 .visible(dev.trusted),
@@ -452,11 +443,11 @@ fn build_device_menu(state: &State, dev: &BluetoothDevice, idx: usize) -> Elemen
 
     row()
         .key(("bt-dev-menu", idx))
-        .size((Length::Fill, BT_ROW_HEIGHT.logical_px()))
+        .size((Length::Fill, px(BT_ROW_HEIGHT)))
         .fill(MANTLE)
-        .border(1.logical_px(), border_col)
-        .padding((0.logical_px(), 10.logical_px()))
-        .gap(4.logical_px())
+        .border(px(1.0), border_col)
+        .padding((px(0.0), px(10.0)))
+        .gap(px(4.0))
         .align(Align::Center)
         .on_hover(Msg::Hover(HoverTarget::BtDevice(idx)))
         .on_leave(Msg::Leave(HoverTarget::BtDevice(idx)))
@@ -468,24 +459,24 @@ fn build_device_menu(state: &State, dev: &BluetoothDevice, idx: usize) -> Elemen
         })
         .on_scroll(|sc| Some(Msg::BtPopupScroll(sc)))
         .child(
-            Text::new(if dev.connected {
+            text(if dev.connected {
                 "\u{f00b1}"
             } else {
                 "\u{f294}"
             })
             .font(font_ui())
-            .font_size(12.logical_px())
+            .font_size(px(12.0))
             .bounds_mode(TextBoundsMode::Optical)
             .color(if dev.connected { MAUVE } else { OVERLAY0 }),
         )
         .child(
             stack()
-                .size((72.logical_px(), 16.logical_px()))
+                .size((px(72.0), px(16.0)))
                 .clip(true)
                 .child(
-                    Text::new(name_text)
+                    text(name_text)
                         .font(font_ui_semibold())
-                        .font_size(11.logical_px())
+                        .font_size(px(11.0))
                         .color(TEXT),
                 ),
         )

@@ -13,21 +13,22 @@ use crate::theme::{
 const TOOLBAR_H: f32 = 34.0;
 const BTN_H: f32 = 24.0;
 
-pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_screenshot_surface(state: &State) -> Option<LayerSurface<Msg>> {
     let snapshot = state.screenshot.snapshot?;
     let w = state.screenshot.viewport_w.max(320.0);
     let h = state.screenshot.viewport_h.max(240.0);
     let selection = state.screenshot.active_selection_rect();
     let mode = state.screenshot.mode;
 
-    let bg_img = Image::new(snapshot)
+    let bg_img = image(snapshot)
         .key("screenshot-bg")
-        .size((w.logical_px(), h.logical_px()))
+        .size((px(w), px(h)))
         .fit(ImageFit::Fill)
         .filter(ImageFilter::Nearest)
         .input_enabled(false);
 
-    let mut stage = stack()
+    let dim = CRUST.with_opacity(0.46);
+    let stage = stack()
         .key("screenshot-stage")
         .size(Size::fill())
         .cursor(if mode == ScreenshotMode::Window {
@@ -37,128 +38,115 @@ pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
         })
         .on_pointer_down(|ev| Some(Msg::ScreenshotPointerDown(ev)))
         .on_pointer_up(|ev| Some(Msg::ScreenshotPointerUp(ev)))
-        .child(bg_img);
-
-    // Only subscribe to pointer motion when dragging an Area selection or snapping Windows,
-    // avoiding unnecessary full view syncs while hovering the crosshair before drag starts.
-    if mode == ScreenshotMode::Window || state.screenshot.drag_start.is_some() {
-        stage = stage.on_pointer_move(|ev| Some(Msg::ScreenshotPointerMove(ev)));
-    }
-
-    // Dim everything outside the active selection rect using axis-aligned Container bands so
-    // WayWi uses partial dirty rects and fast-path fills instead of re-rasterizing a fullscreen Canvas.
-    let dim = CRUST.with_opacity(0.46);
-    match selection {
-        Some((rx, ry, rw, rh)) => {
-            let rx = rx.clamp(0.0, w);
-            let ry = ry.clamp(0.0, h);
-            let rw = rw.clamp(0.0, (w - rx).max(0.0));
-            let rh = rh.clamp(0.0, (h - ry).max(0.0));
-
-            if ry > 0.0 {
-                stage = stage.child(
-                    Container::new()
+        // Only subscribe to pointer motion when dragging an Area selection or snapping Windows,
+        // avoiding unnecessary full view syncs while hovering the crosshair before drag starts.
+        .when(
+            mode == ScreenshotMode::Window || state.screenshot.drag_start.is_some(),
+            |s| s.on_pointer_move(|ev| Some(Msg::ScreenshotPointerMove(ev))),
+        )
+        .child(bg_img)
+        // Dim everything outside the active selection rect using axis-aligned Container bands so
+        // WayWi uses partial dirty rects and fast-path fills instead of re-rasterizing a fullscreen Canvas.
+        .apply(|s| match selection {
+            Some((rx, ry, rw, rh)) => {
+                let rx = rx.clamp(0.0, w);
+                let ry = ry.clamp(0.0, h);
+                let rw = rw.clamp(0.0, (w - rx).max(0.0));
+                let rh = rh.clamp(0.0, (h - ry).max(0.0));
+                let bottom_y = ry + rh;
+                let right_x = rx + rw;
+                let accent = match mode {
+                    ScreenshotMode::Area => MAUVE,
+                    ScreenshotMode::Window => BLUE,
+                    ScreenshotMode::Full => GREEN,
+                };
+                s.child_if(ry > 0.0, || {
+                    container()
                         .key("screenshot-scrim-top")
-                        .position(Position::absolute(0.logical_px(), 0.logical_px()))
-                        .size((w.logical_px(), ry.logical_px()))
+                        .position(Position::absolute(px(0.0), px(0.0)))
+                        .size((px(w), px(ry)))
                         .fill(dim)
-                        .input_enabled(false),
-                );
-            }
-            let bottom_y = ry + rh;
-            if bottom_y < h {
-                stage = stage.child(
-                    Container::new()
+                        .input_enabled(false)
+                })
+                .child_if(bottom_y < h, || {
+                    container()
                         .key("screenshot-scrim-bottom")
-                        .position(Position::absolute(0.logical_px(), bottom_y.logical_px()))
-                        .size((w.logical_px(), (h - bottom_y).logical_px()))
+                        .position(Position::absolute(px(0.0), px(bottom_y)))
+                        .size((px(w), px(h - bottom_y)))
                         .fill(dim)
-                        .input_enabled(false),
-                );
-            }
-            if rx > 0.0 && rh > 0.0 {
-                stage = stage.child(
-                    Container::new()
+                        .input_enabled(false)
+                })
+                .child_if(rx > 0.0 && rh > 0.0, || {
+                    container()
                         .key("screenshot-scrim-left")
-                        .position(Position::absolute(0.logical_px(), ry.logical_px()))
-                        .size((rx.logical_px(), rh.logical_px()))
+                        .position(Position::absolute(px(0.0), px(ry)))
+                        .size((px(rx), px(rh)))
                         .fill(dim)
-                        .input_enabled(false),
-                );
-            }
-            let right_x = rx + rw;
-            if right_x < w && rh > 0.0 {
-                stage = stage.child(
-                    Container::new()
+                        .input_enabled(false)
+                })
+                .child_if(right_x < w && rh > 0.0, || {
+                    container()
                         .key("screenshot-scrim-right")
-                        .position(Position::absolute(right_x.logical_px(), ry.logical_px()))
-                        .size(((w - right_x).logical_px(), rh.logical_px()))
+                        .position(Position::absolute(px(right_x), px(ry)))
+                        .size((px(w - right_x), px(rh)))
                         .fill(dim)
+                        .input_enabled(false)
+                })
+                .child(
+                    container()
+                        .key("screenshot-sel-outline")
+                        .position(Position::absolute(px(rx), px(ry)))
+                        .size((px(rw), px(rh)))
+                        .border(px(1.5), accent)
                         .input_enabled(false),
-                );
+                )
             }
-            let accent = match mode {
-                ScreenshotMode::Area => MAUVE,
-                ScreenshotMode::Window => BLUE,
-                ScreenshotMode::Full => GREEN,
-            };
-            stage = stage.child(
-                Container::new()
-                    .key("screenshot-sel-outline")
-                    .position(Position::absolute(rx.logical_px(), ry.logical_px()))
-                    .size((rw.logical_px(), rh.logical_px()))
-                    .border(1.5.logical_px(), accent)
-                    .input_enabled(false),
-            );
-        }
-        None => {
-            stage = stage.child(
-                Container::new()
+            None => s.child(
+                container()
                     .key("screenshot-scrim-full")
                     .size(Size::fill())
                     .fill(dim)
                     .input_enabled(false),
-            );
-        }
-    }
-
-    // Live dimension / window badge anchored near the selection rectangle.
-    if let Some((rx, ry, rw, rh)) = selection {
-        let badge_text = if mode == ScreenshotMode::Window
-            && let Some(win) = state.screenshot.hovered_window()
-        {
-            let name = if !win.class.is_empty() {
-                win.class.as_str()
+            ),
+        })
+        // Live dimension / window badge anchored near the selection rectangle.
+        .when_some(selection, |s, (rx, ry, rw, rh)| {
+            let badge_text = if mode == ScreenshotMode::Window
+                && let Some(win) = state.screenshot.hovered_window()
+            {
+                let name = if !win.class.is_empty() {
+                    win.class.as_str()
+                } else {
+                    win.title.as_str()
+                };
+                format!("{name} · {}×{}", rw.round() as u32, rh.round() as u32)
             } else {
-                win.title.as_str()
+                format!("{}×{}", rw.round() as u32, rh.round() as u32)
             };
-            format!("{name} · {}×{}", rw.round() as u32, rh.round() as u32)
-        } else {
-            format!("{}×{}", rw.round() as u32, rh.round() as u32)
-        };
-        let badge_y = if ry >= 26.0 {
-            ry - 22.0
-        } else {
-            (ry + 6.0).min(h - 24.0)
-        };
-        let badge_x = rx.clamp(6.0, (w - 160.0).max(6.0));
-        let badge = row()
-            .key("screenshot-sel-badge")
-            .position(Position::absolute(badge_x.logical_px(), badge_y.logical_px()))
-            .size(Size::auto())
-            .padding((2.logical_px(), 6.logical_px()))
-            .align(Align::Center)
-            .fill(CRUST.with_opacity(0.92))
-            .border(1.logical_px(), SURFACE1)
-            .input_enabled(false)
-            .child(
-                Text::new(badge_text)
-                    .font(font_ui_semibold())
-                    .font_size(9.5.logical_px())
-                    .color(MAUVE),
-            );
-        stage = stage.child(badge);
-    }
+            let badge_y = if ry >= 26.0 {
+                ry - 22.0
+            } else {
+                (ry + 6.0).min(h - 24.0)
+            };
+            let badge_x = rx.clamp(6.0, (w - 160.0).max(6.0));
+            s.child(
+                row()
+                    .key("screenshot-sel-badge")
+                    .position(Position::absolute(px(badge_x), px(badge_y)))
+                    .size(Size::auto())
+                    .padding((px(2.0), px(6.0)))
+                    .align(Align::Center)
+                    .fill(CRUST.with_opacity(0.92))
+                    .border(px(1.0), SURFACE1)
+                    .input_enabled(false)
+                    .child(
+                        text(badge_text)
+                            .font(font_ui_semibold())
+                            .font_size(px(9.5))
+                            .color(MAUVE),
+                    ),
+            )
+        });
 
     let root = stack()
         .key("screenshot-root")
@@ -166,7 +154,7 @@ pub fn build_screenshot_surface(state: &State) -> Option<Surface<Msg>> {
         .child(stage)
         .child(build_screenshot_toolbar(state, w));
 
-    let surface = Surface::floating("screen-screenshot", Output::Primary)
+    let surface = LayerSurface::floating("screen-screenshot", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -186,16 +174,16 @@ fn build_screenshot_toolbar(state: &State, viewport_w: f32) -> Element<Msg> {
     row()
         .key("screenshot-toolbar")
         .position(Position::absolute(
-            (viewport_w * 0.5).logical_px(),
-            POPUP_TOP_MARGIN.logical_px(),
+            px(viewport_w * 0.5),
+            px(POPUP_TOP_MARGIN),
         ))
         .anchor(ElementAnchor::TopCenter)
-        .size((Length::Auto, TOOLBAR_H.logical_px()))
-        .padding((0.logical_px(), 8.logical_px()))
-        .gap(5.logical_px())
+        .size((Length::Auto, px(TOOLBAR_H)))
+        .padding((px(0.0), px(8.0)))
+        .gap(px(5.0))
         .align(Align::Center)
         .fill(CRUST.with_opacity(0.95))
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .on_pointer_down(|_| None)
         .child(mode_pill(
             ScreenshotMode::Area,
@@ -252,27 +240,27 @@ fn mode_pill(mode: ScreenshotMode, active: bool, hovered: bool) -> Element<Msg> 
 
     row()
         .key(("ss-mode", mode as u8))
-        .size((Length::Auto, BTN_H.logical_px()))
-        .padding((0.logical_px(), 7.logical_px()))
-        .gap(5.logical_px())
+        .size((Length::Auto, px(BTN_H)))
+        .padding((px(0.0), px(7.0)))
+        .gap(px(5.0))
         .align(Align::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(Msg::ScreenshotSetMode(mode))
         .child(
-            Text::new(mode.icon())
+            text(mode.icon())
                 .font(font_ui())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(fg),
         )
         .child(
-            Text::new(mode.label())
+            text(mode.label())
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(fg),
         )
         .into()
@@ -307,27 +295,27 @@ fn toggle_pill(
 
     row()
         .key(key)
-        .size((Length::Auto, BTN_H.logical_px()))
-        .padding((0.logical_px(), 7.logical_px()))
-        .gap(4.logical_px())
+        .size((Length::Auto, px(BTN_H)))
+        .padding((px(0.0), px(7.0)))
+        .gap(px(4.0))
         .align(Align::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(on_click)
         .child(
-            Text::new(icon)
+            text(icon)
                 .font(font_ui())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(fg),
         )
         .child(
-            Text::new(label)
+            text(label)
                 .font(font_ui_semibold())
-                .font_size(9.5.logical_px())
+                .font_size(px(9.5))
                 .color(fg),
         )
         .into()
@@ -336,19 +324,19 @@ fn toggle_pill(
 fn close_btn(hovered: bool) -> Element<Msg> {
     row()
         .key("ss-close")
-        .size((BTN_H.logical_px(), BTN_H.logical_px()))
+        .size((px(BTN_H), px(BTN_H)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(if hovered { SURFACE0 } else { MANTLE })
-        .border(1.logical_px(), if hovered { RED } else { SURFACE1 })
+        .border(px(1.0), if hovered { RED } else { SURFACE1 })
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::ScreenshotClose))
         .on_leave(Msg::Leave(HoverTarget::ScreenshotClose))
         .on_click(Msg::CloseScreenshot)
         .child(
-            Text::new("\u{f00d}")
+            text("\u{f00d}")
                 .font(font_ui())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if hovered { RED } else { SUBTEXT1 }),
         )
@@ -356,8 +344,8 @@ fn close_btn(hovered: bool) -> Element<Msg> {
 }
 
 fn divider() -> Element<Msg> {
-    Container::new()
-        .size((1.logical_px(), 14.logical_px()))
+    container()
+        .size((px(1.0), px(14.0)))
         .fill(SURFACE1)
         .into()
 }
@@ -374,7 +362,7 @@ const PREVIEW_FULL_H: f32 = 152.0;
 
 /// Builds the transient bottom-left Android-style screenshot preview toast with Open, Copy,
 /// Folder, Delete, and Dismiss actions (non-focus-stealing, click-through outside the card).
-pub fn build_screenshot_preview_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_screenshot_preview_surface(state: &State) -> Option<LayerSurface<Msg>> {
     let preview = state.screenshot.preview.as_ref()?;
     let ease = preview.anim.progress();
     if ease <= 0.01 {
@@ -386,35 +374,35 @@ pub fn build_screenshot_preview_surface(state: &State) -> Option<Surface<Msg>> {
 
     let thumb_box = stack()
         .key("ss-preview-thumb")
-        .size((PREVIEW_THUMB_W.logical_px(), PREVIEW_THUMB_H.logical_px()))
+        .size((px(PREVIEW_THUMB_W), px(PREVIEW_THUMB_H)))
         .fill(MANTLE)
-        .border(1.logical_px(), SURFACE0)
+        .border(px(1.0), SURFACE0)
         .clip(true)
         .cursor(CursorShape::Pointer)
         .on_click(Msg::ScreenshotPreviewOpen)
         .child(
-            Image::new(preview.thumb)
+            image(preview.thumb)
                 .size(Size::fill())
                 .fit(ImageFit::Contain),
         )
         .child(
             row()
-                .position(Position::absolute(4.logical_px(), 4.logical_px()))
+                .position(Position::absolute(px(4.0), px(4.0)))
                 .size(Size::auto())
-                .padding((1.logical_px(), 5.logical_px()))
-                .gap(4.logical_px())
+                .padding((px(1.0), px(5.0)))
+                .gap(px(4.0))
                 .align(Align::Center)
                 .fill(CRUST.with_opacity(0.88))
-                .border(1.logical_px(), SURFACE1)
+                .border(px(1.0), SURFACE1)
                 .input_enabled(false)
                 .child(
-                    Text::new(format!("{}×{}", preview.width_px, preview.height_px))
+                    text(format!("{}×{}", preview.width_px, preview.height_px))
                         .font(font_ui_semibold())
-                        .font_size(8.5.logical_px())
+                        .font_size(px(8.5))
                         .color(MAUVE),
                 )
                 .child(
-                    Text::new(if preview.copied && has_file {
+                    text(if preview.copied && has_file {
                         "saved · copied"
                     } else if has_file {
                         "saved"
@@ -422,14 +410,14 @@ pub fn build_screenshot_preview_surface(state: &State) -> Option<Surface<Msg>> {
                         "copied"
                     })
                     .font(font_ui())
-                    .font_size(8.logical_px())
+                    .font_size(px(8.0))
                     .color(GREEN),
                 ),
         );
 
-    let mut actions = row()
-        .size((PREVIEW_THUMB_W.logical_px(), PREVIEW_ACTION_H.logical_px()))
-        .gap(4.logical_px())
+    let actions = row()
+        .size((px(PREVIEW_THUMB_W), px(PREVIEW_ACTION_H)))
+        .gap(px(4.0))
         .align(Align::Center)
         .child(preview_action_btn(
             "ss-prev-open",
@@ -448,11 +436,9 @@ pub fn build_screenshot_preview_surface(state: &State) -> Option<Surface<Msg>> {
             GREEN,
             HoverTarget::ScreenshotPreviewCopy,
             Msg::ScreenshotPreviewCopy,
-        ));
-
-    if has_file {
-        actions = actions
-            .child(preview_action_btn(
+        ))
+        .when(has_file, |r| {
+            r.child(preview_action_btn(
                 "ss-prev-folder",
                 "\u{f07b}",
                 None,
@@ -469,45 +455,44 @@ pub fn build_screenshot_preview_surface(state: &State) -> Option<Surface<Msg>> {
                 RED,
                 HoverTarget::ScreenshotPreviewDelete,
                 Msg::ScreenshotPreviewDelete,
-            ));
-    }
-
-    actions = actions.child(preview_action_btn(
-        "ss-prev-close",
-        "\u{f00d}",
-        None,
-        state.hovered == HoverTarget::ScreenshotPreviewClose,
-        RED,
-        HoverTarget::ScreenshotPreviewClose,
-        Msg::ScreenshotPreviewDismiss,
-    ));
+            ))
+        })
+        .child(preview_action_btn(
+            "ss-prev-close",
+            "\u{f00d}",
+            None,
+            state.hovered == HoverTarget::ScreenshotPreviewClose,
+            RED,
+            HoverTarget::ScreenshotPreviewClose,
+            Msg::ScreenshotPreviewDismiss,
+        ));
 
     let card = column()
         .key("ss-preview-card")
-        .position(Position::absolute(0.logical_px(), slide_y.logical_px()))
-        .size((PREVIEW_W.logical_px(), PREVIEW_FULL_H.logical_px()))
-        .padding(8.logical_px())
-        .gap(8.logical_px())
+        .position(Position::absolute(px(0.0), px(slide_y)))
+        .size((px(PREVIEW_W), px(PREVIEW_FULL_H)))
+        .padding(px(8.0))
+        .gap(px(8.0))
         .align(Align::Center)
         .fill(CRUST.with_opacity(0.96))
-        .border(1.logical_px(), SURFACE1)
+        .border(px(1.0), SURFACE1)
         .opacity(ease)
         .on_hover(Msg::ScreenshotPreviewHover(true))
         .on_leave(Msg::ScreenshotPreviewHover(false))
         .child(thumb_box)
         .child(actions);
 
-    let surface = Surface::floating("screen-screenshot-preview", Output::Primary)
+    let surface = LayerSurface::floating("screen-screenshot-preview", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::BOTTOM | Anchor::LEFT)
         .margin(Edges::new(
-            0.logical_px(),
-            0.logical_px(),
-            16.logical_px(),
-            16.logical_px(),
+            px(0.0),
+            px(0.0),
+            px(16.0),
+            px(16.0),
         ))
-        .size((PREVIEW_W.logical_px(), (PREVIEW_FULL_H + 18.0).logical_px()))
+        .size((px(PREVIEW_W), px(PREVIEW_FULL_H + 18.0)))
         .input_mode(InputMode::Selective)
         .keyboard_interactivity(KeyboardInteractivity::None)
         .background(Color::TRANSPARENT)
@@ -535,36 +520,36 @@ fn preview_action_btn(
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(bg)
-        .border(1.logical_px(), border)
+        .border(px(1.0), border)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(target))
         .on_leave(Msg::Leave(target))
         .on_click(on_click);
 
-    if let Some(text) = label {
-        base.size((Length::Auto, PREVIEW_ACTION_H.logical_px()))
-            .padding((0.logical_px(), 7.logical_px()))
-            .gap(5.logical_px())
+    if let Some(label_text) = label {
+        base.size((Length::Auto, px(PREVIEW_ACTION_H)))
+            .padding((px(0.0), px(7.0)))
+            .gap(px(5.0))
             .child(
-                Text::new(icon)
+                text(icon)
                     .font(font_ui())
-                    .font_size(10.logical_px())
+                    .font_size(px(10.0))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(fg),
             )
             .child(
-                Text::new(text)
+                text(label_text)
                     .font(font_ui_semibold())
-                    .font_size(9.5.logical_px())
+                    .font_size(px(9.5))
                     .color(if hovered { accent } else { TEXT }),
             )
             .into()
     } else {
-        base.size((PREVIEW_ACTION_H.logical_px(), PREVIEW_ACTION_H.logical_px()))
+        base.size((px(PREVIEW_ACTION_H), px(PREVIEW_ACTION_H)))
             .child(
-                Text::new(icon)
+                text(icon)
                     .font(font_ui())
-                    .font_size(10.logical_px())
+                    .font_size(px(10.0))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(fg),
             )

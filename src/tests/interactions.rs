@@ -205,10 +205,10 @@ fn audio_scroll_up_increases_and_down_decreases() {
 
     let scroll = |delta_y: f32, discrete_y: i32| {
         Msg::AudioScroll(ScrollEvent {
-            position: Point::new(1650.logical_px(), 12.logical_px()),
-            local_position: Point::new(10.logical_px(), 12.logical_px()),
-            delta_x: 0.logical_px(),
-            delta_y: delta_y.logical_px(),
+            position: Point::new(px(1650.0), px(12.0)),
+            local_position: Point::new(px(10.0), px(12.0)),
+            delta_x: px(0.0),
+            delta_y: px(delta_y),
             discrete_x: 0,
             discrete_y,
             modifiers: Modifiers::empty(),
@@ -248,8 +248,8 @@ fn audio_scroll_up_increases_and_down_decreases() {
 
     // Middle click switches active target to Source (mic), and scroll adjusts source_linear.
     rt.enqueue(Msg::AudioPointerDown(PointerEvent {
-        position: Point::new(1650.logical_px(), 12.logical_px()),
-        local_position: Point::new(10.logical_px(), 12.logical_px()),
+        position: Point::new(px(1650.0), px(12.0)),
+        local_position: Point::new(px(10.0), px(12.0)),
         button: Some(MouseButton::Middle),
         modifiers: Modifiers::empty(),
     }));
@@ -306,10 +306,10 @@ fn clock_interactions_toggle_alt_format_calendar_mode_and_scroll_month() {
     assert!(!rt.state().cal_year_mode);
 
     rt.enqueue(Msg::ClockScroll(ScrollEvent {
-        position: Point::new(1895.logical_px(), 12.logical_px()),
-        local_position: Point::new(10.logical_px(), 12.logical_px()),
-        delta_x: 0.logical_px(),
-        delta_y: (-1.0).logical_px(),
+        position: Point::new(px(1895.0), px(12.0)),
+        local_position: Point::new(px(10.0), px(12.0)),
+        delta_x: px(0.0),
+        delta_y: px(-1.0),
         discrete_x: 0,
         discrete_y: -1,
         modifiers: Modifiers::empty(),
@@ -384,8 +384,8 @@ fn clock_hover_reveals_menu_and_opens_quick_status_with_sprite_and_power_strip()
     let scroll_down = ScrollEvent {
         position: Point::ZERO,
         local_position: Point::ZERO,
-        delta_x: 0.logical_px(),
-        delta_y: 15.logical_px(),
+        delta_x: px(0.0),
+        delta_y: px(15.0),
         discrete_x: 0,
         discrete_y: 1,
         modifiers: Modifiers::empty(),
@@ -625,7 +625,7 @@ fn bluetooth_device_menu_keeps_name_marquee_and_renders_colored_action_buttons()
     // Open the popup the same way a bar-icon left-click does, and let the
     // open animation finish so the whole card is visible for rendering.
     rt.enqueue(Msg::BtBarPointerDown(PointerEvent {
-        position: Point::new(1500.logical_px(), 12.logical_px()),
+        position: Point::new(px(1500.0), px(12.0)),
         local_position: Point::ZERO,
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
@@ -639,7 +639,7 @@ fn bluetooth_device_menu_keeps_name_marquee_and_renders_colored_action_buttons()
     rt.enqueue(Msg::BtDevicePointerDown {
         path: dev_path.clone(),
         ev: PointerEvent {
-            position: Point::new(1400.logical_px(), 60.logical_px()),
+            position: Point::new(px(1400.0), px(60.0)),
             local_position: Point::ZERO,
             button: Some(MouseButton::Right),
             modifiers: Modifiers::empty(),
@@ -656,7 +656,7 @@ fn bluetooth_device_menu_keeps_name_marquee_and_renders_colored_action_buttons()
     rt.enqueue(Msg::BtDevicePointerDown {
         path: dev_path.clone(),
         ev: PointerEvent {
-            position: Point::new(1400.logical_px(), 60.logical_px()),
+            position: Point::new(px(1400.0), px(60.0)),
             local_position: Point::ZERO,
             button: Some(MouseButton::Right),
             modifiers: Modifiers::empty(),
@@ -671,7 +671,7 @@ fn bluetooth_device_menu_keeps_name_marquee_and_renders_colored_action_buttons()
     rt.enqueue(Msg::BtDevicePointerDown {
         path: dev_path,
         ev: PointerEvent {
-            position: Point::new(1400.logical_px(), 60.logical_px()),
+            position: Point::new(px(1400.0), px(60.0)),
             local_position: Point::ZERO,
             button: Some(MouseButton::Right),
             modifiers: Modifiers::empty(),
@@ -764,7 +764,7 @@ fn mixer_popup_bar_click_opens_right_click_mutes_and_tracks_set_volume() {
 
     // Left-click on the volume module opens the mixer popup anchored to the module.
     rt.enqueue(Msg::MixerBarPointerDown(PointerEvent {
-        position: Point::new(1650.logical_px(), 12.logical_px()),
+        position: Point::new(px(1650.0), px(12.0)),
         local_position: Point::ZERO,
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
@@ -775,7 +775,7 @@ fn mixer_popup_bar_click_opens_right_click_mutes_and_tracks_set_volume() {
 
     // Right-click on the module toggles mute for the controlled target (sink).
     rt.enqueue(Msg::MixerBarPointerDown(PointerEvent {
-        position: Point::new(1650.logical_px(), 12.logical_px()),
+        position: Point::new(px(1650.0), px(12.0)),
         local_position: Point::ZERO,
         button: Some(MouseButton::Right),
         modifiers: Modifiers::empty(),
@@ -790,7 +790,7 @@ fn mixer_popup_bar_click_opens_right_click_mutes_and_tracks_set_volume() {
         .unwrap()
         .muted);
     rt.enqueue(Msg::MixerBarPointerDown(PointerEvent {
-        position: Point::new(1650.logical_px(), 12.logical_px()),
+        position: Point::new(px(1650.0), px(12.0)),
         local_position: Point::ZERO,
         button: Some(MouseButton::Right),
         modifiers: Modifiers::empty(),
@@ -807,10 +807,10 @@ fn mixer_popup_bar_click_opens_right_click_mutes_and_tracks_set_volume() {
 
     let scroll_on_master = |delta_y: f32, discrete_y: i32| {
         Msg::MixerMasterScroll(ScrollEvent {
-            position: Point::new(1700.logical_px(), 60.logical_px()),
+            position: Point::new(px(1700.0), px(60.0)),
             local_position: Point::ZERO,
-            delta_x: 0.logical_px(),
-            delta_y: delta_y.logical_px(),
+            delta_x: px(0.0),
+            delta_y: px(delta_y),
             discrete_x: 0,
             discrete_y,
             modifiers: Modifiers::empty(),
@@ -833,10 +833,10 @@ fn mixer_popup_bar_click_opens_right_click_mutes_and_tracks_set_volume() {
 
     // Clicking the middle of the master track pins the volume at exactly 50%.
     rt.enqueue(Msg::MixerMasterSeekClick(PointerEvent {
-        position: Point::new(1700.logical_px(), 60.logical_px()),
+        position: Point::new(px(1700.0), px(60.0)),
         local_position: Point::new(
-            (crate::theme::MIXER_TRACK_WIDTH / 2.0).logical_px(),
-            3.logical_px(),
+            px(crate::theme::MIXER_TRACK_WIDTH / 2.0),
+            px(3.0),
         ),
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
@@ -856,10 +856,10 @@ fn mixer_popup_bar_click_opens_right_click_mutes_and_tracks_set_volume() {
     rt.enqueue(Msg::MixerStreamScroll {
         id: 7,
         sc: ScrollEvent {
-            position: Point::new(1700.logical_px(), 120.logical_px()),
+            position: Point::new(px(1700.0), px(120.0)),
             local_position: Point::ZERO,
-            delta_x: 0.logical_px(),
-            delta_y: 1.logical_px(),
+            delta_x: px(0.0),
+            delta_y: px(1.0),
             discrete_x: 0,
             discrete_y: 1,
             modifiers: Modifiers::empty(),
@@ -881,10 +881,10 @@ fn mixer_popup_bar_click_opens_right_click_mutes_and_tracks_set_volume() {
     rt.enqueue(Msg::MixerStreamSeekClick {
         id: 7,
         ev: PointerEvent {
-            position: Point::new(1700.logical_px(), 120.logical_px()),
+            position: Point::new(px(1700.0), px(120.0)),
             local_position: Point::new(
-                (crate::theme::MIXER_TRACK_WIDTH / 4.0).logical_px(),
-                3.logical_px(),
+                px(crate::theme::MIXER_TRACK_WIDTH / 4.0),
+                px(3.0),
             ),
             button: Some(MouseButton::Left),
             modifiers: Modifiers::empty(),
@@ -1104,7 +1104,7 @@ fn disk_popup_mounts_cycles_middle_click_luks_unlock_and_pending_animation() {
     assert!(m0.tooltip.contains("Mounted Filesystems:"));
     assert!(m0.tooltip.contains("Removable / UDisks2:"));
     rt.enqueue(Msg::DiskBarPointerDown(PointerEvent {
-        position: Point::new(1780.logical_px(), 12.logical_px()),
+        position: Point::new(px(1780.0), px(12.0)),
         local_position: Point::ZERO,
         button: Some(MouseButton::Middle),
         modifiers: Modifiers::empty(),
@@ -1116,7 +1116,7 @@ fn disk_popup_mounts_cycles_middle_click_luks_unlock_and_pending_animation() {
 
     // Left-click on the Disk bar module opens the Disk popup surface.
     rt.enqueue(Msg::DiskBarPointerDown(PointerEvent {
-        position: Point::new(1780.logical_px(), 12.logical_px()),
+        position: Point::new(px(1780.0), px(12.0)),
         local_position: Point::ZERO,
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
@@ -1391,8 +1391,8 @@ fn quick_menu_settings_drawer_controls_persist_toml_and_apply_live() {
     rt.enqueue(Msg::SettingsListScroll(ScrollEvent {
         position: Point::ZERO,
         local_position: Point::ZERO,
-        delta_x: 0.logical_px(),
-        delta_y: 120.logical_px(),
+        delta_x: px(0.0),
+        delta_y: px(120.0),
         discrete_x: 0,
         discrete_y: 2,
         modifiers: Modifiers::empty(),
@@ -1569,7 +1569,7 @@ fn mixer_popup_routing_card_switches_devices_ports_profiles_and_balance() {
 
     // Open Mixer Popup and expand the Routing & Balance card.
     rt.enqueue(Msg::MixerBarPointerDown(PointerEvent {
-        position: Point::new(1650.logical_px(), 12.logical_px()),
+        position: Point::new(px(1650.0), px(12.0)),
         local_position: Point::ZERO,
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
@@ -1610,8 +1610,8 @@ fn mixer_popup_routing_card_switches_devices_ports_profiles_and_balance() {
     rt.enqueue(Msg::MixerRoutingScroll(ScrollEvent {
         position: Point::ZERO,
         local_position: Point::ZERO,
-        delta_x: 0.logical_px(),
-        delta_y: 120.logical_px(),
+        delta_x: px(0.0),
+        delta_y: px(120.0),
         discrete_x: 0,
         discrete_y: 2,
         modifiers: Modifiers::empty(),
@@ -1637,7 +1637,7 @@ fn mixer_popup_routing_card_switches_devices_ports_profiles_and_balance() {
     let bal_w = crate::widgets::mixer_popup::routing::BALANCE_TRACK_W;
     rt.enqueue(Msg::MixerBalanceSeekClick(PointerEvent {
         position: Point::ZERO,
-        local_position: Point::new((bal_w * 0.25).logical_px(), 9.logical_px()),
+        local_position: Point::new(px(bal_w * 0.25), px(9.0)),
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
     }));
@@ -1654,8 +1654,8 @@ fn mixer_popup_routing_card_switches_devices_ports_profiles_and_balance() {
     rt.enqueue(Msg::MixerBalanceScroll(ScrollEvent {
         position: Point::ZERO,
         local_position: Point::ZERO,
-        delta_x: 0.logical_px(),
-        delta_y: (-1.0).logical_px(),
+        delta_x: px(0.0),
+        delta_y: px(-1.0),
         discrete_x: 0,
         discrete_y: -1,
         modifiers: Modifiers::empty(),
@@ -1797,7 +1797,7 @@ fn mixer_per_app_stream_routing_expands_picker_and_moves_stream() {
 
     rt.enqueue(Msg::AudioUpdated(Arc::new(snap)));
     rt.enqueue(Msg::MixerBarPointerDown(PointerEvent {
-        position: Point::new(1650.logical_px(), 12.logical_px()),
+        position: Point::new(px(1650.0), px(12.0)),
         local_position: Point::ZERO,
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
@@ -1903,7 +1903,7 @@ fn config_toml_hot_reload_applies_live_and_ignores_unchanged_or_deleted() {
 
     // Open mixer popup first so we can verify hiding `audio` via hot-reload closes it automatically.
     rt.enqueue(Msg::MixerBarPointerDown(PointerEvent {
-        position: Point::new(1650.logical_px(), 12.logical_px()),
+        position: Point::new(px(1650.0), px(12.0)),
         local_position: Point::ZERO,
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
@@ -2061,8 +2061,8 @@ fn quick_settings_panel_horizontal_scroll_and_brightness_drag() {
     let track_w = crate::widgets::quick_menu::quick_settings::QS_BRIGHTNESS_TRACK_W;
     let track_left_x = 1560.0;
     let press_ev = PointerEvent {
-        position: Point::new((track_left_x + track_w * 0.25).logical_px(), 360.logical_px()),
-        local_position: Point::new((track_w * 0.25).logical_px(), 12.logical_px()),
+        position: Point::new(px(track_left_x + track_w * 0.25), px(360.0)),
+        local_position: Point::new(px(track_w * 0.25), px(12.0)),
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
     };
@@ -2081,8 +2081,8 @@ fn quick_settings_panel_horizontal_scroll_and_brightness_drag() {
     assert!((rt.state().brightness.as_ref().unwrap().backlights[0].percent() - 80.0).abs() < 1.0);
 
     rt.enqueue(Msg::SliderDragEnd(PointerEvent {
-        position: Point::new((track_left_x + track_w * 0.80).logical_px(), 360.logical_px()),
-        local_position: Point::new((track_w * 0.80).logical_px(), 12.logical_px()),
+        position: Point::new(px(track_left_x + track_w * 0.80), px(360.0)),
+        local_position: Point::new(px(track_w * 0.80), px(12.0)),
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
     }));
@@ -2123,8 +2123,8 @@ fn draggable_mixer_volume_and_mpris_seek_sliders() {
     // Press -> Drag -> Release on master track updates volume continuously and clears active_drag.
     let w = crate::theme::MIXER_TRACK_WIDTH;
     rt.enqueue(Msg::MixerMasterSeekClick(PointerEvent {
-        position: Point::new((200.0 + w * 0.5).logical_px(), 100.logical_px()),
-        local_position: Point::new((w * 0.5).logical_px(), 6.logical_px()),
+        position: Point::new(px(200.0 + w * 0.5), px(100.0)),
+        local_position: Point::new(px(w * 0.5), px(6.0)),
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
     }));
@@ -2133,8 +2133,8 @@ fn draggable_mixer_volume_and_mpris_seek_sliders() {
     assert!((rt.state().audio.as_ref().unwrap().sinks[0].volume.linear - 0.5).abs() < 0.02);
 
     rt.enqueue(Msg::SliderDragMove(PointerEvent {
-        position: Point::new((200.0 + w * 0.85).logical_px(), 100.logical_px()),
-        local_position: Point::new((w * 0.85).logical_px(), 6.logical_px()),
+        position: Point::new(px(200.0 + w * 0.85), px(100.0)),
+        local_position: Point::new(px(w * 0.85), px(6.0)),
         button: None,
         modifiers: Modifiers::empty(),
     }));
@@ -2142,8 +2142,8 @@ fn draggable_mixer_volume_and_mpris_seek_sliders() {
     assert!((rt.state().audio.as_ref().unwrap().sinks[0].volume.linear - 0.85).abs() < 0.02);
 
     rt.enqueue(Msg::SliderDragEnd(PointerEvent {
-        position: Point::new((200.0 + w * 0.90).logical_px(), 100.logical_px()),
-        local_position: Point::new((w * 0.90).logical_px(), 6.logical_px()),
+        position: Point::new(px(200.0 + w * 0.90), px(100.0)),
+        local_position: Point::new(px(w * 0.90), px(6.0)),
         button: Some(MouseButton::Left),
         modifiers: Modifiers::empty(),
     }));

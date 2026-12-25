@@ -21,7 +21,7 @@ const OK_W: f32 = 44.0;
 const SUB_STRIP_H: f32 = 22.0;
 const SUB_STRIP_GAP: f32 = 2.0;
 
-pub fn build_polkit_dialog_surface(state: &State) -> Option<Surface<Msg>> {
+pub fn build_polkit_dialog_surface(state: &State) -> Option<LayerSurface<Msg>> {
     let ch = state.polkit.active.as_ref()?;
     let ease = state.polkit.progress().clamp(0.0, 1.0);
     let queued = state.polkit.queue.len();
@@ -72,7 +72,7 @@ pub fn build_polkit_dialog_surface(state: &State) -> Option<Surface<Msg>> {
 
     let main_strip = row()
         .key("pk-strip-row")
-        .size((total_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(total_w), px(BAR_HEIGHT)))
         .align(Align::Center)
         .child(separator(
             "sep-pk-l",
@@ -128,28 +128,22 @@ pub fn build_polkit_dialog_surface(state: &State) -> Option<Surface<Msg>> {
             Color::TRANSPARENT,
         ));
 
-    let mut stack_col = column()
+    let stack_col = column()
         .key("pk-stack")
-        .size((total_w.logical_px(), full_h.logical_px()))
-        .gap(SUB_STRIP_GAP.logical_px())
-        .child(main_strip);
-
-    if let Some((accent, text)) = sub_info {
-        stack_col = stack_col.child(build_sub_strip(
-            total_w,
-            accent,
-            text,
-            state.polkit.marquee_tick,
-        ));
-    }
+        .size((px(total_w), px(full_h)))
+        .gap(px(SUB_STRIP_GAP))
+        .child(main_strip)
+        .maybe_child(sub_info.map(|(accent, body)| {
+            build_sub_strip(total_w, accent, body, state.polkit.marquee_tick)
+        }));
 
     let animated_strip = stack()
         .key("pk-strip-clip")
         .position(Position::absolute(
-            origin_x.logical_px(),
-            POPUP_TOP_MARGIN.logical_px(),
+            px(origin_x),
+            px(POPUP_TOP_MARGIN),
         ))
-        .size((total_w.logical_px(), animated_h.logical_px()))
+        .size((px(total_w), px(animated_h)))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(stack_col);
@@ -160,7 +154,7 @@ pub fn build_polkit_dialog_surface(state: &State) -> Option<Surface<Msg>> {
         .on_pointer_down(|_| Some(Msg::PolkitCancel))
         .child(animated_strip);
 
-    let mut surface = Surface::floating("screen-polkit-dialog", Output::Primary)
+    let surface = LayerSurface::floating("screen-polkit-dialog", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
@@ -170,23 +164,23 @@ pub fn build_polkit_dialog_surface(state: &State) -> Option<Surface<Msg>> {
         .background(Color::TRANSPARENT)
         .on_close(Msg::PolkitCancel)
         .on_key(|ev| Some(Msg::PolkitKey(ev)))
-        .on_ime(|ev| Some(Msg::PolkitIme(ev)));
-
-    if !ch.in_flight {
-        let inner_w = input_inner_width(ch);
-        let pan_x = (ch.cursor_x - (inner_w - 4.0)).max(0.0);
-        let draw_x = (ch.cursor_x - pan_x).clamp(0.0, inner_w - 2.0);
-        let cursor_rect = Bounds::new(
-            (origin_x + SEP_WIDTH + lock_w + SEP_WIDTH + INPUT_PAD_X + draw_x).logical_px(),
-            (POPUP_TOP_MARGIN + 4.0).logical_px(),
-            2.0.logical_px(),
-            16.0.logical_px(),
-        );
-        let ime_cfg = ImeConfig::enabled()
-            .from_text_input(&ch.input)
-            .cursor_rect(cursor_rect);
-        surface = surface.ime(ime_cfg);
-    }
+        .on_ime(|ev| Some(Msg::PolkitIme(ev)))
+        .when(!ch.in_flight, |s| {
+            let inner_w = input_inner_width(ch);
+            let pan_x = (ch.cursor_x - (inner_w - 4.0)).max(0.0);
+            let draw_x = (ch.cursor_x - pan_x).clamp(0.0, inner_w - 2.0);
+            let cursor_rect = Bounds::new(
+                px(origin_x + SEP_WIDTH + lock_w + SEP_WIDTH + INPUT_PAD_X + draw_x),
+                px(POPUP_TOP_MARGIN + 4.0),
+                px(2.0),
+                px(16.0),
+            );
+            s.ime(
+                ImeConfig::enabled()
+                    .from_text_input(&ch.input)
+                    .cursor_rect(cursor_rect),
+            )
+        });
 
     Some(surface.child(backdrop))
 }
@@ -209,15 +203,15 @@ fn build_lock_pill(ch: &PolkitChallenge, queued: usize, width: f32) -> Element<M
     };
     stack()
         .key("pk-lock-pill")
-        .size((width.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(width), px(BAR_HEIGHT)))
         .fill(CRUST)
         .child(
-            Text::new(label)
+            text(label)
                 .font(font_ui_semibold())
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(accent)
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         )
         .into()
@@ -236,30 +230,30 @@ fn build_input_pill(state: &State, ch: &PolkitChallenge) -> Element<Msg> {
     };
 
     let text_el: Element<Msg> = if has_text {
-        Text::new(display)
+        text(display)
             .font(font_ui())
-            .font_size(11.5.logical_px())
+            .font_size(px(11.5))
             .line_height(1.2)
             .color(TEXT)
             .position(
-                Position::relative_to_parent(0.percent(), 50.percent())
-                    .with_offset((-pan_x).logical_px(), 0.logical_px()),
+                Position::relative_to_parent(pct(0.0), pct(50.0))
+                    .with_offset(px(-pan_x), px(0.0)),
             )
             .anchor(ElementAnchor::CenterLeft)
             .into()
     } else {
-        Text::new(placeholder)
+        text(placeholder)
             .font(font_ui())
-            .font_size(11.logical_px())
+            .font_size(px(11.0))
             .line_height(1.2)
             .color(OVERLAY0)
-            .position(Position::relative_to_parent(0.percent(), 50.percent()))
+            .position(Position::relative_to_parent(pct(0.0), pct(50.0)))
             .anchor(ElementAnchor::CenterLeft)
             .into()
     };
 
-    let cursor_el = Container::new()
-        .size((1.5.logical_px(), 13.logical_px()))
+    let cursor_el = container()
+        .size((px(1.5), px(13.0)))
         .fill(if ch.in_flight {
             Color::TRANSPARENT
         } else if ch.error_message.is_some() {
@@ -268,58 +262,54 @@ fn build_input_pill(state: &State, ch: &PolkitChallenge) -> Element<Msg> {
             MAUVE
         })
         .position(
-            Position::relative_to_parent(0.percent(), 50.percent())
-                .with_offset(cursor_draw_x.logical_px(), 0.logical_px()),
+            Position::relative_to_parent(pct(0.0), pct(50.0))
+                .with_offset(px(cursor_draw_x), px(0.0)),
         )
         .anchor(ElementAnchor::CenterLeft);
 
     let field_clip = stack()
-        .size((inner_w.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(inner_w), px(BAR_HEIGHT)))
         .clip(true)
         .child(text_el)
         .child(cursor_el);
 
-    let mut box_row = row()
+    row()
         .key("polkit-password-box")
-        .size((INPUT_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(INPUT_W), px(BAR_HEIGHT)))
         .fill(MANTLE)
-        .padding((0.logical_px(), INPUT_PAD_X.logical_px()))
-        .gap(2.logical_px())
+        .padding((px(0.0), px(INPUT_PAD_X)))
+        .gap(px(2.0))
         .align(Align::Center)
         .cursor(CursorShape::Text)
-        .child(field_clip);
-
-    if !ch.echo {
-        let echo_hov = state.hovered == HoverTarget::PolkitToggleEcho;
-        box_row = box_row.child(
+        .child(field_clip)
+        .child_if(!ch.echo, || {
+            let echo_hov = state.hovered == HoverTarget::PolkitToggleEcho;
             stack()
                 .key("polkit-toggle-echo")
-                .size((EYE_W.logical_px(), BAR_HEIGHT.logical_px()))
+                .size((px(EYE_W), px(BAR_HEIGHT)))
                 .cursor(CursorShape::Pointer)
                 .on_hover(Msg::Hover(HoverTarget::PolkitToggleEcho))
                 .on_leave(Msg::Leave(HoverTarget::PolkitToggleEcho))
                 .on_click(Msg::PolkitToggleEcho)
                 .child(
-                    Text::new(if ch.show_password {
+                    text(if ch.show_password {
                         "\u{f070}"
                     } else {
                         "\u{f06e}"
                     })
                     .font(font_ui())
-                    .font_size(10.5.logical_px())
+                    .font_size(px(10.5))
                     .bounds_mode(TextBoundsMode::Optical)
                     .color(if ch.show_password || echo_hov {
                         MAUVE
                     } else {
                         OVERLAY0
                     })
-                    .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                    .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                     .anchor(ElementAnchor::Center),
-                ),
-        );
-    }
-
-    box_row.into()
+                )
+        })
+        .into()
 }
 
 fn build_identity_pill(
@@ -329,40 +319,37 @@ fn build_identity_pill(
     hovered: bool,
     bg: Color,
 ) -> Element<Msg> {
-    let mut pill = row()
+    row()
         .key("polkit-identity-row")
-        .size((width.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(width), px(BAR_HEIGHT)))
         .fill(bg)
-        .padding((0.logical_px(), 6.logical_px()))
-        .gap(5.logical_px())
+        .padding((px(0.0), px(6.0)))
+        .gap(px(5.0))
         .align(Align::Center)
         .justify(Justify::Center)
         .child(
-            Text::new("\u{f007}")
+            text("\u{f007}")
                 .font(font_ui())
-                .font_size(10.logical_px())
+                .font_size(px(10.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if hovered || multi_id { MAUVE } else { OVERLAY0 }),
         )
         .child(
-            Text::new(short_id.to_owned())
+            text(short_id.to_owned())
                 .font(font_ui_semibold())
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .line_height(1.2)
                 .color(TEXT)
                 .ellipsis()
                 .max_lines(1),
-        );
-
-    if multi_id {
-        pill = pill
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(HoverTarget::PolkitIdentity))
-            .on_leave(Msg::Leave(HoverTarget::PolkitIdentity))
-            .on_click(Msg::PolkitCycleIdentity);
-    }
-
-    pill.into()
+        )
+        .when(multi_id, |p| {
+            p.cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(HoverTarget::PolkitIdentity))
+                .on_leave(Msg::Leave(HoverTarget::PolkitIdentity))
+                .on_click(Msg::PolkitCycleIdentity)
+        })
+        .into()
 }
 
 fn build_message_pill(
@@ -382,16 +369,16 @@ fn build_message_pill(
     let msg = marquee_slice(raw_msg, max_cols, marquee_tick);
     let has_details = !ch.request.action_id.is_empty();
 
-    let mut pill = row()
+    row()
         .key("polkit-details-toggle")
-        .size((width.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(width), px(BAR_HEIGHT)))
         .fill(bg)
-        .padding((0.logical_px(), 8.logical_px()))
+        .padding((px(0.0), px(8.0)))
         .align(Align::Center)
         .child(
-            Text::new(msg)
+            text(msg)
                 .font(font_ui())
-                .font_size(11.logical_px())
+                .font_size(px(11.0))
                 .line_height(1.2)
                 .color(if hovered || ch.details_expanded {
                     TEXT
@@ -399,53 +386,49 @@ fn build_message_pill(
                     SUBTEXT1
                 })
                 .max_lines(1),
-        );
-
-    if has_details {
-        pill = pill
-            .cursor(CursorShape::Pointer)
-            .on_hover(Msg::Hover(HoverTarget::PolkitDetailsToggle))
-            .on_leave(Msg::Leave(HoverTarget::PolkitDetailsToggle))
-            .on_click(Msg::PolkitToggleDetails);
-    }
-
-    if ch.details_expanded {
-        pill = pill.border_sides(BorderSides::per_side(
-            Border::NONE,
-            Border::NONE,
-            Border::new(1.5.logical_px(), MAUVE),
-            Border::NONE,
-        ));
-    }
-
-    pill.into()
+        )
+        .when(has_details, |p| {
+            p.cursor(CursorShape::Pointer)
+                .on_hover(Msg::Hover(HoverTarget::PolkitDetailsToggle))
+                .on_leave(Msg::Leave(HoverTarget::PolkitDetailsToggle))
+                .on_click(Msg::PolkitToggleDetails)
+        })
+        .when(ch.details_expanded, |p| {
+            p.border_sides(BorderSides::per_side(
+                Border::NONE,
+                Border::NONE,
+                Border::new(px(1.5), MAUVE),
+                Border::NONE,
+            ))
+        })
+        .into()
 }
 
 fn build_cancel_pill(hovered: bool, bg: Color) -> Element<Msg> {
     stack()
         .key("polkit-cancel-btn")
-        .size((CANCEL_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(CANCEL_W), px(BAR_HEIGHT)))
         .fill(bg)
         .cursor(CursorShape::Pointer)
         .on_hover(Msg::Hover(HoverTarget::PolkitCancel))
         .on_leave(Msg::Leave(HoverTarget::PolkitCancel))
         .on_click(Msg::PolkitCancel)
         .child(
-            Text::new("\u{f00d}")
+            text("\u{f00d}")
                 .font(font_ui())
-                .font_size(10.5.logical_px())
+                .font_size(px(10.5))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(if hovered { RED } else { SUBTEXT0 })
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
         )
         .into()
 }
 
 fn build_ok_pill(ch: &PolkitChallenge, hovered: bool, bg: Color) -> Element<Msg> {
-    let mut slot = stack()
+    stack()
         .key("polkit-submit-btn")
-        .size((OK_W.logical_px(), BAR_HEIGHT.logical_px()))
+        .size((px(OK_W), px(BAR_HEIGHT)))
         .fill(bg)
         .cursor(if ch.in_flight {
             CursorShape::Default
@@ -456,9 +439,9 @@ fn build_ok_pill(ch: &PolkitChallenge, hovered: bool, bg: Color) -> Element<Msg>
         .on_leave(Msg::Leave(HoverTarget::PolkitSubmit))
         .on_click(Msg::PolkitSubmit)
         .child(
-            Text::new(if ch.in_flight { "..." } else { "OK" })
+            text(if ch.in_flight { "..." } else { "OK" })
                 .font(font_ui_semibold())
-                .font_size(11.5.logical_px())
+                .font_size(px(11.5))
                 .line_height(1.2)
                 .color(if ch.in_flight {
                     OVERLAY0
@@ -467,20 +450,18 @@ fn build_ok_pill(ch: &PolkitChallenge, hovered: bool, bg: Color) -> Element<Msg>
                 } else {
                     MAUVE
                 })
-                .position(Position::relative_to_parent(50.percent(), 50.percent()))
+                .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
                 .anchor(ElementAnchor::Center),
-        );
-
-    if !ch.in_flight {
-        slot = slot.border_sides(BorderSides::per_side(
-            Border::NONE,
-            Border::NONE,
-            Border::new(1.5.logical_px(), MAUVE),
-            Border::NONE,
-        ));
-    }
-
-    slot.into()
+        )
+        .when(!ch.in_flight, |s| {
+            s.border_sides(BorderSides::per_side(
+                Border::NONE,
+                Border::NONE,
+                Border::new(px(1.5), MAUVE),
+                Border::NONE,
+            ))
+        })
+        .into()
 }
 
 fn build_sub_strip_content(ch: &PolkitChallenge) -> Option<(Color, String)> {
@@ -505,13 +486,13 @@ fn build_sub_strip_content(ch: &PolkitChallenge) -> Option<(Color, String)> {
     None
 }
 
-fn build_sub_strip(total_w: f32, accent: Color, text: String, marquee_tick: u32) -> Element<Msg> {
+fn build_sub_strip(total_w: f32, accent: Color, body: String, marquee_tick: u32) -> Element<Msg> {
     let body_w = (total_w - 2.0 * SEP_WIDTH).max(80.0);
     let max_cols = (((body_w - 20.0).max(40.0) / 6.4).floor() as usize).max(10);
-    let display = marquee_slice(&text, max_cols, marquee_tick);
+    let display = marquee_slice(&body, max_cols, marquee_tick);
     row()
         .key("pk-sub-strip")
-        .size((total_w.logical_px(), SUB_STRIP_H.logical_px()))
+        .size((px(total_w), px(SUB_STRIP_H)))
         .align(Align::Center)
         .child(separator_sized(
             "sep-pk-sub-l",
@@ -522,20 +503,20 @@ fn build_sub_strip(total_w: f32, accent: Color, text: String, marquee_tick: u32)
         ))
         .child(
             row()
-                .size((body_w.logical_px(), SUB_STRIP_H.logical_px()))
+                .size((px(body_w), px(SUB_STRIP_H)))
                 .fill(CRUST)
                 .border_sides(BorderSides::per_side(
                     Border::NONE,
                     Border::NONE,
-                    Border::new(1.5.logical_px(), accent),
+                    Border::new(px(1.5), accent),
                     Border::NONE,
                 ))
-                .padding((0.logical_px(), 10.logical_px()))
+                .padding((px(0.0), px(10.0)))
                 .align(Align::Center)
                 .child(
-                    Text::new(display)
+                    text(display)
                         .font(font_ui())
-                        .font_size(10.5.logical_px())
+                        .font_size(px(10.5))
                         .line_height(1.2)
                         .color(if accent == RED {
                             RED
