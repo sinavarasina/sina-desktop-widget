@@ -11,7 +11,6 @@ pub const BATTERY_HISTORY_CAP: usize = 90;
 pub enum BatteryPopupHover {
     #[default]
     None,
-    CloseBtn,
     ProfileBtn(usize),
 }
 
@@ -71,20 +70,29 @@ impl BatteryPowerHistory {
         self.len == 0
     }
 
-    /// Returns recorded power samples in chronological order (oldest -> newest).
-    #[must_use]
-    pub fn chronological_watts(&self) -> Vec<f32> {
-        let mut out = Vec::with_capacity(self.len);
+    /// Copies recorded power samples in chronological order (oldest -> newest) into `out`
+    /// without heap allocation and returns the sample count.
+    pub fn copy_chronological_watts(&self, out: &mut [f32; BATTERY_HISTORY_CAP]) -> usize {
+        if self.len == 0 {
+            return 0;
+        }
         let start = if self.len == BATTERY_HISTORY_CAP {
             self.head
         } else {
             0
         };
-        for i in 0..self.len {
-            let idx = (start + i) % BATTERY_HISTORY_CAP;
-            out.push(self.watts[idx]);
+        for (i, slot) in out.iter_mut().take(self.len).enumerate() {
+            *slot = self.watts[(start + i) % BATTERY_HISTORY_CAP];
         }
-        out
+        self.len
+    }
+
+    /// Returns recorded power samples in chronological order (oldest -> newest).
+    #[must_use]
+    pub fn chronological_watts(&self) -> Vec<f32> {
+        let mut buf = [0.0_f32; BATTERY_HISTORY_CAP];
+        let n = self.copy_chronological_watts(&mut buf);
+        buf[..n].to_vec()
     }
 
     #[must_use]

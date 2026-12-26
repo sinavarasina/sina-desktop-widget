@@ -70,7 +70,7 @@ pub fn profile_label(kind: &PowerProfileKind) -> &str {
     }
 }
 
-/// Builds the 2-line top-bar metric (`BAT:X%` on top, realtime `W` underneath) and hover tooltip.
+/// Builds the 2-line top-bar metric (`X%` on top, realtime `W` underneath) and hover tooltip.
 #[must_use]
 pub fn battery_metric(
     batteries: &[BatteryInfo],
@@ -80,7 +80,7 @@ pub fn battery_metric(
     if batteries.is_empty() {
         return ModuleMetric {
             lines: vec![
-                MetricLine::new("\u{f1e6}", "BAT:--"),
+                MetricLine::new("\u{f1e6}", "--"),
                 MetricLine::new("\u{f0e7}", "AC"),
             ],
             tooltip: String::from("No battery detected (AC power)"),
@@ -98,7 +98,7 @@ pub fn battery_metric(
 
     let line1 = MetricLine::new(
         battery_icon(summary.capacity_percent, summary.status),
-        format!("BAT:{pct_str}"),
+        pct_str.clone(),
     );
     let line2_text = if summary.total_power_now_uw.is_some() {
         format_watts(watts, summary.status)

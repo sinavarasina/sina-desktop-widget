@@ -1,4 +1,4 @@
-//! Optional Battery bar metric (`BAT:X%` + realtime `W`) with click popup showing
+//! Optional Battery bar metric (`X%` + realtime `W`) with click popup showing
 //! a live Watt usage graph over time and conditional `power-profiles-daemon` control.
 
 pub mod config;
@@ -391,7 +391,7 @@ mod tests {
         let bat = sample_battery(72, 12_400_000, PowerStatus::Discharging);
         let m = battery_metric(&[bat], None, &cfg);
         assert_eq!(m.lines.len(), 2);
-        assert_eq!(m.lines[0].text, "BAT:72%");
+        assert_eq!(m.lines[0].text, "72%");
         assert_eq!(m.lines[1].text, "12.4W");
         assert!(m.tooltip.contains("72%"));
         assert!(m.tooltip.contains("12.4W"));
@@ -399,7 +399,7 @@ mod tests {
 
         let charging = sample_battery(80, 24_600_000, PowerStatus::Charging);
         let mc = battery_metric(&[charging], None, &cfg);
-        assert_eq!(mc.lines[0].text, "BAT:80%");
+        assert_eq!(mc.lines[0].text, "80%");
         assert_eq!(mc.lines[1].text, "+24.6W");
     }
 
@@ -409,10 +409,13 @@ mod tests {
         for i in 1..=100 {
             hist.push_sample(i as f32, false);
         }
+        let mut buf = [0.0_f32; crate::state::BATTERY_HISTORY_CAP];
+        let n = hist.copy_chronological_watts(&mut buf);
+        assert_eq!(n, crate::state::BATTERY_HISTORY_CAP);
+        assert_eq!(buf[0], 11.0);
+        assert_eq!(buf[n - 1], 100.0);
         let series = hist.chronological_watts();
-        assert_eq!(series.len(), crate::state::BATTERY_HISTORY_CAP);
-        assert_eq!(series.first().copied(), Some(11.0));
-        assert_eq!(series.last().copied(), Some(100.0));
+        assert_eq!(series.as_slice(), &buf[..n]);
         let (now, avg, peak) = hist.stats();
         assert!((now - 100.0).abs() < 0.01);
         assert!((peak - 100.0).abs() < 0.01);

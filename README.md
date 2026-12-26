@@ -16,7 +16,7 @@ Organized as a **30-crate Cargo workspace** where every widget is an independent
   - **Notification Center**: XDG Notifications v1.2 actions, Do Not Disturb, sound cues, lazy persistence.
   - **Clipboard & Caffeine**: text/image history, pinning, password-manager skip (`MetadataOnly`), Incognito pause, heuristic secret masking with Polkit-gated reveal, and idle inhibit.
   - **Audio Mixer**: master/mic volume, device/port/profile switching, balance, per-app stream routing (PipeWire).
-  - **Battery & Power Profiles** (optional `widget-battery`, auto-hidden on desktops without batteries): compact `BAT:X%` + realtime `W` bar cell placed right of Network, with a click popup showing a live Watt-over-time graph, hardware health/cycles, and `power-profiles-daemon` switching.
+  - **Battery & Power Profiles** (optional `widget-battery`, auto-hidden on desktops without batteries): compact `X%` + realtime `W` bar cell placed right of Network, with a click popup showing a live Watt-over-time graph, hardware health/cycles, and `power-profiles-daemon` switching.
   - **Wi-Fi, Bluetooth & Storage**: Dual-backend **`iwd` (default) + `NetworkManager` fallback** Wi-Fi manager (`wifi-iwd` / `wifi-nm` features) with `2.4 GHz` / `5 GHz` / `6 GHz` band & channel inspection, band filter, multi-interface selector, SoftAP/Hotspot, and NM VPN/WireGuard toggles; BlueZ pairing & agent prompts; UDisks2 mount/unmount/LUKS unlock.
   - **Telemetry, Media & Quick Menu**: live CPU/RAM/Net/GPU graphs, MPRIS seek & controls, calendar, power/boot controls, toolbox, and a 6-tab live Settings drawer (`General`, `Bar`, `Audio`, `Tools`, `System`, `Desktop`).
 - **24px Powerline Strips & Screen Tools**
