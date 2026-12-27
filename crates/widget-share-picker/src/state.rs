@@ -1,6 +1,7 @@
 //! State machine for the Hyprland Share Picker (shared by both the daemon Privacy-pill popup
 //! and the standalone fallback window).
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -42,6 +43,11 @@ pub trait PickerEffects {
         options: ScreencopyOptions,
         map: impl FnOnce(Result<ScreencopyFrame>) -> PickerMsg + 'static,
     );
+    fn spawn_blocking<T, F, G>(&mut self, task: F, map: G)
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Send + 'static,
+        G: FnOnce(T) -> PickerMsg + 'static;
     fn quit(&mut self);
 }
 
@@ -80,6 +86,15 @@ impl PickerEffects for EffectCtx<'_, PickerMsg> {
         map: impl FnOnce(Result<ScreencopyFrame>) -> PickerMsg + 'static,
     ) {
         EffectCtx::capture_screen(self, target, options, map);
+    }
+
+    fn spawn_blocking<T, F, G>(&mut self, task: F, map: G)
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Send + 'static,
+        G: FnOnce(T) -> PickerMsg + 'static,
+    {
+        EffectCtx::spawn_blocking(self, task, map);
     }
 
     fn quit(&mut self) {
@@ -125,6 +140,15 @@ impl PickerEffects for WidgetCtx<'_, SharePickerMsg> {
         WidgetCtx::capture_screen(self, target, options, move |res| {
             SharePickerMsg::Picker(map(res))
         });
+    }
+
+    fn spawn_blocking<T, F, G>(&mut self, task: F, map: G)
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Send + 'static,
+        G: FnOnce(T) -> PickerMsg + 'static,
+    {
+        WidgetCtx::spawn_blocking(self, task, move |val| SharePickerMsg::Picker(map(val)));
     }
 
     fn quit(&mut self) {
@@ -209,6 +233,11 @@ pub enum PickerMsg {
     ListScroll(ScrollEvent),
     ToggleRemember,
     RefreshPreview,
+    AutoRefreshTick,
+    HyprlandRefreshDone {
+        clients: Vec<ClientInfo>,
+        workspaces: Vec<WorkspaceInfo>,
+    },
     StartRegionSelect,
     ResetRegion,
     RegionSnapshotCaptured(std::result::Result<ScreencopyFrame, String>),
@@ -261,11 +290,14 @@ pub struct SharePickerState {
     pub selected_idx: [usize; 4],
     pub scroll_offset: [usize; 4],
     pub toplevels: Vec<ForeignToplevelInfo>,
+    /// Live Hyprland client mirror kept fresh asynchronously for accurate workspace previews.
+    pub hypr_clients: Vec<ClientInfo>,
     pub can_screencopy: bool,
     pub can_toplevel_screencopy: bool,
     pub stream_gen: u64,
     pub live_preview: Option<LivePreviewFrame>,
-    pub failed_stream_key: Option<String>,
+    pub failed_stream_keys: HashSet<String>,
+    pub refresh_in_flight: bool,
     pub hovered: PickerHover,
     pub marquee_tick: u32,
     pub viewport_w: f32,
@@ -369,11 +401,13 @@ impl SharePickerState {
             selected_idx: [0; 4],
             scroll_offset: [0; 4],
             toplevels: Vec::new(),
+            hypr_clients: Vec::new(),
             can_screencopy,
             can_toplevel_screencopy,
             stream_gen: 0,
             live_preview: None,
-            failed_stream_key: None,
+            failed_stream_keys: HashSet::new(),
+            refresh_in_flight: false,
             hovered: PickerHover::None,
             marquee_tick: 0,
             viewport_w,
@@ -398,18 +432,53 @@ impl SharePickerState {
         state
     }
 
+    /// Requests a non-blocking off-thread refresh of Hyprland client/workspace geometry so the
+    /// UI loop never stalls while the picker is open.
+    pub fn request_async_hyprland_refresh<C: PickerEffects>(&mut self, ctx: &mut C) {
+        if self.refresh_in_flight {
+            return;
+        }
+        let Ok(hc) = ctx.hyprland() else {
+            return;
+        };
+        let hc = hc.clone();
+        self.refresh_in_flight = true;
+        ctx.spawn_blocking(
+            move || {
+                let clients = hc.clients().unwrap_or_default();
+                let workspaces = hc.workspaces().unwrap_or_default();
+                (clients, workspaces)
+            },
+            |(clients, workspaces)| PickerMsg::HyprlandRefreshDone {
+                clients,
+                workspaces,
+            },
+        );
+    }
+
     pub fn refresh_hyprland_lists<C: PickerEffects>(&mut self, ctx: &C) {
         let Ok(hc) = ctx.hyprland() else {
             return;
         };
         let hypr_clients = hc.clients().unwrap_or_default();
         let hypr_ws = hc.workspaces().unwrap_or_default();
+        self.apply_hyprland_snapshot(hypr_clients, hypr_ws);
+    }
+
+    /// Merges fresh Hyprland client and workspace snapshots into picker state cleanly.
+    pub fn apply_hyprland_snapshot(
+        &mut self,
+        hypr_clients: Vec<ClientInfo>,
+        hypr_ws: Vec<WorkspaceInfo>,
+    ) {
+        self.hypr_clients = hypr_clients
+            .iter()
+            .filter(|c| c.mapped && !c.hidden)
+            .cloned()
+            .collect();
 
         if self.windows.is_empty() {
-            for c in &hypr_clients {
-                if !c.mapped || c.hidden {
-                    continue;
-                }
+            for c in &self.hypr_clients {
                 self.windows.push(PickerWindow {
                     id: c.address.clone(),
                     class: c.class.clone(),
@@ -422,7 +491,8 @@ impl SharePickerState {
             }
         } else {
             for w in &mut self.windows {
-                let matched = hypr_clients
+                let matched = self
+                    .hypr_clients
                     .iter()
                     .find(|c| {
                         w.handle.as_deref().is_some_and(|h| {
@@ -432,12 +502,12 @@ impl SharePickerState {
                         })
                     })
                     .or_else(|| {
-                        hypr_clients
+                        self.hypr_clients
                             .iter()
                             .find(|c| c.class.eq_ignore_ascii_case(&w.class) && c.title == w.title)
                     })
                     .or_else(|| {
-                        hypr_clients
+                        self.hypr_clients
                             .iter()
                             .find(|c| !w.class.is_empty() && c.class.eq_ignore_ascii_case(&w.class))
                     });
@@ -445,6 +515,9 @@ impl SharePickerState {
                     w.workspace_id = Some(c.workspace.id);
                     w.workspace_name = Some(c.workspace.name.clone());
                     w.bounds = Some((c.at.0, c.at.1, c.size.0, c.size.1));
+                    if !c.title.is_empty() {
+                        w.title = c.title.clone();
+                    }
                 }
             }
         }
@@ -477,11 +550,13 @@ impl SharePickerState {
                         ws.monitor = hw.monitor.clone();
                     }
                 } else {
-                    let count = hypr_clients
+                    let count = self
+                        .hypr_clients
                         .iter()
-                        .filter(|c| c.mapped && !c.hidden && c.workspace.name == ws.name)
+                        .filter(|c| c.workspace.name == ws.name)
                         .count();
                     ws.windows = count;
+                    ws.active = false;
                 }
             }
         }
@@ -495,6 +570,9 @@ impl SharePickerState {
                 (None, None) => a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)),
             }
         });
+        if self.live_preview.is_none() {
+            self.failed_stream_keys.clear();
+        }
     }
 
     pub fn cleanup_assets<C: PickerEffects>(&mut self, ctx: &mut C) {
@@ -503,13 +581,61 @@ impl SharePickerState {
         }
         // Stream-owned live assets are torn down automatically by `waywi` on unsubscribe.
         self.live_preview = None;
-        self.failed_stream_key = None;
+        self.failed_stream_keys.clear();
+        self.refresh_in_flight = false;
     }
 
     /// Drops the cached reference to the live stream handle when hiding or restarting a stream.
     pub fn reset_live_preview(&mut self) {
         self.live_preview = None;
-        self.failed_stream_key = None;
+        self.failed_stream_keys.clear();
+    }
+
+    /// Returns all candidate windows belonging to `ws` sorted by largest area first so off-screen
+    /// workspace previews pick the primary visible window and can fall back cleanly across siblings.
+    fn workspace_capture_candidates(
+        &self,
+        ws: &PickerWorkspace,
+    ) -> Vec<(String, ScreencopyTarget)> {
+        let mut ranked: Vec<(i64, String, ScreencopyTarget)> = Vec::new();
+        let mut seen_ids: HashSet<String> = HashSet::new();
+
+        for w in self.windows.iter().filter(|w| window_on_workspace(w, ws)) {
+            if let Some(target) = match_window_to_toplevel(w, &self.toplevels) {
+                let area = w.bounds.map_or(0, |(_, _, bw, bh)| {
+                    i64::from(bw.max(0)) * i64::from(bh.max(0))
+                });
+                if seen_ids.insert(w.id.clone()) {
+                    ranked.push((area, format!("ws:{}:lead:{}", ws.id, w.id), target));
+                }
+            }
+        }
+
+        for c in self.hypr_clients.iter().filter(|c| {
+            c.workspace.name == ws.name || ws.hypr_id.is_some_and(|hid| c.workspace.id == hid)
+        }) {
+            let synthetic = PickerWindow {
+                id: c.address.clone(),
+                class: c.class.clone(),
+                title: c.title.clone(),
+                handle: Some(c.address.clone()),
+                workspace_id: Some(c.workspace.id),
+                workspace_name: Some(c.workspace.name.clone()),
+                bounds: Some((c.at.0, c.at.1, c.size.0, c.size.1)),
+            };
+            if let Some(target) = match_window_to_toplevel(&synthetic, &self.toplevels) {
+                let area = i64::from(c.size.0.max(0)) * i64::from(c.size.1.max(0));
+                if seen_ids.insert(c.address.clone()) {
+                    ranked.push((area, format!("ws:{}:lead:{}", ws.id, c.address), target));
+                }
+            }
+        }
+
+        ranked.sort_by_key(|a| std::cmp::Reverse(a.0));
+        ranked
+            .into_iter()
+            .map(|(_, key, target)| (key, target))
+            .collect()
     }
 
     /// Resolves the active persistent capture target for the currently selected item.
@@ -557,16 +683,16 @@ impl SharePickerState {
                         target: ScreencopyTarget::Output(out),
                     });
                 }
-                if self.can_toplevel_screencopy
-                    && let Some(lead_win) =
-                        self.windows.iter().find(|w| window_on_workspace(w, ws))
-                    && let Some(target) = match_window_to_toplevel(lead_win, &self.toplevels)
-                {
-                    return Some(ActiveStreamSpec {
-                        cache_key: format!("ws:{}:lead:{}", ws.id, lead_win.id),
-                        generation,
-                        target,
-                    });
+                if self.can_toplevel_screencopy {
+                    for (cache_key, target) in self.workspace_capture_candidates(ws) {
+                        if !self.failed_stream_keys.contains(&cache_key) {
+                            return Some(ActiveStreamSpec {
+                                cache_key,
+                                generation,
+                                target,
+                            });
+                        }
+                    }
                 }
                 None
             }
@@ -632,9 +758,9 @@ impl SharePickerState {
                 .as_ref()
                 .filter(|frame| frame.cache_key == key)
         });
-        let failed = active_key.as_deref().is_some_and(|key| {
-            self.failed_stream_key.as_deref() == Some(key)
-        });
+        let failed = active_key
+            .as_deref()
+            .is_some_and(|key| self.failed_stream_keys.contains(key));
 
         match self.active_tab {
             PickerTab::Monitors | PickerTab::Region => match live_match {
@@ -770,9 +896,19 @@ impl SharePickerState {
                 }
             }
             PickerMsg::RefreshPreview => {
-                self.refresh_hyprland_lists(ctx);
+                self.request_async_hyprland_refresh(ctx);
                 self.reset_live_preview();
                 self.stream_gen = self.stream_gen.wrapping_add(1);
+            }
+            PickerMsg::AutoRefreshTick => {
+                self.request_async_hyprland_refresh(ctx);
+            }
+            PickerMsg::HyprlandRefreshDone {
+                clients,
+                workspaces,
+            } => {
+                self.refresh_in_flight = false;
+                self.apply_hyprland_snapshot(clients, workspaces);
             }
             PickerMsg::StartRegionSelect => {
                 self.selecting_region = true;
@@ -845,12 +981,8 @@ impl SharePickerState {
                 {
                     self.live_preview = None;
                 }
-                if self
-                    .failed_stream_key
-                    .as_deref()
-                    .is_some_and(|k| current_key.as_deref() != Some(k))
-                {
-                    self.failed_stream_key = None;
+                if self.live_preview.is_none() {
+                    self.failed_stream_keys.clear();
                 }
             }
             PickerMsg::StreamEvent {
@@ -867,7 +999,7 @@ impl SharePickerState {
                 match event {
                     CaptureStreamEvent::Frame(frame) => {
                         if let Some(asset) = frame.asset {
-                            self.failed_stream_key = None;
+                            self.failed_stream_keys.remove(&cache_key);
                             self.live_preview = Some(LivePreviewFrame {
                                 cache_key,
                                 asset,
@@ -879,7 +1011,7 @@ impl SharePickerState {
                     }
                     CaptureStreamEvent::Stopped | CaptureStreamEvent::Error(_) => {
                         self.live_preview = None;
-                        self.failed_stream_key = Some(cache_key);
+                        self.failed_stream_keys.insert(cache_key);
                     }
                     _ => {}
                 }

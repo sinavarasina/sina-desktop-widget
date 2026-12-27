@@ -62,8 +62,8 @@ pub(crate) fn build_clipboard_popup_surface(
         0.0
     };
     let full_h = HEADER_HEIGHT + 1.0 + banner_h + body_h;
-    let animated_h = (full_h * ease).max(1.0);
-    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let animated_h = (full_h * (0.28 + 0.72 * ease)).max(1.0);
+    let animated_y = (BAR_HEIGHT - 6.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
 
     let fallback_left = (bar_width - POPUP_WIDTH - 360.0).max(8.0);
     let left_x = if state.popup_left_x > 0.0 {
@@ -101,10 +101,14 @@ pub(crate) fn build_clipboard_popup_surface(
             }
         });
 
+    let radii = env.radii();
+    let scale_val = 0.975 + 0.025 * ease;
     let card_inner = column()
         .size((px(POPUP_WIDTH), px(full_h)))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .child(build_header(state, hover, pal, fonts))
         .child(container().size((Length::Fill, px(1.0))).fill(pal.surface1))
         .child_if(show_privacy_banner, || {
@@ -166,6 +170,9 @@ pub(crate) fn build_clipboard_popup_surface(
         .key("clipboard-popup-box")
         .position(Position::absolute(px(left_x), px(animated_y)))
         .size((px(POPUP_WIDTH), px(animated_h)))
+        .corner_radius(px(radii.card))
+        .opacity(ease)
+        .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(card_inner);
@@ -195,7 +202,6 @@ fn build_header(
     pal: &ThemePalette,
     fonts: &ThemeFonts,
 ) -> Element<ClipboardMsg> {
-    let count = state.entries.len();
     let priv_on = state.incognito;
     let priv_hov = hover == ClipboardPopupHover::IncognitoToggle;
     let clear_hov = hover == ClipboardPopupHover::Clear;
@@ -287,7 +293,7 @@ fn build_header(
                         .color(pal.accent),
                 )
                 .child(
-                    text(format!("Clipboard ({count})"))
+                    text("Clipboard")
                         .font(fonts.ui_semibold.clone())
                         .font_size(px(11.0))
                         .color(pal.accent),

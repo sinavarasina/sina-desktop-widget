@@ -441,7 +441,7 @@ macro_rules! register_widgets {
                             svc.icon_lookup,
                             svc.asset_cache,
                         );
-                        self.$field.close_overlay(env, &mut wctx);
+                        self.$field.close_if_conflicting(keep, env, &mut wctx);
                         let (effs, acts) = wctx.into_parts();
                                                 drain_widget_effects(effs, svc.ctx, |m| {
                             ShellMsg::Widget(WidgetMsg::$variant(Box::new(m)))
@@ -471,7 +471,7 @@ macro_rules! register_widgets {
                             svc.icon_lookup,
                             svc.asset_cache,
                         );
-                        self.$field.close_screen_tool(env, &mut wctx);
+                        self.$field.close_screen_tool(keep.unwrap_or(""), env, &mut wctx);
                         let (effs, acts) = wctx.into_parts();
                                                 drain_widget_effects(effs, svc.ctx, |m| {
                             ShellMsg::Widget(WidgetMsg::$variant(Box::new(m)))
@@ -681,4 +681,5 @@ register_widgets! {
     #[cfg(feature = "widget-polkit")]         polkit:         Polkit         => widget_polkit::PolkitWidget,
     #[cfg(feature = "widget-force-kill")]     force_kill:     ForceKill      => widget_force_kill::ForceKillWidget,
     #[cfg(feature = "widget-share-picker")]   share_picker:   SharePicker    => widget_share_picker::SharePickerWidget,
+    #[cfg(feature = "widget-idle")]           idle:           Idle           => widget_idle::IdleWidget,
 }

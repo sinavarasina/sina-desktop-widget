@@ -58,11 +58,14 @@ pub(crate) fn build_tray_menu_surface(
     let (left_margin, w) = tray_menu_left_and_width(menu, env.viewport.bar_width);
     let row_w = w - 2.0;
 
+    let radii = env.radii();
     let card = column()
         .key("tray-menu-card")
         .size((px(w), Length::Auto))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding((px(3.0), px(0.0)))
         .gap(px(1.0))
         .when_some(menu.active_submenu_title(), |card, sub_title| {

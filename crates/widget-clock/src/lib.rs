@@ -352,28 +352,28 @@ impl Widget for ClockWidget {
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
         vec![
             SettingEntry::new(
-                SettingsSection::General,
+                SettingsSection::Bar,
                 "Clock & Calendar",
                 "general.clock_24h",
                 "24-Hour Clock",
                 SettingControl::Toggle(self.clock_24h),
             ),
             SettingEntry::new(
-                SettingsSection::General,
+                SettingsSection::Bar,
                 "Clock & Calendar",
                 "general.clock_alt_default",
                 "Show Date by Default",
                 SettingControl::Toggle(self.clock_alt_default),
             ),
             SettingEntry::new(
-                SettingsSection::General,
+                SettingsSection::Bar,
                 "Clock & Calendar",
                 "general.clock_show_seconds",
                 "Show Seconds on Clock",
                 SettingControl::Toggle(self.clock_show_seconds),
             ),
             SettingEntry::new(
-                SettingsSection::General,
+                SettingsSection::Bar,
                 "Clock & Calendar",
                 "general.calendar_year_mode_default",
                 "12-Month Calendar Default",

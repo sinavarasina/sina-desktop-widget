@@ -2,7 +2,7 @@
 //! and top-down `RevealAnim` clip/slide geometry).
 
 use sina_core::layout::Viewport;
-use sina_core::palette::ThemePalette;
+use sina_core::palette::{ThemePalette, current_edge_radii};
 use waywi::prelude::*;
 
 use crate::theme::POPUP_TOP_MARGIN;
@@ -77,15 +77,18 @@ impl<M> PopupShellSpec<M> {
 }
 
 /// Wraps a popup body element in a full-viewport transparent click-outside backdrop with
-/// consistent slide-down clip animation and `Escape` dismissal.
+/// smooth slide + opacity + subtle scale reveal animation, rounded/sharp clip, and `Escape`
+/// dismissal.
 pub fn build_popup_surface<M: Clone + 'static>(
     viewport: Viewport,
     spec: PopupShellSpec<M>,
     content: Element<M>,
 ) -> LayerSurface<M> {
+    let radii = current_edge_radii();
     let ease = spec.progress.clamp(0.0, 1.0);
-    let animated_h = (spec.full_height * ease).max(1.0);
-    let slide_offset = (1.0 - ease) * -14.0;
+    let animated_h = (spec.full_height * (0.28 + 0.72 * ease)).max(1.0);
+    let slide_offset = (1.0 - ease) * -10.0;
+    let scale_val = 0.975 + 0.025 * ease;
     let animated_y = (spec.top_margin + slide_offset).max(0.0);
     let max_left = (viewport.bar_width - spec.width - 8.0).max(8.0);
     let clamped_x = spec.left_x.clamp(8.0, max_left);
@@ -94,6 +97,9 @@ pub fn build_popup_surface<M: Clone + 'static>(
         .key(spec.box_key)
         .position(Position::absolute(px(clamped_x), px(animated_y)))
         .size((px(spec.width), px(animated_h)))
+        .corner_radius(px(radii.card))
+        .opacity(ease)
+        .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(content);
@@ -118,14 +124,17 @@ pub fn build_popup_surface<M: Clone + 'static>(
         .child(backdrop)
 }
 
-/// Standard sharp `0px` themed card container (`crust` fill + `1px surface1` border).
+/// Standard themed card container (`crust` fill + `1px surface1` border, honoring `EdgeStyle`).
 pub fn sharp_card_column<M: 'static>(
     palette: &ThemePalette,
     width: f32,
     height: Length,
 ) -> Container<M> {
+    let radii = current_edge_radii();
     column()
         .size((px(width), height))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
 }

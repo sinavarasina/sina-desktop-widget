@@ -145,11 +145,13 @@ pub(crate) fn build_notification_card(
             build_actions_row(store, center_hover, item, id, &actions, palette, fonts)
         });
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key(("notif-card", id))
         .size((Length::Fill, px(height)))
         .fill(bg)
         .border(px(1.0), border_col)
+        .corner_radius(px(radii.panel))
         .padding((px(8.0), px(10.0)))
         .gap(px(8.0))
         .align(Align::Center)

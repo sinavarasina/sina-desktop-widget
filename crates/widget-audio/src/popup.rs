@@ -104,9 +104,11 @@ pub(crate) fn build_mixer_popup_surface(
     let master_card = build_master_card(widget, audio, env);
     let apps_card = build_apps_card(env.palette, env.fonts, rows, body_height);
 
+    let radii = env.radii();
     let full_height = MASTER_CARD_HEIGHT + routing_extra_h + 6.0 + APPS_HEADER_HEIGHT + body_height;
-    let animated_h = (full_height * ease).max(1.0);
-    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let animated_h = (full_height * (0.28 + 0.72 * ease)).max(1.0);
+    let animated_y = (BAR_HEIGHT - 6.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let scale_val = 0.975 + 0.025 * ease;
 
     let popup_col = column()
         .size((px(MIXER_POPUP_WIDTH), px(full_height)))
@@ -119,6 +121,9 @@ pub(crate) fn build_mixer_popup_surface(
         .key("mixer-popup-column")
         .position(Position::absolute(px(left_x), px(animated_y)))
         .size((px(MIXER_POPUP_WIDTH), px(animated_h)))
+        .corner_radius(px(radii.card))
+        .opacity(ease)
+        .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(popup_col);

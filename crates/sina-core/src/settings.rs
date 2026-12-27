@@ -7,69 +7,69 @@ use crate::palette::PaletteRole;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SettingsSection {
     #[default]
-    General,
+    Appearance,
     Bar,
     Audio,
     Tools,
+    Power,
     System,
-    Desktop,
 }
 
 impl SettingsSection {
     pub const ALL: [Self; 6] = [
-        Self::General,
+        Self::Appearance,
         Self::Bar,
         Self::Audio,
         Self::Tools,
+        Self::Power,
         Self::System,
-        Self::Desktop,
     ];
 
     #[must_use]
     pub const fn short_label(self) -> &'static str {
         match self {
-            Self::General => "Gen",
+            Self::Appearance => "Look",
             Self::Bar => "Bar",
             Self::Audio => "Audio",
             Self::Tools => "Tools",
+            Self::Power => "Power",
             Self::System => "Sys",
-            Self::Desktop => "Desk",
         }
     }
 
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
-            Self::General => "General",
-            Self::Bar => "Bar & Theme",
+            Self::Appearance => "Appearance",
+            Self::Bar => "Bar Layout",
             Self::Audio => "Audio & Media",
-            Self::Tools => "Tools & Clipboard",
-            Self::System => "System & Alerts",
-            Self::Desktop => "Desktop & Sprite",
+            Self::Tools => "Tools & Utility",
+            Self::Power => "Power & Idle",
+            Self::System => "System & Hardware",
         }
     }
 
     #[must_use]
     pub const fn icon(self) -> &'static str {
         match self {
-            Self::General => "\u{f013}",
+            Self::Appearance => "\u{f1fc}",
             Self::Bar => "\u{f2d0}",
             Self::Audio => "\u{f028}",
             Self::Tools => "\u{f0ad}",
+            Self::Power => "\u{f011}",
             Self::System => "\u{f2db}",
-            Self::Desktop => "\u{f108}",
         }
     }
 
     #[must_use]
     pub const fn index(self) -> usize {
         match self {
-            Self::General => 0,
+            Self::Appearance => 0,
             Self::Bar => 1,
             Self::Audio => 2,
             Self::Tools => 3,
-            Self::System => 4,
-            Self::Desktop => 5,
+            Self::Power => 4,
+            Self::System => 5,
         }
     }
 
@@ -79,9 +79,9 @@ impl SettingsSection {
             1 => Self::Bar,
             2 => Self::Audio,
             3 => Self::Tools,
-            4 => Self::System,
-            5 => Self::Desktop,
-            _ => Self::General,
+            4 => Self::Power,
+            5 => Self::System,
+            _ => Self::Appearance,
         }
     }
 }

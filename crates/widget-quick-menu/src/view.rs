@@ -2,7 +2,8 @@
 //! witch portrait, Quick Settings deck, dynamic Settings drawer, Power strip, and Toolbox strip.
 
 use sina_core::widget::HostEnv;
-use sina_ui::text::marquee_slice;
+use sina_ui::text::{cols_for_width, marquee_slice};
+use sina_ui::text_input::compute_input_pan;
 use sina_ui::theme::POPUP_TOP_MARGIN;
 use waywi::prelude::*;
 
@@ -54,12 +55,14 @@ pub(crate) fn build_quick_menu_surface(
         None
     };
 
+    let radii = env.radii();
     let full_height = match lower_panel {
         Some((_, extra_h)) => QUICK_CARD_HEIGHT + QUICK_CARD_GAP + extra_h,
         None => QUICK_CARD_HEIGHT,
     };
-    let animated_h = (full_height * ease).max(1.0);
-    let slide_offset = (1.0 - ease) * -14.0;
+    let animated_h = (full_height * (0.28 + 0.72 * ease)).max(1.0);
+    let slide_offset = (1.0 - ease) * -10.0;
+    let scale_val = 0.975 + 0.025 * ease;
     let animated_y = (POPUP_TOP_MARGIN + slide_offset).max(0.0);
     let left_x = (env.viewport.bar_width - QUICK_MENU_WIDTH - 8.0).max(8.0);
 
@@ -73,6 +76,9 @@ pub(crate) fn build_quick_menu_surface(
         .key("quick-menu-box")
         .position(Position::absolute(px(left_x), px(animated_y)))
         .size((px(QUICK_MENU_WIDTH), px(animated_h)))
+        .corner_radius(px(radii.card))
+        .opacity(ease)
+        .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(col);
@@ -114,8 +120,9 @@ pub(crate) fn build_quick_menu_surface(
         .on_key(|ev| Some(QuickMenuMsg::SettingsKey(Box::new(ev))))
         .on_ime(|ev| Some(QuickMenuMsg::SettingsIme(Box::new(ev))))
         .when_some(active_input, |s, active| {
+            let (_, caret_x) = compute_input_pan(active.cursor_x, 156.0);
             let cursor_rect = Bounds::new(
-                px(left_x + 120.0 + active.cursor_x.min(176.0)),
+                px(left_x + 120.0 + caret_x),
                 px(animated_y + QUICK_CARD_HEIGHT + QUICK_CARD_GAP + 76.0),
                 px(2.0),
                 px(22.0),
@@ -176,10 +183,14 @@ fn build_main_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quick
                 .color(pal.accent),
         )
         .child(
-            text(marquee_slice(&status_line, 28, 0))
-                .font(fonts.ui.clone())
-                .font_size(px(9.5))
-                .color(pal.subtext1),
+            stack().size((px(left_w), px(14.0))).clip(true).child(
+                text(marquee_slice(&status_line, cols_for_width(left_w, 9.5), 0))
+                    .font(fonts.ui.clone())
+                    .font_size(px(9.5))
+                    .color(pal.subtext1)
+                    .ellipsis()
+                    .max_lines(1),
+            ),
         );
 
     let left_col = stack()
@@ -187,11 +198,14 @@ fn build_main_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quick
         .child(top_info)
         .child(bottom_stack);
 
+    let radii = env.radii();
     row()
         .key("quick-main-card")
         .size((px(QUICK_MENU_WIDTH), px(QUICK_CARD_HEIGHT)))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding(px(QUICK_PAD))
         .gap(px(10.0))
         .align(Align::Center)
@@ -698,12 +712,15 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
                 .map(|(idx, (action, _support))| power_icon_btn(widget, env, action, idx)),
         );
 
+    let radii = env.radii();
     if !widget.state.has_boot_loader_entries() {
         return stack()
             .key("quick-power-card")
             .size((px(QUICK_MENU_WIDTH), px(POWER_CARD_HEIGHT)))
             .fill(pal.crust)
             .border(px(1.0), pal.surface1)
+            .corner_radius(px(radii.card))
+            .clip(radii.is_rounded())
             .child(strip)
             .into();
     }
@@ -761,15 +778,21 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
         };
 
     let tick = widget.state.boot_marquee_tick;
+    let boot_text_w = QUICK_MENU_WIDTH - 16.0 - 20.0 * 2.0 - 44.0 - 38.0 - 16.0 - 26.0;
+    let boot_cols = cols_for_width(boot_text_w, 9.0);
     let entry_label = if is_armed_here {
-        format!("\u{25cf} {}", marquee_slice(selected, 36, tick))
+        format!(
+            "\u{25cf} {}",
+            marquee_slice(selected, boot_cols.saturating_sub(2), tick)
+        )
     } else {
-        marquee_slice(selected, 38, tick)
+        marquee_slice(selected, boot_cols, tick)
     };
 
     let entry_chip = row()
         .size((Length::Fill, px(22.0)))
         .flex(1.0)
+        .clip(true)
         .fill(pal.mantle)
         .border(
             px(1.0),
@@ -794,12 +817,19 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
                 }),
         )
         .child(
-            text(entry_label)
-                .font(fonts.ui_semibold.clone())
-                .font_size(px(9.0))
-                .color(if is_armed_here { pal.accent } else { pal.text })
-                .ellipsis()
-                .max_lines(1),
+            stack()
+                .size((Length::Fill, px(14.0)))
+                .flex(1.0)
+                .clip(true)
+                .child(
+                    text(entry_label)
+                        .font(fonts.ui_semibold.clone())
+                        .font_size(px(9.0))
+                        .color(if is_armed_here { pal.accent } else { pal.text })
+                        .max_lines(1)
+                        .position(Position::relative_to_parent(pct(0.0), pct(50.0)))
+                        .anchor(ElementAnchor::CenterLeft),
+                ),
         );
 
     let arm_or_clear = if is_armed_here {
@@ -887,6 +917,8 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
         .size((px(QUICK_MENU_WIDTH), px(power_card_height(widget))))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .child(strip)
         .child(container().size((Length::Fill, px(1.0))).fill(pal.surface0))
         .child(boot_row)

@@ -8,6 +8,7 @@ pub mod reel;
 pub mod scrollbar;
 pub mod separators;
 pub mod text;
+pub mod text_input;
 pub mod theme;
 pub mod tooltip;
 

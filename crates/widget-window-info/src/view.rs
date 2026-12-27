@@ -8,7 +8,6 @@ use sina_ui::theme::{BAR_HEIGHT, WINDOW_PAD_H};
 use waywi::prelude::*;
 
 use crate::WindowInfoMsg;
-use crate::booster::ForegroundBooster;
 use crate::scroller::WindowScroller;
 use crate::window_info::WindowInfoState;
 
@@ -43,7 +42,6 @@ pub(crate) fn build_window_scroll(
 
 pub(crate) fn build_window_info(
     window_info: &WindowInfoState,
-    booster: &ForegroundBooster,
     env: &HostEnv<'_>,
 ) -> Element<WindowInfoMsg> {
     let palette = env.palette;
@@ -53,7 +51,7 @@ pub(crate) fn build_window_info(
         palette.mantle
     };
 
-    let info_items = window_info.info_items(booster.short_badge());
+    let info_items = window_info.info_items(None);
     let cat_chars = window_info.category.chars().count().min(MAX_CHARS);
 
     let cat_w = ((cat_chars as f32) * CHAR_WIDTH_PX + 2.0).max(20.0);

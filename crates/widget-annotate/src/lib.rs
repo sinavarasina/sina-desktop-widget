@@ -650,8 +650,30 @@ impl Widget for AnnotateWidget {
         }
     }
 
-    fn close_screen_tool(&mut self, env: &HostEnv<'_>, ctx: &mut WidgetCtx<'_, Self::Msg>) {
-        self.close_overlay(env, ctx);
+    fn close_if_conflicting(
+        &mut self,
+        requester: Option<&str>,
+        env: &HostEnv<'_>,
+        ctx: &mut WidgetCtx<'_, Self::Msg>,
+    ) {
+        match requester {
+            // Screenshot, Color Picker, Polkit, and Force-Kill preserve active annotations.
+            Some("screenshot" | "color_picker" | "polkit" | "force_kill") => {}
+            _ => self.close_overlay(env, ctx),
+        }
+    }
+
+    fn close_screen_tool(
+        &mut self,
+        requester: &str,
+        env: &HostEnv<'_>,
+        ctx: &mut WidgetCtx<'_, Self::Msg>,
+    ) {
+        match requester {
+            // Keep annotations visible so Screenshot captures them and Color Picker can sample them.
+            "screenshot" | "color_picker" => {}
+            _ => self.close_overlay(env, ctx),
+        }
     }
 
     fn affects_bar(&self, msg: &Self::Msg) -> bool {

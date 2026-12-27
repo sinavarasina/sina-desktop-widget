@@ -120,16 +120,17 @@ fn all_six_settings_sections_are_populated_when_all_features_enabled() {
     let mut entries = Vec::new();
     rt.state().widgets.collect_settings(&base_env, &mut entries);
 
-    // Every widget-contributed section (General/Audio/Tools/System/Desktop) plus Bar from shell
-    // must have settings entries available.
-    assert!(entries.iter().any(|e| e.section == SettingsSection::Audio));
-    assert!(entries.iter().any(|e| e.section == SettingsSection::Tools));
-    assert!(entries.iter().any(|e| e.section == SettingsSection::System));
+    // Every widget-contributed section (Appearance/Bar/Audio/Tools/Power/System) must be populated.
     assert!(
         entries
             .iter()
-            .any(|e| e.section == SettingsSection::Desktop)
+            .any(|e| e.section == SettingsSection::Appearance)
     );
+    assert!(entries.iter().any(|e| e.section == SettingsSection::Bar));
+    assert!(entries.iter().any(|e| e.section == SettingsSection::Audio));
+    assert!(entries.iter().any(|e| e.section == SettingsSection::Tools));
+    assert!(entries.iter().any(|e| e.section == SettingsSection::Power));
+    assert!(entries.iter().any(|e| e.section == SettingsSection::System));
 }
 
 #[cfg(feature = "widget-share-picker")]
@@ -160,4 +161,59 @@ fn share_picker_ipc_request_opens_and_renders_surface() {
 
     send_ipc(&mut rt, "close all");
     let _ = std::fs::remove_file(&tmp);
+}
+
+#[cfg(all(
+    feature = "widget-zoom",
+    feature = "widget-annotate",
+    feature = "widget-screenshot",
+    feature = "widget-color-picker"
+))]
+#[test]
+fn screen_tools_coexist_when_opening_screenshot_or_color_picker() {
+    use waywi::prelude::{CaptureAlpha, ScreencopyFrame};
+
+    let mut rt = synthetic_rt();
+    rt.set_synthetic_screencopy(Some(ScreencopyFrame::from_rgba(
+        4,
+        4,
+        CaptureAlpha::Opaque,
+        [30, 40, 50, 255].repeat(4 * 4),
+    )));
+    rt.step().expect("boot");
+
+    // Live zoom stays open when Annotate or Screenshot is invoked.
+    send_ipc(&mut rt, "zoom live");
+    assert!(rt.state().widgets.zoom.state.is_live());
+
+    send_ipc(&mut rt, "annotate");
+    assert!(rt.state().widgets.annotate.state.is_active());
+    assert!(
+        rt.state().widgets.zoom.state.is_live(),
+        "opening Annotate must not close Live Zoom"
+    );
+
+    send_ipc(&mut rt, "screenshot area");
+    assert!(rt.state().widgets.screenshot.state.is_open_or_capturing());
+    assert!(
+        rt.state().widgets.zoom.state.is_live(),
+        "opening Screenshot must not close Live Zoom"
+    );
+    assert!(
+        rt.state().widgets.annotate.state.is_active(),
+        "opening Screenshot must not close Annotate"
+    );
+
+    // Opening Color Picker closes competing Screenshot, but preserves Zoom and Annotate.
+    send_ipc(&mut rt, "colorpicker");
+    assert!(rt.state().widgets.color_picker.state.is_open_or_capturing());
+    assert!(!rt.state().widgets.screenshot.state.is_open_or_capturing());
+    assert!(rt.state().widgets.zoom.state.is_live());
+    assert!(rt.state().widgets.annotate.state.is_active());
+
+    // Explicit `close all` still closes every active screen tool cleanly.
+    send_ipc(&mut rt, "close all");
+    assert!(!rt.state().widgets.zoom.state.is_open_or_capturing());
+    assert!(!rt.state().widgets.annotate.state.is_active());
+    assert!(!rt.state().widgets.color_picker.state.is_open_or_capturing());
 }

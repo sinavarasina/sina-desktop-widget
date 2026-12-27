@@ -120,11 +120,14 @@ pub(crate) fn build_quick_settings_card(
     let deck = build_tile_deck(widget, env, &tiles, content_w, scroll_x);
     let brightness = build_brightness_bar(widget, env);
 
+    let radii = env.radii();
     column()
         .key("quick-settings-card")
         .size((px(QUICK_MENU_WIDTH), px(panel_h)))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding(px(CARD_PAD))
         .gap(px(SECTION_GAP))
         .child(header)
@@ -315,12 +318,14 @@ fn build_tile(
     };
     let status_col = if active { accent } else { pal.overlay0 };
 
+    let radii = env.radii();
     let icon_badge = row()
         .size((px(26.0), px(26.0)))
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(icon_bg)
         .border(px(1.0), icon_border)
+        .corner_radius(px(radii.chip))
         .child(
             text(spec.icon)
                 .font(fonts.ui.clone())
@@ -356,12 +361,27 @@ fn build_tile(
         .key(("qs-tile", idx))
         .size((px(TILE_W), px(TILE_H)))
         .fill(bg)
-        .border_sides(BorderSides::per_side(
-            Border::new(px(1.0), border_col),
-            Border::new(px(1.0), border_col),
-            Border::new(px(1.0), border_col),
-            Border::new(px(2.0), left_bar),
-        ))
+        .apply(|r| {
+            if radii.is_rounded() {
+                r.border(
+                    px(1.0),
+                    if active || hovered {
+                        border_col
+                    } else {
+                        pal.surface0
+                    },
+                )
+                .corner_radius(px(radii.control))
+                .clip(true)
+            } else {
+                r.border_sides(BorderSides::per_side(
+                    Border::new(px(1.0), border_col),
+                    Border::new(px(1.0), border_col),
+                    Border::new(px(1.0), border_col),
+                    Border::new(px(2.0), left_bar),
+                ))
+            }
+        })
         .padding((px(0.0), px(7.0)))
         .gap(px(7.0))
         .align(Align::Center)

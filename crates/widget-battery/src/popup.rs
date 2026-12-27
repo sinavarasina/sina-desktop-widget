@@ -61,10 +61,12 @@ pub(crate) fn build_battery_popup_surface(
         }
     }
 
+    let radii = env.radii();
     let total_h = HEADER_H + 1.0 + body_h;
     let anim_p = widget.ui.popup_anim.progress();
-    let animated_h = (total_h * anim_p).max(1.0);
-    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, anim_p);
+    let animated_h = (total_h * (0.28 + 0.72 * anim_p)).max(1.0);
+    let animated_y = (BAR_HEIGHT - 6.0).lerp(&NOTIF_CENTER_TOP_MARGIN, anim_p);
+    let scale_val = 0.975 + 0.025 * anim_p;
     let left_x = (widget.ui.anchor_x - POPUP_WIDTH * 0.5)
         .clamp(8.0, (env.viewport.bar_width - POPUP_WIDTH - 8.0).max(8.0));
 
@@ -222,6 +224,8 @@ pub(crate) fn build_battery_popup_surface(
         .size((px(POPUP_WIDTH), px(total_h)))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .child(header)
         .child(
             container()
@@ -234,6 +238,9 @@ pub(crate) fn build_battery_popup_surface(
         .key("battery-popup-box")
         .position(Position::absolute(px(left_x), px(animated_y)))
         .size((px(POPUP_WIDTH), px(animated_h)))
+        .corner_radius(px(radii.card))
+        .opacity(anim_p)
+        .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(card_inner);
@@ -352,10 +359,12 @@ fn build_multi_battery_strip(
     fonts: &ThemeFonts,
     batteries: &[BatteryInfo],
 ) -> Element<BatteryMsg> {
+    let radii = sina_core::palette::current_edge_radii();
     let mut col = column()
         .size((px(CHART_W), Length::Auto))
         .fill(palette.mantle)
-        .border(px(1.0), palette.surface1);
+        .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.panel));
     for bat in batteries {
         let pct = bat
             .capacity_percent
@@ -438,6 +447,7 @@ fn build_power_profile_section(
         } else {
             palette.subtext1
         };
+        let radii = sina_core::palette::current_edge_radii();
         let kind_clone = kind.clone();
         row()
             .key(("battery-profile-btn", idx))
@@ -447,6 +457,7 @@ fn build_power_profile_section(
             .gap(px(5.0))
             .fill(bg)
             .border(px(1.0), border)
+            .corner_radius(px(radii.control))
             .cursor(CursorShape::Pointer)
             .on_hover(BatteryMsg::PopupHover(target))
             .on_leave(BatteryMsg::PopupLeave(target))

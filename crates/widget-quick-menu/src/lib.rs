@@ -998,8 +998,8 @@ impl Widget for QuickMenuWidget {
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
         vec![
             SettingEntry::new(
-                SettingsSection::General,
-                "Clock & Power",
+                SettingsSection::Power,
+                "Battery & Power",
                 "general.power_countdown_secs",
                 "Power Countdown",
                 SettingControl::Stepper {
@@ -1011,8 +1011,8 @@ impl Widget for QuickMenuWidget {
                 },
             ),
             SettingEntry::new(
-                SettingsSection::System,
-                "Display",
+                SettingsSection::Power,
+                "Battery & Power",
                 "system.brightness_step_pct",
                 "Brightness Step",
                 SettingControl::Stepper {
@@ -1024,7 +1024,7 @@ impl Widget for QuickMenuWidget {
                 },
             ),
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Desktop Sprite",
                 "sprite.quick_menu_pose",
                 "Quick Menu Pose",
@@ -1415,7 +1415,7 @@ mod tests {
         }];
         let settings = [
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Wallpaper",
                 "wallpaper.path",
                 "Path",
@@ -1544,7 +1544,9 @@ mod tests {
         assert!(widget.affects_bar(&QuickMenuMsg::ClosePopup));
 
         // Dynamic Settings height includes error line cleanly.
-        widget.settings_ui.select_section(SettingsSection::Desktop);
+        widget
+            .settings_ui
+            .select_section(SettingsSection::Appearance);
         assert!(settings_list_content_height(&settings, &widget.settings_ui) > 60.0);
     }
 }

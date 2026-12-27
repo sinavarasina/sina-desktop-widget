@@ -5,7 +5,8 @@
 use sina_core::palette::ThemePalette;
 use sina_core::types::ThemeFonts;
 use sina_core::widget::HostEnv;
-use sina_ui::text::marquee_slice;
+use sina_ui::text::{cols_for_width, marquee_slice};
+use sina_ui::text_input::{PannedTextFieldSpec, build_panned_text_field, compute_input_pan};
 use sina_ui::theme::POPUP_TOP_MARGIN;
 use waywi::dbus::{UDisksBlockDevice, UDisksDrive, UDisksSnapshot};
 use waywi::prelude::*;
@@ -99,8 +100,9 @@ pub(crate) fn build_disk_popup_surface(
         .on_key(|ev| Some(DiskMsg::UnlockKey(ev)))
         .on_ime(|ev| Some(DiskMsg::UnlockIme(ev)))
         .when(widget.ui.unlock_target.is_some(), |s| {
+            let (_, caret_x) = compute_input_pan(widget.ui.unlock_cursor_x, 160.0);
             let cursor_rect = Bounds::new(
-                px(left_x + DISK_PAD + 24.0 + widget.ui.unlock_cursor_x),
+                px(left_x + DISK_PAD + 24.0 + caret_x),
                 px(animated_y + DISK_PAD + DISK_HEADER_HEIGHT + 6.0),
                 px(2.0),
                 px(DISK_UNLOCK_BAR_HEIGHT),
@@ -181,14 +183,17 @@ fn build_main_card(
             }
         });
 
+    let radii = sina_core::palette::current_edge_radii();
     let card = column()
         .key("disk-main-card")
         .size((px(DISK_POPUP_WIDTH), px(card_h)))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding(px(DISK_PAD))
         .gap(px(6.0))
-        .child(build_header(widget, palette, fonts, user_blocks, sys_count))
+        .child(build_header(widget, palette, fonts, sys_count))
         .child_if(widget.ui.unlock_target.is_some(), || {
             build_unlock_bar(widget, palette, fonts)
         })
@@ -236,11 +241,14 @@ fn build_system_card(
             }
         }));
 
+    let radii = sina_core::palette::current_edge_radii();
     let card = column()
         .key("disk-system-card")
         .size((px(DISK_POPUP_WIDTH), px(card_h)))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding(px(DISK_PAD))
         .gap(px(6.0))
         .child(
@@ -256,7 +264,7 @@ fn build_system_card(
                         .color(palette.red),
                 )
                 .child(
-                    text(format!("System Partitions ({count})"))
+                    text("System Partitions")
                         .font(fonts.ui_semibold.clone())
                         .font_size(px(10.5))
                         .color(palette.subtext1),
@@ -272,11 +280,8 @@ fn build_header(
     widget: &DiskWidget,
     palette: &ThemePalette,
     fonts: &ThemeFonts,
-    user_blocks: &[&UDisksBlockDevice],
     sys_count: usize,
 ) -> Element<DiskMsg> {
-    let mounted_cnt = user_blocks.iter().filter(|b| b.is_mounted()).count();
-
     let refresh_hovered = widget.hover == DiskPopupHover::Refresh;
     let refresh_btn = stack()
         .key("disk-refresh-btn")
@@ -317,13 +322,10 @@ fn build_header(
         .gap(px(6.0))
         .align(Align::Center)
         .child(
-            text(format!(
-                "\u{f0a0} Disks ({mounted_cnt}/{})",
-                user_blocks.len()
-            ))
-            .font(fonts.ui_bold.clone())
-            .font_size(px(12.0))
-            .color(palette.accent),
+            text("\u{f0a0} Disks")
+                .font(fonts.ui_bold.clone())
+                .font_size(px(12.0))
+                .color(palette.accent),
         )
         .child(header_btn(
             palette,
@@ -404,34 +406,19 @@ fn build_unlock_bar(
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(palette.accent),
         )
-        .child(
-            stack()
-                .size((Length::Fill, px(18.0)))
-                .flex(1.0)
-                .cursor(CursorShape::Text)
-                .child(
-                    text(if is_empty {
-                        marquee_slice(&placeholder, 24, widget.ui.marquee_tick)
-                    } else {
-                        masked
-                    })
-                    .font(fonts.ui.clone())
-                    .font_size(px(10.5))
-                    .color(if is_empty {
-                        palette.overlay0
-                    } else {
-                        palette.text
-                    })
-                    .position(Position::relative_to_parent(pct(0.0), pct(50.0)))
-                    .anchor(ElementAnchor::CenterLeft),
-                )
-                .child(
-                    container()
-                        .position(Position::absolute(px(widget.ui.unlock_cursor_x), px(3.0)))
-                        .size((px(1.5), px(12.0)))
-                        .fill(palette.accent),
-                ),
-        )
+        .child(build_panned_text_field(PannedTextFieldSpec {
+            display_text: if is_empty { "" } else { &masked },
+            placeholder: &placeholder,
+            font: fonts.ui.clone(),
+            font_size: 10.5,
+            text_color: palette.text,
+            placeholder_color: palette.overlay0,
+            caret_color: palette.accent,
+            inner_width: 160.0,
+            height: 18.0,
+            cursor_x: widget.ui.unlock_cursor_x,
+            focused: true,
+        }))
         .child(unlock_btn)
         .child(cancel_btn)
         .into()
@@ -597,7 +584,12 @@ fn build_device_row(
     } else {
         format!("{dev_short} ({size_gb:.1}G {})", block.id_type)
     };
-    let name_text = marquee_slice(&title_raw, 20, widget.ui.marquee_tick);
+    let name_w = 212.0_f32;
+    let name_text = marquee_slice(
+        &title_raw,
+        cols_for_width(name_w, 11.0),
+        widget.ui.marquee_tick,
+    );
 
     let (status_text, status_col) = if let Some(op) = pending_op {
         (format!("{op}{}", widget.ui.pending_dots()), palette.accent)
@@ -617,14 +609,17 @@ fn build_device_row(
     };
 
     let path = block.object_path.clone();
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key(("disk-dev", idx))
         .size((Length::Fill, px(DISK_ROW_HEIGHT)))
         .fill(bg)
         .border(px(1.0), border_col)
+        .corner_radius(px(radii.control))
         .padding((px(0.0), px(10.0)))
         .gap(px(8.0))
         .align(Align::Center)
+        .justify(Justify::SpaceBetween)
         .cursor(CursorShape::Pointer)
         .on_hover(DiskMsg::PopupHover(DiskPopupHover::Device(idx)))
         .on_leave(DiskMsg::PopupLeave(DiskPopupHover::Device(idx)))
@@ -636,23 +631,30 @@ fn build_device_row(
         })
         .on_scroll(|sc| Some(DiskMsg::PopupScroll(sc)))
         .child(
-            text(icon)
-                .font(fonts.ui.clone())
-                .font_size(px(12.0))
-                .bounds_mode(TextBoundsMode::Optical)
-                .color(if block.is_mounted() || is_removable {
-                    palette.accent
-                } else {
-                    palette.overlay0
-                }),
-        )
-        .child(
-            stack().size((px(184.0), px(16.0))).clip(true).child(
-                text(name_text)
-                    .font(fonts.ui_semibold.clone())
-                    .font_size(px(11.0))
-                    .color(palette.text),
-            ),
+            row()
+                .size((Length::Auto, px(16.0)))
+                .gap(px(8.0))
+                .align(Align::Center)
+                .child(
+                    text(icon)
+                        .font(fonts.ui.clone())
+                        .font_size(px(12.0))
+                        .bounds_mode(TextBoundsMode::Optical)
+                        .color(if block.is_mounted() || is_removable {
+                            palette.accent
+                        } else {
+                            palette.overlay0
+                        }),
+                )
+                .child(
+                    stack().size((px(name_w), px(16.0))).clip(true).child(
+                        text(name_text)
+                            .font(fonts.ui_semibold.clone())
+                            .font_size(px(11.0))
+                            .color(palette.text)
+                            .max_lines(1),
+                    ),
+                ),
         )
         .child(
             text(status_text)

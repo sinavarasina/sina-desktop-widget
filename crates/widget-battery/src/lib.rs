@@ -248,22 +248,22 @@ impl Widget for BatteryWidget {
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
         vec![
             SettingEntry::new(
-                SettingsSection::System,
-                "Battery",
+                SettingsSection::Power,
+                "Battery & Power",
                 "battery.enabled",
                 "Battery Widget",
                 SettingControl::Toggle(self.config.enabled),
             ),
             SettingEntry::new(
-                SettingsSection::System,
-                "Battery",
+                SettingsSection::Power,
+                "Battery & Power",
                 "battery.auto_hide_when_absent",
                 "Auto-Hide on Desktop",
                 SettingControl::Toggle(self.config.auto_hide_when_absent),
             ),
             SettingEntry::new(
-                SettingsSection::System,
-                "Battery",
+                SettingsSection::Power,
+                "Battery & Power",
                 "battery.poll_interval_secs",
                 "Battery Poll",
                 SettingControl::Stepper {
@@ -275,8 +275,8 @@ impl Widget for BatteryWidget {
                 },
             ),
             SettingEntry::new(
-                SettingsSection::System,
-                "Battery",
+                SettingsSection::Power,
+                "Battery & Power",
                 "battery.low_threshold_pct",
                 "Low Warning",
                 SettingControl::Stepper {

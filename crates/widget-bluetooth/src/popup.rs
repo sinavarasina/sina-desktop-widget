@@ -3,7 +3,7 @@
 use sina_core::palette::ThemePalette;
 use sina_core::types::ThemeFonts;
 use sina_core::widget::HostEnv;
-use sina_ui::text::marquee_slice;
+use sina_ui::text::{cols_for_width, marquee_slice};
 use sina_ui::theme::{BAR_HEIGHT, NOTIF_CENTER_TOP_MARGIN};
 use waywi::dbus::BluetoothDevice;
 use waywi::prelude::*;
@@ -101,13 +101,17 @@ pub(crate) fn build_bluetooth_popup_surface(
         0.0
     };
     let full_height = BT_HEADER_HEIGHT + 1.0 + prompt_height + err_height + body_height;
-    let animated_h = (full_height * ease).max(1.0);
-    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let animated_h = (full_height * (0.28 + 0.72 * ease)).max(1.0);
+    let radii = env.radii();
+    let animated_y = (BAR_HEIGHT - 6.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let scale_val = 0.975 + 0.025 * ease;
 
     let box_col = column()
         .size((px(BT_POPUP_WIDTH), px(full_height)))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .child(build_header(widget, env))
         .child(
             container()
@@ -143,6 +147,9 @@ pub(crate) fn build_bluetooth_popup_surface(
         .key("bluetooth-popup-box")
         .position(Position::absolute(px(left_x), px(animated_y)))
         .size((px(BT_POPUP_WIDTH), px(animated_h)))
+        .corner_radius(px(radii.card))
+        .opacity(ease)
+        .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(box_col);
@@ -408,7 +415,7 @@ fn build_device_row(
     } else {
         dev.address.as_str()
     };
-    let name_text = marquee_slice(raw_name, 22, 0);
+    let name_text = marquee_slice(raw_name, cols_for_width(184.0, 11.0), 0);
 
     let status_text = if let Some(op) = pending_op {
         format!("{op}{}", widget.ui.pending_dots())

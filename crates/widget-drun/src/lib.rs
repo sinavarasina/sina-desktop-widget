@@ -315,7 +315,7 @@ impl Widget for DrunWidget {
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
         vec![SettingEntry::new(
             SettingsSection::Bar,
-            "Launcher",
+            "Launcher & Logo",
             SETTING_MAX_SLOTS_KEY,
             "Launcher Visible Slots",
             SettingControl::Stepper {

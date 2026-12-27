@@ -122,11 +122,13 @@ fn build_header(widget: &ClockWidget, env: &HostEnv<'_>) -> Element<ClockMsg> {
         } else {
             palette.subtext1
         };
+        let radii = env.radii();
         stack()
             .key(key)
             .size((Length::Auto, px(22.0)))
             .fill(fill)
             .border(px(1.0), border)
+            .corner_radius(px(radii.control))
             .padding((px(0.0), px(6.0)))
             .cursor(CursorShape::Pointer)
             .on_hover(ClockMsg::CalendarHover(target))

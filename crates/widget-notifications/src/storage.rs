@@ -211,7 +211,13 @@ pub(crate) fn load_cached_icon(path: &Path, bridge: &mut dyn RuntimeBridge) -> O
     };
     let pixels = &bytes[13..];
     bridge
-        .load_raw_image(w, h, (w as usize) * format.bytes_per_pixel(), format, pixels)
+        .load_raw_image(
+            w,
+            h,
+            (w as usize) * format.bytes_per_pixel(),
+            format,
+            pixels,
+        )
         .ok()
 }
 

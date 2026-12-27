@@ -58,8 +58,10 @@ pub(crate) fn build_mpris_popup_surface(
         fallback_left
     };
     let left_x = raw_left.clamp(8.0, (bar_width - MPRIS_POPUP_WIDTH - 8.0).max(8.0));
-    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
-    let animated_h = (POPUP_FULL_HEIGHT * ease).max(1.0);
+    let radii = env.radii();
+    let animated_y = (BAR_HEIGHT - 6.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let animated_h = (POPUP_FULL_HEIGHT * (0.28 + 0.72 * ease)).max(1.0);
+    let scale_val = 0.975 + 0.025 * ease;
 
     let popup_col = column()
         .size((px(MPRIS_POPUP_WIDTH), px(POPUP_FULL_HEIGHT)))
@@ -71,6 +73,9 @@ pub(crate) fn build_mpris_popup_surface(
         .key("mpris-popup-column")
         .position(Position::absolute(px(left_x), px(animated_y)))
         .size((px(MPRIS_POPUP_WIDTH), px(animated_h)))
+        .corner_radius(px(radii.card))
+        .opacity(ease)
+        .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(popup_col);
@@ -120,9 +125,11 @@ fn build_control_box(
         state.bar_top_text.as_str()
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     let art_elem: Element<MprisMsg> = if let Some(img) = state.art_asset {
         stack()
             .size((px(ART_POPUP_SIZE), px(ART_POPUP_SIZE)))
+            .corner_radius(px(radii.panel))
             .clip(true)
             .child(
                 image(img)
@@ -135,6 +142,7 @@ fn build_control_box(
             .size((px(ART_POPUP_SIZE), px(ART_POPUP_SIZE)))
             .fill(pal.mantle)
             .border(px(1.0), pal.surface0)
+            .corner_radius(px(radii.panel))
             .child(
                 text("\u{f001}")
                     .font(fonts.ui.clone())

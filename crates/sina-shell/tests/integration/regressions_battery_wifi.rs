@@ -137,19 +137,17 @@ fn settings_vertical_scroll_qs_horizontal_scroll_and_all_nine_quick_tiles_work()
         "Quick Settings horizontal deck scroll must advance beyond 0.0"
     );
 
-    // Clicking Booster, Sound FX, and Visualizer tiles mutates authoritative state cleanly.
-    let booster_before = rt.state().widgets.window_info.foreground_booster_enabled();
+    // Clicking Awake, Sound FX, and Visualizer tiles mutates authoritative state cleanly
+    // (redundant Booster and Private Clip tiles are removed from Quick Settings).
+    let awake_before = rt.state().caffeine_active;
     rt.enqueue(ShellMsg::Widget(WidgetMsg::QuickMenu(Box::new(
         QuickMenuMsg::QsTileClick {
-            tile_id: "booster",
+            tile_id: "awake",
             button: MouseButton::Left,
         },
     ))));
-    rt.step().expect("toggle booster tile");
-    assert_ne!(
-        rt.state().widgets.window_info.foreground_booster_enabled(),
-        booster_before
-    );
+    rt.step().expect("toggle awake tile");
+    assert_ne!(rt.state().caffeine_active, awake_before);
 
     let sfx_before = rt.state().config.sound.xdg_sounds_enabled;
     rt.enqueue(ShellMsg::Widget(WidgetMsg::QuickMenu(Box::new(

@@ -214,8 +214,8 @@ impl ZoomWidget {
     }
 
     fn open_live(&mut self, target_zoom: f32, env: &HostEnv<'_>, ctx: &mut WidgetCtx<'_, ZoomMsg>) {
-        ctx.close_other_screen_tools(Self::ID);
-
+        // Live compositor zoom renders only a small non-exclusive HUD pill and coexists with
+        // bar popups, Annotate, Color Picker, and Screenshot.
         if let Ok(hc) = ctx.bridge().hyprland() {
             // Best-effort Hyprland compositor keywords; compositor may be absent in headless tests.
             let _ = hc.keyword("cursor:zoom_detached_camera", "true");
@@ -669,9 +669,42 @@ impl Widget for ZoomWidget {
         }
     }
 
-    fn close_screen_tool(&mut self, _env: &HostEnv<'_>, ctx: &mut WidgetCtx<'_, Self::Msg>) {
-        if self.state.is_open_or_capturing() {
-            self.force_close_and_reclaim(ctx);
+    fn close_if_conflicting(
+        &mut self,
+        requester: Option<&str>,
+        env: &HostEnv<'_>,
+        ctx: &mut WidgetCtx<'_, Self::Msg>,
+    ) {
+        match requester {
+            // Explicit `close all` always exits zoom.
+            None => self.close_overlay(env, ctx),
+            // Screenshot, Color Picker, Polkit, and Force-Kill coexist with active Zoom.
+            Some("screenshot" | "color_picker" | "polkit" | "force_kill") => {}
+            // Bar popups and launchers preserve Live HUD zoom; only close opaque Snapshot zoom.
+            Some(_) => {
+                if !self.state.is_live() {
+                    self.close_overlay(env, ctx);
+                }
+            }
+        }
+    }
+
+    fn close_screen_tool(
+        &mut self,
+        requester: &str,
+        env: &HostEnv<'_>,
+        ctx: &mut WidgetCtx<'_, Self::Msg>,
+    ) {
+        match requester {
+            // Screenshot and Color Picker can capture/sample while Zoom is active.
+            "screenshot" | "color_picker" => {}
+            // Annotate coexists with Live Zoom; only Snapshot Zoom conflicts with fullscreen draw.
+            "annotate" => {
+                if !self.state.is_live() {
+                    self.close_overlay(env, ctx);
+                }
+            }
+            _ => self.close_overlay(env, ctx),
         }
     }
 

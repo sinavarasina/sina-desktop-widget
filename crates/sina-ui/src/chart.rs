@@ -2,7 +2,7 @@
 
 use std::hash::Hash;
 
-use sina_core::palette::ThemePalette;
+use sina_core::palette::{ThemePalette, current_edge_radii};
 use sina_core::types::ThemeFonts;
 use waywi::prelude::*;
 
@@ -164,9 +164,12 @@ pub fn build_line_chart<M: 'static, K: Hash + 'static>(
                 )
         }));
 
+    let radii = current_edge_radii();
     stack()
         .key(spec.box_key)
         .size((px(w), px(h)))
+        .corner_radius(px(radii.panel))
+        .clip(radii.is_rounded())
         .child(plot_canvas)
         .child(
             text(spec.y_top_label)

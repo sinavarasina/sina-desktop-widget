@@ -280,7 +280,7 @@ impl Widget for WorkspacesWidget {
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
         vec![SettingEntry::new(
             SettingsSection::Bar,
-            "Bar & Logo",
+            "Launcher & Logo",
             SETTING_KEY_LOGO_PATH,
             "Custom Logo",
             SettingControl::TextInput {

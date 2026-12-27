@@ -8,10 +8,7 @@ mod window_info;
 use std::time::{Duration, Instant};
 
 use sina_core::config::TomlDoc;
-use sina_core::palette::PaletteRole;
-use sina_core::settings::{
-    QuickSettingTile, SettingControl, SettingEntry, SettingValue, SettingsSection,
-};
+use sina_core::settings::{SettingControl, SettingEntry, SettingValue, SettingsSection};
 use sina_core::sounds::SoundCue;
 use sina_core::types::BarHoverTarget;
 use sina_core::widget::{AppEvent, HostAction, HostEnv, SystemEvent, Widget, WidgetCtx};
@@ -55,7 +52,7 @@ impl WindowInfoWidget {
 
     /// Renders the slanted window category and rotating metadata element.
     pub fn info_view(&self, env: &HostEnv<'_>) -> Element<WindowInfoMsg> {
-        view::build_window_info(&self.window_info, &self.booster, env)
+        view::build_window_info(&self.window_info, env)
     }
 
     /// Read-only access to the active window title scroller state.
@@ -209,7 +206,7 @@ impl Widget for WindowInfoWidget {
     ) {
         match ev {
             SystemEvent::TimeTick(_) => {
-                self.window_info.tick_second(self.booster.short_badge());
+                self.window_info.tick_second(None);
             }
             SystemEvent::Hyprland(hypr_ev) => match hypr_ev {
                 HyprlandEvent::ActiveWindow { class, title } => {
@@ -299,10 +296,7 @@ impl Widget for WindowInfoWidget {
 
     fn tooltip(&self, target: BarHoverTarget, _env: &HostEnv<'_>) -> Option<String> {
         if target == BarHoverTarget::WindowInfo {
-            Some(
-                self.window_info
-                    .tooltip(self.booster.tooltip_line(self.window_info.cgroup.as_ref())),
-            )
+            Some(self.window_info.tooltip(None))
         } else {
             None
         }
@@ -318,48 +312,13 @@ impl Widget for WindowInfoWidget {
         _env: &HostEnv<'_>,
         _ctx: &mut WidgetCtx<'_, Self::Msg>,
     ) {
-        self.window_info
-            .advance_animation(now, self.booster.short_badge());
-    }
-
-    fn quick_settings_tiles(&self, _env: &HostEnv<'_>) -> Vec<QuickSettingTile> {
-        vec![QuickSettingTile {
-            id: "booster",
-            icon: "\u{f135}",
-            title: "Booster",
-            status: String::from(if self.foreground_booster {
-                "Active"
-            } else {
-                "Off"
-            }),
-            active: self.foreground_booster,
-            accent: PaletteRole::Teal,
-            has_secondary_action: false,
-        }]
-    }
-
-    fn on_quick_tile(
-        &mut self,
-        tile_id: &str,
-        _button: MouseButton,
-        env: &HostEnv<'_>,
-        ctx: &mut WidgetCtx<'_, Self::Msg>,
-    ) -> bool {
-        if tile_id != "booster" {
-            return false;
-        }
-        self.apply_setting(
-            SETTING_KEY_FOREGROUND_BOOSTER,
-            &SettingValue::Toggle,
-            env,
-            ctx,
-        )
+        self.window_info.advance_animation(now, None);
     }
 
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
         vec![SettingEntry::new(
-            SettingsSection::General,
-            "Behavior",
+            SettingsSection::System,
+            "Performance",
             SETTING_KEY_FOREGROUND_BOOSTER,
             "Foreground Booster",
             SettingControl::Toggle(self.foreground_booster),

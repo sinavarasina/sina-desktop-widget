@@ -109,14 +109,18 @@ pub(crate) fn build_notification_center_surface(
             }
         });
 
+    let radii = env.radii();
     let full_height = HEADER_HEIGHT + 1.0 + body_height;
-    let animated_height = (full_height * ease).max(1.0);
-    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let animated_height = (full_height * (0.28 + 0.72 * ease)).max(1.0);
+    let animated_y = (BAR_HEIGHT - 6.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let scale_val = 0.975 + 0.025 * ease;
 
     let card_inner = column()
         .size((px(NOTIF_CENTER_WIDTH), px(full_height)))
         .fill(p.crust)
         .border(px(1.0), p.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .child(build_header(store, center_hover, p, fonts))
         .child(container().size((Length::Fill, px(1.0))).fill(p.surface1))
         .child(list_col);
@@ -125,6 +129,9 @@ pub(crate) fn build_notification_center_surface(
         .key("notification-center-box")
         .position(Position::absolute(px(8.0), px(animated_y)))
         .size((px(NOTIF_CENTER_WIDTH), px(animated_height)))
+        .corner_radius(px(radii.card))
+        .opacity(ease)
+        .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(card_inner);

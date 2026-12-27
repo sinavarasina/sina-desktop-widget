@@ -162,6 +162,10 @@ impl RuntimeBridge for ShellBridge<'_, '_> {
         self.0.system().set_ddc_brightness(i2c_bus, percent);
     }
 
+    fn set_output_power(&mut self, output: Output, mode: OutputPowerMode) -> Result<()> {
+        self.0.set_output_power(output, mode)
+    }
+
     fn set_clipboard_text(&mut self, text: &str) -> Result<()> {
         self.0.set_clipboard_text(text)
     }

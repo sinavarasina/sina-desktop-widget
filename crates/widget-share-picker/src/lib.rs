@@ -16,7 +16,7 @@ use sina_core::config::{RendererMode, TomlDoc};
 use sina_core::palette::{ColorPaletteId, ThemePalette};
 use sina_core::sounds::SoundCue;
 use sina_core::types::{BarHoverTarget, DEFAULT_FONT_MONO, DEFAULT_FONT_UI, ThemeFonts};
-use sina_core::widget::{AppEvent, HostAction, HostEnv, Widget, WidgetCtx};
+use sina_core::widget::{AppEvent, HostAction, HostEnv, SystemEvent, Widget, WidgetCtx};
 use waywi::prelude::*;
 
 pub use bridge::SHARE_PICKER_IPC_PREFIX;
@@ -108,18 +108,41 @@ impl Widget for SharePickerWidget {
         }
     }
 
+    fn on_system_event(
+        &mut self,
+        ev: &SystemEvent<'_>,
+        _env: &HostEnv<'_>,
+        ctx: &mut WidgetCtx<'_, Self::Msg>,
+    ) {
+        if let SystemEvent::Hyprland(
+            HyprlandEvent::WorkspaceV2 { .. }
+            | HyprlandEvent::ActiveWindow { .. }
+            | HyprlandEvent::OpenWindow { .. }
+            | HyprlandEvent::CloseWindow { .. }
+            | HyprlandEvent::MoveWindowV2 { .. }
+            | HyprlandEvent::FocusedMonitorV2 { .. },
+        ) = ev
+            && self.host.is_popup_open()
+            && !self.host.is_selecting_region()
+            && let Some(s) = self.host.session.as_mut()
+        {
+            s.request_async_hyprland_refresh(ctx);
+        }
+    }
+
     fn subscriptions(&self, env: &HostEnv<'_>) -> Subscriptions<Self::Msg> {
-        let live_stream =
-            if env.startup_hydrated && self.host.is_popup_open() && !self.host.is_selecting_region()
-            {
-                self.host
-                    .session
-                    .as_ref()
-                    .and_then(SharePickerState::stream_subscription)
-                    .map(|sub| sub.map(SharePickerMsg::Picker))
-            } else {
-                None
-            };
+        let live_stream = if env.startup_hydrated
+            && self.host.is_popup_open()
+            && !self.host.is_selecting_region()
+        {
+            self.host
+                .session
+                .as_ref()
+                .and_then(SharePickerState::stream_subscription)
+                .map(|sub| sub.map(SharePickerMsg::Picker))
+        } else {
+            None
+        };
 
         Subscriptions::new()
             .when(
@@ -137,6 +160,18 @@ impl Widget for SharePickerWidget {
                     SharePickerMsg::MarqueeTick,
                 ))
             })
+            .when(
+                env.startup_hydrated
+                    && self.host.is_popup_open()
+                    && !self.host.is_selecting_region(),
+                |s| {
+                    s.with(Timer::every(
+                        "share-picker-auto-refresh",
+                        Duration::from_secs(1),
+                        SharePickerMsg::Picker(PickerMsg::AutoRefreshTick),
+                    ))
+                },
+            )
             .when_some(live_stream, |s, sub| s.with(sub))
     }
 
@@ -188,6 +223,8 @@ impl Widget for SharePickerWidget {
                         | PickerMsg::Leave(_)
                         | PickerMsg::ListScroll(_)
                         | PickerMsg::StreamEvent { .. }
+                        | PickerMsg::AutoRefreshTick
+                        | PickerMsg::HyprlandRefreshDone { .. }
                 )
         )
     }
@@ -336,6 +373,11 @@ impl Application for SharePickerApp {
         Subscriptions::new()
             .when(!state.picker.selecting_region, |s| {
                 s.with(ForeignToplevel::subscribe(PickerMsg::ToplevelsUpdated))
+                    .with(Timer::every(
+                        "share-picker-auto-refresh",
+                        Duration::from_secs(1),
+                        PickerMsg::AutoRefreshTick,
+                    ))
             })
             .when_some(live_stream, |s, sub| s.with(sub))
     }
@@ -540,7 +582,7 @@ mod tests {
             event: CaptureStreamEvent::Stopped,
         });
         rt.step().unwrap();
-        assert!(rt.state().failed_stream_key.is_none());
+        assert!(rt.state().failed_stream_keys.is_empty());
 
         // Entering region selection captures the frozen drag background and immediately
         // unsubscribes the live capture stream; cancelling restores the live stream.
@@ -561,5 +603,120 @@ mod tests {
         assert!(!rt.state().selecting_region);
         assert!(rt.state().region_bg_asset.is_none());
         assert_eq!(rt.active_capture_streams().len(), 1);
+    }
+
+    #[test]
+    fn share_picker_inactive_workspace_falls_back_across_multiple_window_candidates() {
+        use waywi::wayland_ext::{
+            ForeignToplevelId, ForeignToplevelInfo, ForeignToplevelSnapshot, ForeignToplevelState,
+        };
+
+        let out = Arc::new(Mutex::new(None));
+        TEST_OUT.with(|c| *c.borrow_mut() = Arc::clone(&out));
+
+        let mut caps = Capabilities::new();
+        caps.set(Capability::LayerShell, true);
+        caps.set(Capability::Screencopy, true);
+        caps.set(Capability::ToplevelScreencopy, true);
+        let outputs = vec![OutputInfo {
+            id: OutputId(1),
+            name: Some(String::from("DP-1")),
+            description: Some(String::from("Primary Monitor (DP-1)")),
+            make: String::new(),
+            model: String::new(),
+            logical_position: Point::ZERO,
+            logical_size: LogicalSize::new(LogicalPx(1920.0), LogicalPx(1080.0)),
+            physical_size_mm: (600, 340),
+            scale_factor: ScaleFactor::ONE,
+            refresh_mhz: 144_000,
+            transform: waywi::display::OutputTransform::Normal,
+        }];
+
+        let mut rt = HeadlessRuntime::<TestPickerApp>::new(caps, outputs).unwrap();
+        rt.step().unwrap();
+
+        // Populate two mapped Hyprland windows on inactive workspace "code" (largest first).
+        let clients = vec![
+            ClientInfo {
+                address: String::from("0xaaa1"),
+                class: String::from("code"),
+                title: String::from("Editor"),
+                mapped: true,
+                size: (1200, 900),
+                workspace: HyprlandWorkspaceRef {
+                    id: 4,
+                    name: String::from("code"),
+                    ..HyprlandWorkspaceRef::default()
+                },
+                ..ClientInfo::default()
+            },
+            ClientInfo {
+                address: String::from("0xbbb2"),
+                class: String::from("foot"),
+                title: String::from("Terminal"),
+                mapped: true,
+                size: (600, 400),
+                workspace: HyprlandWorkspaceRef {
+                    id: 4,
+                    name: String::from("code"),
+                    ..HyprlandWorkspaceRef::default()
+                },
+                ..ClientInfo::default()
+            },
+        ];
+        rt.enqueue(PickerMsg::HyprlandRefreshDone {
+            clients,
+            workspaces: Vec::new(),
+        });
+        rt.enqueue(PickerMsg::ToplevelsUpdated(ForeignToplevelSnapshot {
+            can_control: true,
+            toplevels: vec![
+                ForeignToplevelInfo {
+                    id: ForeignToplevelId(1),
+                    identifier: Some(String::from("aaa1")),
+                    title: String::from("Editor"),
+                    app_id: String::from("code"),
+                    state: ForeignToplevelState::empty(),
+                    outputs: Vec::new(),
+                    parent: None,
+                    can_control: true,
+                },
+                ForeignToplevelInfo {
+                    id: ForeignToplevelId(2),
+                    identifier: Some(String::from("bbb2")),
+                    title: String::from("Terminal"),
+                    app_id: String::from("foot"),
+                    state: ForeignToplevelState::empty(),
+                    outputs: Vec::new(),
+                    parent: None,
+                    can_control: true,
+                },
+            ],
+        }));
+        rt.enqueue(PickerMsg::SelectTab(PickerTab::Workspaces));
+        rt.enqueue(PickerMsg::SelectIndex(1));
+        rt.step().unwrap();
+
+        // Picks the largest window ("0xaaa1") first.
+        let spec1 = rt
+            .state()
+            .active_stream_spec()
+            .expect("first candidate active");
+        assert!(spec1.cache_key.contains("0xaaa1"));
+
+        // If the first candidate stream stops/fails, automatically advances to the second window.
+        rt.enqueue(PickerMsg::StreamEvent {
+            cache_key: spec1.cache_key.clone(),
+            generation: spec1.generation,
+            event: CaptureStreamEvent::Stopped,
+        });
+        rt.step().unwrap();
+
+        let spec2 = rt
+            .state()
+            .active_stream_spec()
+            .expect("fallback candidate active");
+        assert!(spec2.cache_key.contains("0xbbb2"));
+        assert_ne!(spec1.cache_key, spec2.cache_key);
     }
 }

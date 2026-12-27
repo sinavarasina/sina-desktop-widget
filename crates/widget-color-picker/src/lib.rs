@@ -309,7 +309,12 @@ impl Widget for ColorPickerWidget {
         }
     }
 
-    fn close_screen_tool(&mut self, _env: &HostEnv<'_>, ctx: &mut WidgetCtx<'_, Self::Msg>) {
+    fn close_screen_tool(
+        &mut self,
+        _requester: &str,
+        _env: &HostEnv<'_>,
+        ctx: &mut WidgetCtx<'_, Self::Msg>,
+    ) {
         if let Some(asset) = self.state.close_immediate() {
             ctx.bridge_mut().unload_image(asset);
         }

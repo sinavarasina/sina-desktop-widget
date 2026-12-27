@@ -84,6 +84,7 @@ pub(crate) fn build_color_picker_surface(
         .font_size(px(8.0))
         .color(palette.overlay0);
 
+    let radii = env.radii();
     let loupe_card = column()
         .key("colorpicker-loupe-card")
         .position(Position::absolute(px(card_x), px(card_y)))
@@ -93,6 +94,8 @@ pub(crate) fn build_color_picker_surface(
         .align(Align::Center)
         .fill(palette.crust.with_opacity(0.95))
         .border(px(1.0), palette.peach)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .input_enabled(false)
         .child(loupe)
         .child(info_row)

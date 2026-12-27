@@ -41,6 +41,7 @@ widget-share-picker = { path = "crates/widget-share-picker" }
 widget-wallpaper = { path = "crates/widget-wallpaper", default-features = false }
 widget-desktop-sprite = { path = "crates/widget-desktop-sprite" }
 widget-quick-menu = { path = "crates/widget-quick-menu" }
+widget-idle = { path = "crates/widget-idle" }
 
 waywi = { version = "0.4.2", features = [
     "renderer-gpu",
@@ -55,6 +56,7 @@ waywi = { version = "0.4.2", features = [
     "clipboard",
     "cursor-shape",
     "idle-inhibit",
+    "output-power",
     "screencopy",
     "foreign-toplevel",
     "tablet",

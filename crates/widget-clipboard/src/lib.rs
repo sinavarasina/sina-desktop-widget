@@ -9,10 +9,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use sina_core::config::TomlDoc;
-use sina_core::palette::PaletteRole;
-use sina_core::settings::{
-    QuickSettingTile, SettingControl, SettingEntry, SettingValue, SettingsSection,
-};
+use sina_core::settings::{SettingControl, SettingEntry, SettingValue, SettingsSection};
 use sina_core::sounds::SoundCue;
 use sina_core::types::{BarHoverTarget, IpcAction, resolve_next, scroll_direction_y};
 use sina_core::widget::{HostAction, HostEnv, SystemEvent, Widget, WidgetCtx};
@@ -574,40 +571,6 @@ impl Widget for ClipboardWidget {
                 | ClipboardMsg::PopupScroll(_)
                 | ClipboardMsg::RequestReveal(_)
         )
-    }
-
-    fn quick_settings_tiles(&self, _env: &HostEnv<'_>) -> Vec<QuickSettingTile> {
-        let mode = self.state.privacy_mode;
-        let (active, accent) = match mode {
-            ClipboardPrivacyMode::Masked => (false, PaletteRole::Accent),
-            ClipboardPrivacyMode::NoSecrets => (true, PaletteRole::Teal),
-            ClipboardPrivacyMode::Paused => (true, PaletteRole::Accent),
-        };
-        vec![QuickSettingTile {
-            id: "clipboard_privacy",
-            icon: mode.icon(),
-            title: "Private Clip",
-            status: String::from(mode.label()),
-            active,
-            accent,
-            has_secondary_action: false,
-        }]
-    }
-
-    fn on_quick_tile(
-        &mut self,
-        tile_id: &str,
-        button: MouseButton,
-        _env: &HostEnv<'_>,
-        ctx: &mut WidgetCtx<'_, Self::Msg>,
-    ) -> bool {
-        if tile_id != "clipboard_privacy" {
-            return false;
-        }
-        if button == MouseButton::Left {
-            self.cycle_privacy_mode(ctx);
-        }
-        true
     }
 
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {

@@ -305,6 +305,7 @@ fn hud_icon_btn(
         palette.text
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key(spec.key)
         .size((px(HUD_BTN_SIZE), px(HUD_BTN_SIZE)))
@@ -312,6 +313,7 @@ fn hud_icon_btn(
         .justify(Justify::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(ZoomMsg::Hover(spec.target))
         .on_leave(ZoomMsg::Leave(spec.target))

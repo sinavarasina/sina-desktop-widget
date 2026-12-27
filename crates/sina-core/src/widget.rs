@@ -109,6 +109,9 @@ pub trait RuntimeBridge {
 
     fn set_backlight_percent(&mut self, device_name: &str, percent: f32) -> Result<()>;
     fn set_ddc_brightness(&mut self, _i2c_bus: u32, _percent: f32) {}
+    fn set_output_power(&mut self, _output: Output, _mode: OutputPowerMode) -> Result<()> {
+        Err(WaywiError::unsupported_capability(Capability::OutputPower))
+    }
     fn set_clipboard_text(&mut self, text: &str) -> Result<()>;
     fn set_clipboard_secret_text(&mut self, text: &str) -> Result<()>;
     fn set_clipboard(&mut self, offers: Vec<(String, Vec<u8>)>) -> Result<()>;
@@ -656,6 +659,12 @@ impl HostEnv<'_> {
     pub fn is_hovered(&self, target: BarHoverTarget) -> bool {
         self.hovered_bar == target
     }
+
+    /// Active global corner-edge radii (`0px` in Sharp mode, gentle subtle radii in Rounded mode).
+    #[must_use]
+    pub fn radii(&self) -> crate::palette::EdgeRadii {
+        crate::palette::current_edge_radii()
+    }
 }
 
 /// Uniform MVU contract implemented by every modular widget crate.
@@ -768,8 +777,26 @@ pub trait Widget: Sized + 'static {
     /// Closes any open popup/overlay/dialog owned by this widget, reclaiming transient assets.
     fn close_overlay(&mut self, _env: &HostEnv<'_>, _ctx: &mut WidgetCtx<'_, Self::Msg>) {}
 
-    /// Closes only competing fullscreen screen tools (preserving bar popups).
-    fn close_screen_tool(&mut self, _env: &HostEnv<'_>, _ctx: &mut WidgetCtx<'_, Self::Msg>) {}
+    /// Closes this widget's overlay only when it conflicts with `requester` (`None` = explicit
+    /// `close all`). Defaults to [`Self::close_overlay`].
+    fn close_if_conflicting(
+        &mut self,
+        _requester: Option<&str>,
+        env: &HostEnv<'_>,
+        ctx: &mut WidgetCtx<'_, Self::Msg>,
+    ) {
+        self.close_overlay(env, ctx);
+    }
+
+    /// Closes only competing fullscreen screen tools that conflict with `requester`
+    /// (preserving bar popups and compatible tools such as Zoom/Annotate during Screenshot).
+    fn close_screen_tool(
+        &mut self,
+        _requester: &str,
+        _env: &HostEnv<'_>,
+        _ctx: &mut WidgetCtx<'_, Self::Msg>,
+    ) {
+    }
 
     /// Returns `true` when handling `msg` may visually alter the top bar (enables smart memoization).
     fn affects_bar(&self, _msg: &Self::Msg) -> bool {

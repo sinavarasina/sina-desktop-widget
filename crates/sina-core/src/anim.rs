@@ -62,9 +62,9 @@ pub const POPUP_ANIM_DURATION: Duration = Duration::from_millis(180);
 /// Expandable right-bar drawer reveal duration (`260ms`).
 pub const DRAWER_ANIM_DURATION: Duration = Duration::from_millis(260);
 
-/// Default reveal transition specification (`180ms` cubic ease-out).
+/// Default reveal transition specification (`180ms` quintic ease-out).
 pub const POPUP_ANIM_SPEC: TransitionSpec =
-    TransitionSpec::tween(POPUP_ANIM_DURATION, Easing::CubicOut);
+    TransitionSpec::tween(POPUP_ANIM_DURATION, Easing::QuartOut);
 
 /// Smooth `0.0..=1.0` open/close controller backed by `waywi::animation::Motion<f32>` and
 /// driven by monitor-synchronized `Animation::frames` VSync callbacks.
@@ -113,7 +113,13 @@ impl RevealAnim {
             self.motion.snap_to(target);
         } else {
             let spec = if self.use_dynamic_popup_ms {
-                TransitionSpec::tween(popup_anim_duration(), Easing::CubicOut)
+                let dur = popup_anim_duration();
+                if open {
+                    TransitionSpec::tween(dur, Easing::QuartOut)
+                } else {
+                    let close_ms = ((dur.as_millis() as f32) * 0.72).round().max(60.0) as u64;
+                    TransitionSpec::tween(Duration::from_millis(close_ms), Easing::CubicIn)
+                }
             } else {
                 self.spec
             };

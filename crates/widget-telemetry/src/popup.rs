@@ -48,10 +48,12 @@ pub(crate) fn build_telemetry_popup_surface(
         0.0
     };
 
+    let radii = env.radii();
     let body_h = BODY_PAD * 2.0 + CHART_H + STAT_GAP + STAT_CARD_H * 2.0 + STAT_GAP + core_extra_h;
     let full_h = HEADER_H + 1.0 + TABS_H + 1.0 + body_h;
-    let animated_h = (full_h * ease).max(1.0);
-    let animated_y = (BAR_HEIGHT - 8.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let animated_h = (full_h * (0.28 + 0.72 * ease)).max(1.0);
+    let animated_y = (BAR_HEIGHT - 6.0).lerp(&NOTIF_CENTER_TOP_MARGIN, ease);
+    let scale_val = 0.975 + 0.025 * ease;
 
     let fallback_left = (env.viewport.bar_width - POPUP_WIDTH - 140.0).max(8.0);
     let left_x = if widget.graph.popup_left_x > 0.0 {
@@ -87,6 +89,8 @@ pub(crate) fn build_telemetry_popup_surface(
         .size((px(POPUP_WIDTH), px(full_h)))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .child(build_header(palette, fonts, kind, accent, &hero_parts))
         .child(
             container()
@@ -105,6 +109,9 @@ pub(crate) fn build_telemetry_popup_surface(
         .key("telemetry-popup-box")
         .position(Position::absolute(px(left_x), px(animated_y)))
         .size((px(POPUP_WIDTH), px(animated_h)))
+        .corner_radius(px(radii.card))
+        .opacity(ease)
+        .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
         .on_pointer_down(|_| None)
         .child(card_inner);

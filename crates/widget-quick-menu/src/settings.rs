@@ -6,6 +6,7 @@ use sina_core::settings::{SettingControl, SettingEntry, SettingsSection};
 use sina_core::widget::HostEnv;
 use sina_ui::scrollbar::build_scrollbar_thumb;
 use sina_ui::text::marquee_slice;
+use sina_ui::text_input::{PannedTextFieldSpec, build_panned_text_field};
 use waywi::prelude::*;
 
 use crate::state::{QUICK_MENU_WIDTH, QuickMenuHover, SettingsUiState};
@@ -54,7 +55,59 @@ pub(crate) fn settings_rail_content_height() -> f32 {
     (n as f32) * RAIL_TAB_H + (n.saturating_sub(1) as f32) * RAIL_TAB_GAP
 }
 
-/// Groups settings entries belonging to `section` by `subsection` in deterministic order of first appearance.
+/// Deterministic subsection priority within each [`SettingsSection`].
+#[must_use]
+fn subsection_rank(section: SettingsSection, sub: &str) -> u8 {
+    match section {
+        SettingsSection::Appearance => match sub {
+            "Theme & Shape" => 0,
+            "Motion" => 1,
+            "Wallpaper" => 2,
+            "Desktop Sprite" => 3,
+            _ => 50,
+        },
+        SettingsSection::Bar => match sub {
+            "Launcher & Logo" => 0,
+            "Clock & Calendar" => 1,
+            "Bar Modules" => 2,
+            "Right Metrics" => 3,
+            _ => 50,
+        },
+        SettingsSection::Audio => match sub {
+            "Event Sounds" | "XDG Event Sounds" => 0,
+            "Audio Mixer" | "Mixer" | "Volume" => 1,
+            "Media (MPRIS)" | "MPRIS" => 2,
+            "Audio Visualizer" | "Visualizer" => 3,
+            _ => 50,
+        },
+        SettingsSection::Tools => match sub {
+            "Screenshot" => 0,
+            "Magnifier" => 1,
+            "Annotate" => 2,
+            "Color Picker" => 3,
+            "Clipboard" => 4,
+            _ => 50,
+        },
+        SettingsSection::Power => match sub {
+            "Idle Behavior" => 0,
+            "Idle Inhibitors" => 1,
+            "Battery & Power" => 2,
+            _ => 50,
+        },
+        SettingsSection::System => match sub {
+            "Performance" => 0,
+            "Network" | "Wi-Fi" => 1,
+            "Storage" | "Disk" | "Disks" => 2,
+            "Notifications" => 3,
+            "Telemetry Polling" => 4,
+            "Startup Backend" => 5,
+            "Config" => 6,
+            _ => 50,
+        },
+    }
+}
+
+/// Groups settings entries belonging to `section` by `subsection` in deterministic display order.
 #[must_use]
 pub(crate) fn group_section_entries<'a>(
     entries: &'a [SettingEntry],
@@ -71,6 +124,7 @@ pub(crate) fn group_section_entries<'a>(
             groups.push((entry.subsection, vec![entry]));
         }
     }
+    groups.sort_by_key(|(sub, _)| subsection_rank(section, sub));
     groups
 }
 
@@ -177,13 +231,7 @@ fn build_section_rail(
             pal.overlay0
         };
 
-        let tab_borders = if active {
-            let side = Border::new(px(1.0), border);
-            BorderSides::per_side(side, side, side, Border::new(px(2.0), pal.accent))
-        } else {
-            BorderSides::all(Border::new(px(1.0), border))
-        };
-
+        let radii = env.radii();
         column()
             .key(("settings-tab", idx))
             .size((px(tab_w), px(RAIL_TAB_H)))
@@ -191,7 +239,20 @@ fn build_section_rail(
             .align(Align::Center)
             .justify(Justify::Center)
             .fill(bg)
-            .border_sides(tab_borders)
+            .apply(|c| {
+                if radii.is_rounded() {
+                    c.border(px(1.0), if active { pal.accent } else { border })
+                        .corner_radius(px(radii.control))
+                } else {
+                    let tab_borders = if active {
+                        let side = Border::new(px(1.0), border);
+                        BorderSides::per_side(side, side, side, Border::new(px(2.0), pal.accent))
+                    } else {
+                        BorderSides::all(Border::new(px(1.0), border))
+                    };
+                    c.border_sides(tab_borders)
+                }
+            })
             .cursor(CursorShape::Pointer)
             .on_hover(QuickMenuMsg::Hover(QuickMenuHover::SettingsTab(idx)))
             .on_leave(QuickMenuMsg::Leave(QuickMenuHover::SettingsTab(idx)))
@@ -224,11 +285,14 @@ fn build_section_rail(
         .on_scroll(|sc| Some(QuickMenuMsg::SettingsRailScroll(sc)))
         .child(tab_col);
 
+    let radii = env.radii();
     stack()
         .key("settings-section-rail")
         .size((px(SETTINGS_RAIL_W), px(panel_h)))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .child(viewport)
         .child_if(max_scroll > 0.5, || {
             build_scrollbar_thumb(
@@ -516,12 +580,14 @@ fn row_shell(
     border_override: Option<Color>,
 ) -> Container<QuickMenuMsg> {
     let pal = env.palette;
+    let radii = env.radii();
     let border = border_override.unwrap_or(if hovered { pal.surface1 } else { pal.surface0 });
     stack()
         .key(("settings-row", row_id))
         .size((px(LIST_CONTENT_W), px(ROW_H)))
         .fill(pal.mantle)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
 }
 
 fn row_label(env: &HostEnv<'_>, label: &str, color: Color) -> Element<QuickMenuMsg> {
@@ -557,6 +623,9 @@ fn toggle_row(
     let track_border = if checked { pal.accent } else { pal.surface1 };
     let thumb_col = if checked { pal.accent } else { pal.overlay0 };
 
+    let radii = env.radii();
+    let switch_spec =
+        TransitionSpec::tween(std::time::Duration::from_millis(140), Easing::CubicOut);
     let switch = stack()
         .position(Position::absolute(
             px(LIST_CONTENT_W - 8.0),
@@ -566,11 +635,17 @@ fn toggle_row(
         .size((px(track_w), px(track_h)))
         .fill(pal.crust)
         .border(px(1.0), track_border)
+        .corner_radius(px(radii.chip))
         .child(
             container()
-                .position(Position::absolute(px(thumb_x), px(3.0)))
+                .key(("settings-switch-thumb", row_id))
+                .position(Position::absolute(px(3.0), px(3.0)))
+                .transform(Transform::identity().translate(px(thumb_x - 3.0), px(0.0)))
+                .transition_transform(switch_spec)
                 .size((px(thumb_w), px(thumb_h)))
-                .fill(thumb_col),
+                .corner_radius(px((radii.chip - 1.0).max(0.0)))
+                .fill(thumb_col)
+                .transition_fill(switch_spec),
         );
 
     row_shell(env, row_id, hovered, None)
@@ -608,38 +683,38 @@ fn text_input_row(
 
     let input_w = 166.0_f32;
     let input_h = 22.0_f32;
+    let inner_w = input_w - 10.0;
+    let cursor_x = active.map_or(0.0, |a| a.cursor_x);
 
-    let visible_text = if is_empty {
-        placeholder.to_owned()
-    } else {
-        tail_chars(&display, 24)
-    };
-    let cursor_x = active.map_or(0.0, |a| a.cursor_x.clamp(0.0, input_w - 10.0));
+    let field = build_panned_text_field(PannedTextFieldSpec {
+        display_text: if is_empty { "" } else { &display },
+        placeholder,
+        font: fonts.ui.clone(),
+        font_size: 9.5,
+        text_color: pal.text,
+        placeholder_color: pal.overlay0,
+        caret_color: pal.accent,
+        inner_width: inner_w,
+        height: input_h - 2.0,
+        cursor_x,
+        focused,
+    });
 
-    let input_box = stack()
+    let radii = env.radii();
+    let input_box = row()
         .key(("settings-text-input", row_id))
         .size((px(input_w), px(input_h)))
+        .padding((px(0.0), px(5.0)))
+        .align(Align::Center)
         .fill(pal.crust)
         .border(px(1.0), if focused { pal.accent } else { pal.surface1 })
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Text)
         .on_click(QuickMenuMsg::SettingTextFocus {
             key: entry.key,
             initial: value.to_owned(),
         })
-        .child(
-            text(visible_text)
-                .font(fonts.ui.clone())
-                .font_size(px(9.5))
-                .color(if is_empty { pal.overlay0 } else { pal.text })
-                .position(Position::absolute(px(5.0), px(input_h * 0.5)))
-                .anchor(ElementAnchor::CenterLeft),
-        )
-        .child_if(focused, || {
-            container()
-                .position(Position::absolute(px(5.0 + cursor_x), px(5.0)))
-                .size((px(1.5), px(12.0)))
-                .fill(pal.accent)
-        });
+        .child(field);
 
     let apply_target = QuickMenuHover::SettingsTextApply(row_id);
     let apply_hovered = widget.hovered == apply_target;
@@ -1137,14 +1212,4 @@ fn metric_slot_row(
         .child(row_label(env, &entry.label, label_col))
         .child(controls)
         .into()
-}
-
-fn tail_chars(s: &str, max_chars: usize) -> String {
-    let count = s.chars().count();
-    if count <= max_chars {
-        return s.to_owned();
-    }
-    let skip = count.saturating_sub(max_chars.saturating_sub(1));
-    let tail: String = s.chars().skip(skip).collect();
-    format!("\u{2026}{tail}")
 }

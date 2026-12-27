@@ -559,6 +559,7 @@ pub(crate) fn build_screenshot_preview_surface(
             fonts,
         ));
 
+    let radii = sina_core::palette::current_edge_radii();
     let card = column()
         .key("ss-preview-card")
         .position(Position::absolute(px(0.0), px(slide_y)))
@@ -568,6 +569,8 @@ pub(crate) fn build_screenshot_preview_surface(
         .align(Align::Center)
         .fill(palette.crust.with_opacity(0.96))
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .opacity(ease)
         .on_hover(ScreenshotMsg::PreviewHover(true))
         .on_leave(ScreenshotMsg::PreviewHover(false))

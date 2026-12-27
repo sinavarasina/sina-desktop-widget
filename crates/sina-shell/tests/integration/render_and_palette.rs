@@ -111,3 +111,35 @@ fn switching_all_eight_color_palettes_updates_rendered_bar_pixels() {
     // Clean up temporary config written during test.
     let _ = std::fs::remove_file(&rt.state().config_path);
 }
+
+#[cfg(feature = "widget-quick-menu")]
+#[test]
+fn toggling_rounded_edge_style_updates_bar_and_renders_cleanly() {
+    use sina_core::palette::{EdgeStyle, set_edge_style};
+    use sina_shell::registry::WidgetMsg;
+    use widget_quick_menu::QuickMenuMsg;
+
+    let mut rt = synthetic_rt();
+    populate_sample_metrics(&mut rt);
+    rt.step().expect("initial sharp render");
+    let sharp_buf = rt.rendered_buffer("bar").expect("sharp bar").to_vec();
+
+    rt.enqueue(ShellMsg::Widget(WidgetMsg::QuickMenu(Box::new(
+        QuickMenuMsg::SettingSelectDropdown {
+            key: "theme.edge_style",
+            index: EdgeStyle::Rounded.index(),
+        },
+    ))));
+    rt.step().expect("rounded render");
+    assert_eq!(rt.state().config.edge_style, EdgeStyle::Rounded);
+    let rounded_buf = rt.rendered_buffer("bar").expect("rounded bar").to_vec();
+    assert_eq!(rounded_buf.len(), sharp_buf.len());
+    assert_ne!(
+        rounded_buf, sharp_buf,
+        "Rounded separator fillet must visibly soften bar edges"
+    );
+
+    // Restore Sharp default for subsequent tests.
+    set_edge_style(EdgeStyle::Sharp);
+    let _ = std::fs::remove_file(&rt.state().config_path);
+}

@@ -31,6 +31,8 @@ WIDGET TARGETS (with aliases):
   dnd                                       Toggle Do Not Disturb
   clipboard     (clip)                      Clipboard history popup
   caffeine      (awake, inhibit)            Idle-inhibit / Keep-Awake toggle
+  idle          (pause | resume)            Pause or resume idle management
+  dpms          (on | off)                  Toggle display output power (DPMS)
   visualizer    (viz, spectrum)             Audio FFT visualizer toggle
   volume        (audio, mixer, vol)         Audio mixer & routing popup
   battery       (bat, pwr)                  Battery power graph & profile popup
@@ -103,6 +105,26 @@ pub fn parse_ipc_command(raw: &str) -> Option<ShellMsg> {
         return Some(ShellMsg::IpcControl {
             target: String::from("screenshot"),
             action: IpcAction::Open,
+            args: sub.to_owned(),
+        });
+    }
+
+    // Direct idle & DPMS subcommands (`idle pause | resume`, `dpms on | off`).
+    if first == "idle"
+        && let Some(sub @ ("pause" | "resume")) = second
+    {
+        return Some(ShellMsg::IpcControl {
+            target: String::from("idle"),
+            action: IpcAction::Toggle,
+            args: sub.to_owned(),
+        });
+    }
+    if first == "dpms"
+        && let Some(sub @ ("on" | "off" | "wake" | "sleep")) = second
+    {
+        return Some(ShellMsg::IpcControl {
+            target: String::from("dpms"),
+            action: IpcAction::Toggle,
             args: sub.to_owned(),
         });
     }

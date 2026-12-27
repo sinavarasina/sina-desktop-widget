@@ -27,6 +27,14 @@ pub fn truncate_compact(text: &str, max_chars: usize) -> String {
     out
 }
 
+/// Computes a proportional visual-column budget for [`marquee_slice`] from a container's actual
+/// logical width and font size so text uses the full available width before scrolling.
+#[must_use]
+pub fn cols_for_width(width_px: f32, font_size_px: f32) -> usize {
+    let char_px = (font_size_px * 0.58).max(4.0);
+    ((width_px.max(0.0) / char_px).floor() as usize).max(4)
+}
+
 /// Visual-column-aware marquee slicer (CJK / fullwidth chars count as ~1.5x ASCII width).
 #[must_use]
 pub fn marquee_slice(input: &str, max_cols: usize, tick: u32) -> String {
@@ -74,5 +82,21 @@ const fn char_half_cols(c: char) -> usize {
         3
     } else {
         2
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cols_for_width, marquee_slice};
+
+    #[test]
+    fn cols_for_width_scales_with_container_width_and_avoids_premature_marquee() {
+        let cols = cols_for_width(212.0, 11.0);
+        assert!(
+            cols >= 30,
+            "212px at 11px font should fit >= 30 cols, got {cols}"
+        );
+        let disk_label = "data (nvme0n1p4 · 236.1G)";
+        assert_eq!(marquee_slice(disk_label, cols, 12), disk_label);
     }
 }

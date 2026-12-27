@@ -2155,6 +2155,7 @@ dependencies = [
  "widget-disk",
  "widget-drun",
  "widget-force-kill",
+ "widget-idle",
  "widget-mpris",
  "widget-notifications",
  "widget-polkit",
@@ -3383,6 +3384,14 @@ version = "0.2.0"
 dependencies = [
  "sina-core",
  "sina-ui",
+ "waywi",
+]
+
+[[package]]
+name = "widget-idle"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
  "waywi",
 ]
 

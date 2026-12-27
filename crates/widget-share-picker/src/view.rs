@@ -125,22 +125,33 @@ fn build_picker_card<M: Clone + 'static>(
     fonts: &ThemeFonts,
     wrap: fn(PickerMsg) -> M,
 ) -> Element<M> {
+    let radii = sina_core::palette::current_edge_radii();
     let inner_w = PICKER_CARD_W - 2.0;
     let body_h = PICKER_CARD_H - 2.0 - HEADER_H - TAB_BAR_H - FOOTER_H - 3.0;
 
-    column()
+    let card = column()
         .key("share-picker-card")
         .size((px(PICKER_CARD_W), px(PICKER_CARD_H)))
         .fill(p.crust)
-        .border_sides(BorderSides::per_side(
+        .on_pointer_down(|_| None);
+
+    let card = if radii.is_rounded() {
+        card.border(px(1.0), p.surface1)
+            .corner_radius(px(radii.card))
+            .clip(true)
+            .padding(px(1.0))
+            .child(container().size((px(inner_w), px(2.0))).fill(p.accent))
+    } else {
+        card.border_sides(BorderSides::per_side(
             Border::new(px(2.0), p.accent),
             Border::new(px(1.0), p.surface1),
             Border::new(px(1.0), p.surface1),
             Border::new(px(1.0), p.surface1),
         ))
         .padding(Edges::new(px(2.0), px(1.0), px(1.0), px(1.0)))
-        .on_pointer_down(|_| None)
-        .child(build_header(state, p, fonts, inner_w, wrap))
+    };
+
+    card.child(build_header(state, p, fonts, inner_w, wrap))
         .child(container().size((px(inner_w), px(1.0))).fill(p.surface1))
         .child(build_tab_bar(state, p, fonts, inner_w, wrap))
         .child(container().size((px(inner_w), px(1.0))).fill(p.surface1))
@@ -537,19 +548,28 @@ fn picker_row<M: Clone + 'static>(
     };
     let text_w = (row_w - 36.0).max(48.0);
 
-    row()
+    let radii = sina_core::palette::current_edge_radii();
+    let row_el = row()
         .key(("picker-row", state.active_tab.index(), idx))
         .size((px(row_w), px(ROW_H)))
         .fill(bg)
-        .border_sides(BorderSides::per_side(
-            Border::new(px(1.0), if selected { p.surface1 } else { p.surface0 }),
-            Border::new(px(1.0), if selected { p.surface1 } else { p.surface0 }),
-            Border::new(px(1.0), if selected { p.surface1 } else { p.surface0 }),
-            Border::new(
-                px(if selected { 2.0 } else { 1.0 }),
-                if selected { p.accent } else { p.surface0 },
-            ),
-        ))
+        .apply(|r| {
+            if radii.is_rounded() {
+                r.border(px(1.0), if selected { p.accent } else { p.surface0 })
+                    .corner_radius(px(radii.control))
+            } else {
+                r.border_sides(BorderSides::per_side(
+                    Border::new(px(1.0), if selected { p.surface1 } else { p.surface0 }),
+                    Border::new(px(1.0), if selected { p.surface1 } else { p.surface0 }),
+                    Border::new(px(1.0), if selected { p.surface1 } else { p.surface0 }),
+                    Border::new(
+                        px(if selected { 2.0 } else { 1.0 }),
+                        if selected { p.accent } else { p.surface0 },
+                    ),
+                ))
+            }
+        });
+    row_el
         .padding((px(3.0), px(7.0)))
         .gap(px(7.0))
         .align(Align::Center)
@@ -721,6 +741,17 @@ fn build_preview_pane<M: Clone + 'static>(
                         .fit(ImageFit::Contain)
                         .into(),
                     tag,
+                )
+            } else if count == 0 {
+                (
+                    text("Empty workspace")
+                        .font(fonts.ui.clone())
+                        .font_size(px(10.0))
+                        .color(p.overlay0)
+                        .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
+                        .anchor(ElementAnchor::Center)
+                        .into(),
+                    String::from("Empty · 0 win"),
                 )
             } else {
                 let win_rects = windows;

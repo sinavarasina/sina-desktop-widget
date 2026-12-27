@@ -113,13 +113,8 @@ pub(crate) fn resolve_tray_icon(
         TrayIconPixmap::best_for_size(&entry.icon_pixmap, i32::from(TRAY_ICON_SOURCE_PX))
         && let Some(rgba) = pix.to_rgba()
         && let (Ok(w), Ok(h)) = (u32::try_from(pix.width), u32::try_from(pix.height))
-        && let Ok(asset) = bridge.load_raw_image(
-            w,
-            h,
-            (w as usize) * 4,
-            RawPixelFormat::Rgba8Straight,
-            &rgba,
-        )
+        && let Ok(asset) =
+            bridge.load_raw_image(w, h, (w as usize) * 4, RawPixelFormat::Rgba8Straight, &rgba)
     {
         let mut hasher = DefaultHasher::new();
         hasher.write(&rgba);

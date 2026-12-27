@@ -5,7 +5,8 @@ use sina_core::palette::ThemePalette;
 use sina_core::types::ThemeFonts;
 use sina_core::widget::HostEnv;
 use sina_ui::popup_shell::{PopupShellSpec, build_popup_surface};
-use sina_ui::text::marquee_slice;
+use sina_ui::text::{cols_for_width, marquee_slice};
+use sina_ui::text_input::{PannedTextFieldSpec, build_panned_text_field};
 use sina_ui::theme::POPUP_TOP_MARGIN;
 use waywi::dbus::{IwdDeviceMode, PrimaryWifiBackend};
 use waywi::prelude::*;
@@ -193,21 +194,17 @@ pub(crate) fn build_wifi_popup_surface(
             }
         });
 
+    let radii = env.radii();
     let card_el = column()
         .key("wifi-popup-card")
         .size((px(WIFI_POPUP_WIDTH), px(full_h)))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding(px(WIFI_PAD))
         .gap(px(6.0))
-        .child(build_header(
-            widget,
-            palette,
-            fonts,
-            dev.as_ref(),
-            backend,
-            rows.len(),
-        ))
+        .child(build_header(widget, palette, fonts, dev.as_ref(), backend))
         .child_if(has_iface_bar, || {
             build_interface_selector(widget, palette, fonts, &all_devs, dev.as_ref())
         })
@@ -310,7 +307,6 @@ fn build_header(
     fonts: &ThemeFonts,
     dev: Option<&WifiDeviceSummary>,
     backend: PrimaryWifiBackend,
-    net_count: usize,
 ) -> Element<WifiMsg> {
     let powered = dev.is_some_and(|d| d.powered);
     let scanning = dev.is_some_and(|d| d.scanning)
@@ -325,7 +321,7 @@ fn build_header(
     let ap_active = dev.is_some_and(|d| d.ap_started || d.mode == IwdDeviceMode::Ap);
 
     let title = if let Some(d) = dev {
-        format!("\u{f1eb} {} ({net_count})", d.name)
+        format!("\u{f1eb} {}", d.name)
     } else {
         String::from("\u{f1eb} Wi-Fi")
     };
@@ -449,11 +445,13 @@ fn build_interface_selector(
             let target = WifiPopupHover::Interface(idx);
             let hovered = widget.hover == target;
             let name = d.name.clone();
+            let radii = sina_core::palette::current_edge_radii();
             row()
                 .key(("wifi-iface-pill", idx))
                 .size((Length::Auto, px(20.0)))
                 .padding((px(0.0), px(7.0)))
                 .align(Align::Center)
+                .corner_radius(px(radii.chip))
                 .fill(if selected {
                     palette.accent.with_opacity(0.18)
                 } else if hovered {
@@ -860,22 +858,19 @@ fn build_ap_config_block(
                 .clip(true)
                 .cursor(CursorShape::Text)
                 .on_click(WifiMsg::ApFocusField(WifiApField::Ssid))
-                .child(
-                    text(if ssid_empty {
-                        String::from("SSID...")
-                    } else {
-                        ssid_text
-                    })
-                    .font(fonts.ui.clone())
-                    .font_size(px(10.5))
-                    .color(if ssid_empty {
-                        palette.overlay0
-                    } else {
-                        palette.text
-                    })
-                    .ellipsis()
-                    .max_lines(1),
-                ),
+                .child(build_panned_text_field(PannedTextFieldSpec {
+                    display_text: if ssid_empty { "" } else { &ssid_text },
+                    placeholder: "SSID...",
+                    font: fonts.ui.clone(),
+                    font_size: 10.5,
+                    text_color: palette.text,
+                    placeholder_color: palette.overlay0,
+                    caret_color: palette.peach,
+                    inner_width: WIFI_POPUP_WIDTH - WIFI_PAD * 2.0 - 20.0,
+                    height: 18.0,
+                    cursor_x: widget.ui.ap_cursor_x,
+                    focused: ssid_active,
+                })),
         )
         .child(
             row()
@@ -896,28 +891,23 @@ fn build_ap_config_block(
                 .clip(true)
                 .cursor(CursorShape::Text)
                 .on_click(WifiMsg::ApFocusField(WifiApField::Passphrase))
-                .child(
-                    stack()
-                        .size((Length::Fill, px(18.0)))
-                        .clip(true)
-                        .flex(1.0)
-                        .child(
-                            text(if pass_empty {
-                                String::from("Passphrase (8+)...")
-                            } else {
-                                pass_display
-                            })
-                            .font(fonts.ui.clone())
-                            .font_size(px(10.5))
-                            .color(if pass_empty {
-                                palette.overlay0
-                            } else {
-                                palette.text
-                            })
-                            .ellipsis()
-                            .max_lines(1),
-                        ),
-                )
+                .child(build_panned_text_field(PannedTextFieldSpec {
+                    display_text: if pass_empty { "" } else { &pass_display },
+                    placeholder: "Passphrase (8+)...",
+                    font: fonts.ui.clone(),
+                    font_size: 10.5,
+                    text_color: palette.text,
+                    placeholder_color: palette.overlay0,
+                    caret_color: palette.peach,
+                    inner_width: if backend == PrimaryWifiBackend::NetworkManager {
+                        WIFI_POPUP_WIDTH - WIFI_PAD * 2.0 - 156.0
+                    } else {
+                        WIFI_POPUP_WIDTH - WIFI_PAD * 2.0 - 122.0
+                    },
+                    height: 18.0,
+                    cursor_x: widget.ui.ap_cursor_x,
+                    focused: pass_active,
+                }))
                 .child(echo_btn)
                 .child_if(backend == PrimaryWifiBackend::NetworkManager, || {
                     action_btn(
@@ -1039,20 +1029,19 @@ fn build_agent_prompt_block(
                 )
                 .padding((px(0.0), px(8.0)))
                 .align(Align::Center)
-                .child(
-                    text(if u_empty {
-                        String::from("Username (Tab to switch)...")
-                    } else {
-                        u_text
-                    })
-                    .font(fonts.ui.clone())
-                    .font_size(px(10.5))
-                    .color(if u_empty {
-                        palette.overlay0
-                    } else {
-                        palette.text
-                    }),
-                )
+                .child(build_panned_text_field(PannedTextFieldSpec {
+                    display_text: if u_empty { "" } else { &u_text },
+                    placeholder: "Username (Tab to switch)...",
+                    font: fonts.ui.clone(),
+                    font_size: 10.5,
+                    text_color: palette.text,
+                    placeholder_color: palette.overlay0,
+                    caret_color: palette.accent,
+                    inner_width: WIFI_POPUP_WIDTH - WIFI_PAD * 2.0 - 20.0,
+                    height: 18.0,
+                    cursor_x: widget.ui.prompt_cursor_x,
+                    focused: u_active,
+                }))
         })
         .child(
             row()
@@ -1070,26 +1059,19 @@ fn build_agent_prompt_block(
                 .padding((px(0.0), px(8.0)))
                 .gap(px(4.0))
                 .align(Align::Center)
-                .child(
-                    stack()
-                        .size((Length::Fill, px(18.0)))
-                        .clip(true)
-                        .flex(1.0)
-                        .child(
-                            text(if p_empty {
-                                String::from("Passphrase...")
-                            } else {
-                                pass_display
-                            })
-                            .font(fonts.ui.clone())
-                            .font_size(px(10.5))
-                            .color(if p_empty {
-                                palette.overlay0
-                            } else {
-                                palette.text
-                            }),
-                        ),
-                )
+                .child(build_panned_text_field(PannedTextFieldSpec {
+                    display_text: if p_empty { "" } else { &pass_display },
+                    placeholder: "Passphrase...",
+                    font: fonts.ui.clone(),
+                    font_size: 10.5,
+                    text_color: palette.text,
+                    placeholder_color: palette.overlay0,
+                    caret_color: palette.accent,
+                    inner_width: WIFI_POPUP_WIDTH - WIFI_PAD * 2.0 - 118.0,
+                    height: 18.0,
+                    cursor_x: widget.ui.prompt_cursor_x,
+                    focused: p_active,
+                }))
                 .child(echo_btn)
                 .child(action_btn(
                     palette,
@@ -1141,26 +1123,19 @@ fn build_hidden_ssid_bar(
                 .padding((px(0.0), px(8.0)))
                 .gap(px(4.0))
                 .align(Align::Center)
-                .child(
-                    stack()
-                        .size((Length::Fill, px(18.0)))
-                        .clip(true)
-                        .flex(1.0)
-                        .child(
-                            text(if is_empty {
-                                String::from("Hidden SSID...")
-                            } else {
-                                ssid_text
-                            })
-                            .font(fonts.ui.clone())
-                            .font_size(px(10.5))
-                            .color(if is_empty {
-                                palette.overlay0
-                            } else {
-                                palette.text
-                            }),
-                        ),
-                )
+                .child(build_panned_text_field(PannedTextFieldSpec {
+                    display_text: if is_empty { "" } else { &ssid_text },
+                    placeholder: "Hidden SSID...",
+                    font: fonts.ui.clone(),
+                    font_size: 10.5,
+                    text_color: palette.text,
+                    placeholder_color: palette.overlay0,
+                    caret_color: palette.teal,
+                    inner_width: WIFI_POPUP_WIDTH - WIFI_PAD * 2.0 - 100.0,
+                    height: 18.0,
+                    cursor_x: widget.ui.hidden_cursor_x,
+                    focused: true,
+                }))
                 .child(action_btn(
                     palette,
                     fonts,
@@ -1221,7 +1196,11 @@ fn build_network_row(
         palette.surface0
     };
 
-    let ssid_text = marquee_slice(&net.ssid, 20, widget.ui.marquee_tick);
+    let ssid_text = marquee_slice(
+        &net.ssid,
+        cols_for_width(184.0, 11.0),
+        widget.ui.marquee_tick,
+    );
     let (status_text, status_col) = if let Some(op) = pending {
         (format!("{op}{}", widget.ui.pending_dots()), palette.accent)
     } else if net.connected {

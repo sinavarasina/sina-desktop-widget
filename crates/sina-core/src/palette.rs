@@ -1,6 +1,143 @@
-//! Dynamic color palette presets (`ThemePalette`) shared across all widgets.
+//! Dynamic color palette presets (`ThemePalette`) and global edge geometry (`EdgeStyle`).
+
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use waywi::prelude::Color;
+
+static EDGE_STYLE_ATOMIC: AtomicU8 = AtomicU8::new(0);
+
+/// Global corner edge geometry preset persisted under `[theme] edge_style`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum EdgeStyle {
+    #[default]
+    Sharp,
+    Rounded,
+}
+
+impl EdgeStyle {
+    pub const ALL: [Self; 2] = [Self::Sharp, Self::Rounded];
+
+    #[must_use]
+    pub const fn id_u8(self) -> u8 {
+        match self {
+            Self::Sharp => 0,
+            Self::Rounded => 1,
+        }
+    }
+
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self.id_u8() as usize
+    }
+
+    #[must_use]
+    pub const fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => Self::Rounded,
+            _ => Self::Sharp,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Sharp => "sharp",
+            Self::Rounded => "rounded",
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Sharp => "Sharp (0px)",
+            Self::Rounded => "Rounded (Gentle)",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "sharp" | "square" | "flat" | "0" => Some(Self::Sharp),
+            "rounded" | "round" | "gentle" | "soft" => Some(Self::Rounded),
+            _ => None,
+        }
+    }
+
+    /// Returns the proportional, layout-preserving radii table for this style.
+    #[must_use]
+    pub const fn radii(self) -> EdgeRadii {
+        match self {
+            Self::Sharp => EdgeRadii::SHARP,
+            Self::Rounded => EdgeRadii::ROUNDED,
+        }
+    }
+}
+
+/// Subtle, layout-preserving corner radii (logical px) shared across all cards, controls,
+/// tooltips, and top-bar geometry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EdgeRadii {
+    /// Outer popup cards, modals, and dialog shells.
+    pub card: f32,
+    /// Inner sub-cards, preview stages, charts, and notification cards.
+    pub panel: f32,
+    /// Buttons, list rows, dropdowns, text inputs, quick tiles, and slider tracks.
+    pub control: f32,
+    /// Small badges, tabs, chips, and switch tracks.
+    pub chip: f32,
+    /// Floating hover tooltips.
+    pub tooltip: f32,
+    /// Subtle outer corner radius on top-bar end modules.
+    pub bar_edge: f32,
+    /// Gentle Bézier vertex fillet radius on top-bar Powerline/slant separators.
+    pub sep_fillet: f32,
+}
+
+impl EdgeRadii {
+    pub const SHARP: Self = Self {
+        card: 0.0,
+        panel: 0.0,
+        control: 0.0,
+        chip: 0.0,
+        tooltip: 0.0,
+        bar_edge: 0.0,
+        sep_fillet: 0.0,
+    };
+
+    pub const ROUNDED: Self = Self {
+        card: 6.0,
+        panel: 5.0,
+        control: 4.0,
+        chip: 3.0,
+        tooltip: 5.0,
+        bar_edge: 4.5,
+        sep_fillet: 2.5,
+    };
+
+    #[must_use]
+    pub const fn is_rounded(self) -> bool {
+        self.card > 0.0
+    }
+}
+
+/// Updates the active global [`EdgeStyle`] read by shared UI primitives.
+pub fn set_edge_style(style: EdgeStyle) {
+    EDGE_STYLE_ATOMIC.store(style.id_u8(), Ordering::Relaxed);
+}
+
+/// Returns the active global [`EdgeStyle`].
+#[inline]
+#[must_use]
+pub fn current_edge_style() -> EdgeStyle {
+    EdgeStyle::from_index(usize::from(EDGE_STYLE_ATOMIC.load(Ordering::Relaxed)))
+}
+
+/// Returns the active global [`EdgeRadii`] design tokens.
+#[inline]
+#[must_use]
+pub fn current_edge_radii() -> EdgeRadii {
+    current_edge_style().radii()
+}
 
 /// Semantic palette role used by descriptors (Quick Settings tiles, Toolbox entries) so
 /// widgets stay theme-aware without hardcoding RGB values.

@@ -128,7 +128,7 @@ impl SharePickerHost {
         if let Some(s) = self.session.as_mut() {
             s.reset_live_preview();
             if next {
-                s.refresh_hyprland_lists(ctx);
+                s.request_async_hyprland_refresh(ctx);
             }
         }
         next

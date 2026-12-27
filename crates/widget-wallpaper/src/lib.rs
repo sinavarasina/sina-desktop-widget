@@ -175,14 +175,14 @@ impl Widget for WallpaperWidget {
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
         vec![
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Wallpaper",
                 "wallpaper.enabled",
                 "Enable Wallpaper",
                 SettingControl::Toggle(self.config.enabled),
             ),
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Wallpaper",
                 "wallpaper.path",
                 "Path",
@@ -193,7 +193,7 @@ impl Widget for WallpaperWidget {
                 },
             ),
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Wallpaper",
                 "wallpaper.fit",
                 "Fit Mode",

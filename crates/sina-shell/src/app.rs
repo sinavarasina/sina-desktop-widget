@@ -15,7 +15,7 @@ use sina_core::config::{
     WifiBackendPref, default_metric_slots, format_metric_slots, parse_and_normalize_metric_slots,
 };
 use sina_core::layout::Viewport;
-use sina_core::palette::{ColorPaletteId, PaletteRole};
+use sina_core::palette::{ColorPaletteId, EdgeStyle, PaletteRole, set_edge_style};
 use sina_core::settings::{
     QuickSettingTile, SettingControl, SettingEntry, SettingValue, SettingsSection, ToolboxEntry,
 };
@@ -49,6 +49,7 @@ pub struct ShellConfig {
     pub renderer: RendererMode,
     pub memory_profile: MemoryProfile,
     pub palette: ColorPaletteId,
+    pub edge_style: EdgeStyle,
     pub font_ui: String,
     pub font_mono: String,
     pub anim: AnimConfig,
@@ -77,6 +78,7 @@ impl Default for ShellConfig {
             renderer: RendererMode::Software,
             memory_profile: MemoryProfile::Balanced,
             palette: ColorPaletteId::CatppuccinMocha,
+            edge_style: EdgeStyle::Sharp,
             font_ui: String::from(DEFAULT_FONT_UI),
             font_mono: String::from(DEFAULT_FONT_MONO),
             anim: AnimConfig::default(),
@@ -135,6 +137,11 @@ impl ShellConfig {
             && let Some(p) = ColorPaletteId::parse(s)
         {
             cfg.palette = p;
+        }
+        if let Some(s) = doc.get_str("theme", "edge_style")
+            && let Some(e) = EdgeStyle::parse(s)
+        {
+            cfg.edge_style = e;
         }
         if let Some(s) = doc.get_str("bar", "font_ui")
             && !s.trim().is_empty()
@@ -229,6 +236,7 @@ impl ShellConfig {
         doc.set_int("general", "idle_trim_secs", i64::from(self.idle_trim_secs));
 
         doc.set_str("theme", "palette", self.palette.as_str());
+        doc.set_str("theme", "edge_style", self.edge_style.as_str());
         doc.set_str("bar", "font_ui", self.font_ui.clone());
         doc.set_str("bar", "font_mono", self.font_mono.clone());
 
@@ -595,24 +603,72 @@ impl ShellState {
     fn collect_shell_settings(&self) -> Vec<SettingEntry> {
         let mut out = Vec::with_capacity(32);
 
-        // General
+        // Appearance
         out.push(SettingEntry::new(
-            SettingsSection::General,
-            "Motion & Performance",
+            SettingsSection::Appearance,
+            "Theme & Shape",
+            "theme.palette",
+            "Color Palette",
+            SettingControl::Dropdown {
+                selected: self.config.palette.index(),
+                options: ColorPaletteId::ALL
+                    .into_iter()
+                    .map(|p| p.label().to_owned())
+                    .collect(),
+            },
+        ));
+        out.push(SettingEntry::new(
+            SettingsSection::Appearance,
+            "Theme & Shape",
+            "theme.edge_style",
+            "Edge Style",
+            SettingControl::Dropdown {
+                selected: self.config.edge_style.index(),
+                options: EdgeStyle::ALL
+                    .into_iter()
+                    .map(|e| e.label().to_owned())
+                    .collect(),
+            },
+        ));
+        out.push(SettingEntry::new(
+            SettingsSection::Appearance,
+            "Theme & Shape",
+            "bar.font_ui",
+            "UI Font",
+            SettingControl::TextInput {
+                value: self.config.font_ui.clone(),
+                placeholder: DEFAULT_FONT_UI,
+                error: None,
+            },
+        ));
+        out.push(SettingEntry::new(
+            SettingsSection::Appearance,
+            "Theme & Shape",
+            "bar.font_mono",
+            "Mono Font",
+            SettingControl::TextInput {
+                value: self.config.font_mono.clone(),
+                placeholder: DEFAULT_FONT_MONO,
+                error: None,
+            },
+        ));
+        out.push(SettingEntry::new(
+            SettingsSection::Appearance,
+            "Motion",
             "general.animations_enabled",
             "UI Animations",
             SettingControl::Toggle(self.config.anim.animations_enabled),
         ));
         out.push(SettingEntry::new(
-            SettingsSection::General,
-            "Motion & Performance",
+            SettingsSection::Appearance,
+            "Motion",
             "general.respect_reduced_motion",
             "Respect Reduced Motion",
             SettingControl::Toggle(self.config.anim.respect_reduced_motion),
         ));
         out.push(SettingEntry::new(
-            SettingsSection::General,
-            "Motion & Performance",
+            SettingsSection::Appearance,
+            "Motion",
             "general.popup_anim_ms",
             "Popup Animation",
             SettingControl::Stepper {
@@ -623,9 +679,11 @@ impl ShellState {
                 suffix: "ms",
             },
         ));
+
+        // System Performance, Startup Backend & Config
         out.push(SettingEntry::new(
-            SettingsSection::General,
-            "Motion & Performance",
+            SettingsSection::System,
+            "Performance",
             "general.idle_trim_secs",
             "Idle Memory Trim",
             SettingControl::Stepper {
@@ -637,7 +695,7 @@ impl ShellState {
             },
         ));
         out.push(SettingEntry::new(
-            SettingsSection::General,
+            SettingsSection::System,
             "Startup Backend",
             "general.renderer",
             "Renderer",
@@ -650,7 +708,7 @@ impl ShellState {
             },
         ));
         out.push(SettingEntry::new(
-            SettingsSection::General,
+            SettingsSection::System,
             "Startup Backend",
             "general.memory_profile",
             "Memory Profile",
@@ -663,49 +721,12 @@ impl ShellState {
             },
         ));
         out.push(SettingEntry::new(
-            SettingsSection::General,
+            SettingsSection::System,
             "Config",
             "general.reset_defaults",
             "Reset All Settings",
             SettingControl::Action {
                 button_label: "Reset",
-            },
-        ));
-
-        // Bar & Theme
-        out.push(SettingEntry::new(
-            SettingsSection::Bar,
-            "Theme & Typography",
-            "theme.palette",
-            "Color Palette",
-            SettingControl::Dropdown {
-                selected: self.config.palette.index(),
-                options: ColorPaletteId::ALL
-                    .into_iter()
-                    .map(|p| p.label().to_owned())
-                    .collect(),
-            },
-        ));
-        out.push(SettingEntry::new(
-            SettingsSection::Bar,
-            "Theme & Typography",
-            "bar.font_ui",
-            "UI Font",
-            SettingControl::TextInput {
-                value: self.config.font_ui.clone(),
-                placeholder: DEFAULT_FONT_UI,
-                error: None,
-            },
-        ));
-        out.push(SettingEntry::new(
-            SettingsSection::Bar,
-            "Theme & Typography",
-            "bar.font_mono",
-            "Mono Font",
-            SettingControl::TextInput {
-                value: self.config.font_mono.clone(),
-                placeholder: DEFAULT_FONT_MONO,
-                error: None,
             },
         ));
 
@@ -879,6 +900,7 @@ impl ShellState {
     }
 
     fn apply_anim_globals(&self) {
+        set_edge_style(self.config.edge_style);
         set_animations_enabled(self.config.anim.animations_enabled);
         set_popup_anim_ms(self.config.anim.popup_anim_ms);
         set_reduced_motion(
@@ -951,6 +973,7 @@ impl Application for SinaDesktopWidget {
         let viewport = Viewport::new(bar_width, screen_height);
         let fonts = ThemeFonts::new(&config.font_ui, &config.font_mono);
 
+        set_edge_style(config.edge_style);
         set_animations_enabled(config.anim.animations_enabled);
         set_popup_anim_ms(config.anim.popup_anim_ms);
 
@@ -1041,7 +1064,7 @@ impl Application for SinaDesktopWidget {
             share_picker_popup_open: false,
             drawer_anim: RevealAnim::new(TransitionSpec::tween(
                 DRAWER_ANIM_DURATION,
-                Easing::CubicOut,
+                Easing::QuartOut,
             )),
             drawer_leave_deadline: None,
             desktop_scan_in_flight: false,
@@ -1296,6 +1319,7 @@ impl Application for SinaDesktopWidget {
             state.viewport.bar_width.to_bits(),
             state.caffeine_active,
             state.config.palette.id_u8(),
+            state.config.edge_style.id_u8(),
             state.fonts.epoch,
         );
 
@@ -1894,6 +1918,16 @@ fn handle_apply_setting(
             }
             return actions;
         }
+        ("theme.edge_style", SettingValue::SelectIndex(idx)) => {
+            let next = EdgeStyle::from_index(*idx);
+            if next != state.config.edge_style {
+                state.config.edge_style = next;
+                set_edge_style(next);
+                state.save_config();
+                state.play_sound(SoundCue::TabChanged, ctx);
+            }
+            return actions;
+        }
         ("bar.font_ui", SettingValue::ApplyText(txt)) => {
             let next = if txt.trim().is_empty() {
                 DEFAULT_FONT_UI.to_owned()
@@ -2422,11 +2456,9 @@ const fn quick_tile_sort_rank(id: &str) -> u8 {
         b"notify" => 1,
         b"wifi" => 2,
         b"bluetooth" => 3,
-        b"clipboard_privacy" => 4,
-        b"power_profile" => 5,
-        b"booster" => 6,
-        b"visualizer" => 7,
-        b"sound_fx" => 8,
+        b"power_profile" => 4,
+        b"visualizer" => 5,
+        b"sound_fx" => 6,
         _ => 99,
     }
 }

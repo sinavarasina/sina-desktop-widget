@@ -145,14 +145,14 @@ impl Widget for DesktopSpriteWidget {
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
         vec![
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Desktop Sprite",
                 "sprite.desktop_enabled",
                 "Desktop Sprite",
                 SettingControl::Toggle(self.config.desktop_enabled),
             ),
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Desktop Sprite",
                 "sprite.desktop_pose",
                 "Desktop Pose",
@@ -165,7 +165,7 @@ impl Widget for DesktopSpriteWidget {
                 },
             ),
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Desktop Sprite",
                 "sprite.desktop_scale_pct",
                 "Desktop Scale",
@@ -178,7 +178,7 @@ impl Widget for DesktopSpriteWidget {
                 },
             ),
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Desktop Sprite",
                 "sprite.desktop_pos_x_pct",
                 "Horizontal Pos",
@@ -191,14 +191,14 @@ impl Widget for DesktopSpriteWidget {
                 },
             ),
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Desktop Sprite",
                 "sprite.rotate_on_workspace",
                 "Workspace Rotate",
                 SettingControl::Toggle(self.config.rotate_on_workspace),
             ),
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Desktop Sprite",
                 "sprite.rotate_interval_secs",
                 "Rotate Interval",
@@ -211,7 +211,7 @@ impl Widget for DesktopSpriteWidget {
                 },
             ),
             SettingEntry::new(
-                SettingsSection::Desktop,
+                SettingsSection::Appearance,
                 "Desktop Sprite",
                 "sprite.mouth_on_notification",
                 "Notif Mouth React",

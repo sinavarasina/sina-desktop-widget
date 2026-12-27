@@ -45,6 +45,7 @@ core-widgets = [
     "widget-share-picker",
     "widget-wallpaper",
     "widget-quick-menu",
+    "widget-idle",
 ]
 
 embedded-logo = ["widget-workspaces?/embedded-logo"]
@@ -80,6 +81,7 @@ widget-share-picker = ["dep:widget-share-picker"]
 widget-wallpaper = ["dep:widget-wallpaper"]
 widget-desktop-sprite = ["dep:widget-desktop-sprite"]
 widget-quick-menu = ["dep:widget-quick-menu"]
+widget-idle = ["dep:widget-idle"]
 
 [dependencies]
 sina-core.workspace = true
@@ -113,3 +115,4 @@ widget-share-picker = { workspace = true, optional = true }
 widget-wallpaper = { workspace = true, optional = true }
 widget-desktop-sprite = { workspace = true, optional = true }
 widget-quick-menu = { workspace = true, optional = true }
+widget-idle = { workspace = true, optional = true }
