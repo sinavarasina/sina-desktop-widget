@@ -77,16 +77,53 @@ impl RuntimeBridge for ShellBridge<'_, '_> {
         self.0.load_image_static_sized(bytes, min_svg_px)
     }
 
-    fn load_rgba_image(
+    fn load_raw_image(
         &mut self,
         width: u32,
         height: u32,
         rowstride: usize,
-        has_alpha: bool,
+        format: RawPixelFormat,
         data: &[u8],
     ) -> Result<ImageAsset> {
         self.0
-            .load_rgba_image(width, height, rowstride, has_alpha, data)
+            .load_raw_image(width, height, rowstride, format, data)
+    }
+
+    fn create_dynamic_image(
+        &mut self,
+        width: u32,
+        height: u32,
+        rowstride: usize,
+        format: RawPixelFormat,
+        data: &[u8],
+    ) -> Result<ImageAsset> {
+        self.0
+            .create_dynamic_image(width, height, rowstride, format, data)
+    }
+
+    fn update_dynamic_image(
+        &mut self,
+        asset: ImageAsset,
+        width: u32,
+        height: u32,
+        rowstride: usize,
+        format: RawPixelFormat,
+        data: &[u8],
+    ) -> Result<ImageAsset> {
+        self.0
+            .update_dynamic_image(asset, width, height, rowstride, format, data)
+    }
+
+    fn update_dynamic_image_region(
+        &mut self,
+        asset: ImageAsset,
+        rect: BufferRect,
+        rowstride: usize,
+        format: RawPixelFormat,
+        data: &[u8],
+    ) -> Result<()> {
+        self.0
+            .update_dynamic_image_region(asset, rect, rowstride, format, data)
     }
 
     fn set_image_retention(&mut self, asset: ImageAsset, retention: AssetRetention) -> bool {
@@ -175,10 +212,10 @@ pub fn drain_widget_effects<M: 'static>(
             }
             WidgetEffect::CaptureScreen {
                 target,
-                overlay_cursor,
+                options,
                 map: inner,
             } => {
-                ctx.capture_screen(target, overlay_cursor, move |res| map(inner(res)));
+                ctx.capture_screen(target, options, move |res| map(inner(res)));
             }
             WidgetEffect::RequestActivationToken { app_id, map: inner } => {
                 ctx.request_activation_token(app_id.as_deref(), move |tok| map(inner(tok.ok())));

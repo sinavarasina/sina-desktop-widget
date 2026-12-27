@@ -198,7 +198,9 @@ fn battery_widget_sits_right_of_network_auto_hides_on_desktop_and_renders_popup_
         "Battery metric must sit immediately to the right of Network"
     );
 
-    // Auto-hidden on desktop machines when no batteries are reported.
+    // Auto-hidden on desktop machines when no batteries are reported (override any host laptop probe).
+    rt.enqueue(ShellMsg::BatterySampled(Vec::new()));
+    rt.step().expect("clear host batteries");
     let env_empty = rt.state().build_host_env(&[], &[], &[]);
     assert!(!rt.state().widgets.battery.should_display_on_bar(&env_empty));
 

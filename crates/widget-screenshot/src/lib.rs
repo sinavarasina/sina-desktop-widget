@@ -299,11 +299,11 @@ impl ScreenshotWidget {
                     self.commit_frame(Arc::new(sc.clone()), rect, ctx);
                     return;
                 }
-                match ctx.bridge_mut().load_rgba_image(
+                match ctx.bridge_mut().load_raw_image(
                     sc.width,
                     sc.height,
                     sc.stride as usize,
-                    true,
+                    sc.raw_pixel_format(),
                     sc.as_rgba_bytes(),
                 ) {
                     Ok(asset) => {
@@ -440,11 +440,11 @@ impl ScreenshotWidget {
                         .bridge_mut()
                         .set_clipboard(vec![(String::from("image/png"), done.png_bytes.clone())]);
                 }
-                if let Ok(thumb) = ctx.bridge_mut().load_rgba_image(
+                if let Ok(thumb) = ctx.bridge_mut().load_raw_image(
                     done.thumb_w,
                     done.thumb_h,
                     (done.thumb_w as usize) * 4,
-                    true,
+                    RawPixelFormat::Rgba8Straight,
                     &done.thumb_rgba,
                 ) {
                     ctx.pin_asset(thumb.id);
@@ -1017,7 +1017,7 @@ impl Widget for ScreenshotWidget {
 fn dispatch_screencopy(seq: u64, ctx: &mut WidgetCtx<'_, ScreenshotMsg>) {
     ctx.capture_screen(
         ScreencopyTarget::Output(Output::Primary),
-        false,
+        ScreencopyOptions::new(),
         move |res| ScreenshotMsg::Captured {
             seq,
             frame: Arc::new(res.map_err(|e| e.to_string())),
@@ -1118,12 +1118,7 @@ mod tests {
                 rgba[off + 3] = 0xff;
             }
         }
-        ScreencopyFrame {
-            width,
-            height,
-            stride: width * 4,
-            rgba,
-        }
+        ScreencopyFrame::from_rgba(width, height, CaptureAlpha::Opaque, rgba)
     }
 
     #[test]

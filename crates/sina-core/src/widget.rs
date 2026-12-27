@@ -53,14 +53,51 @@ pub trait RuntimeBridge {
         bytes: &'static [u8],
         min_svg_px: u32,
     ) -> Result<ImageAsset>;
-    fn load_rgba_image(
+    fn load_raw_image(
         &mut self,
         width: u32,
         height: u32,
         rowstride: usize,
-        has_alpha: bool,
+        format: RawPixelFormat,
         data: &[u8],
     ) -> Result<ImageAsset>;
+    fn create_dynamic_image(
+        &mut self,
+        _width: u32,
+        _height: u32,
+        _rowstride: usize,
+        _format: RawPixelFormat,
+        _data: &[u8],
+    ) -> Result<ImageAsset> {
+        Err(WaywiError::invalid_state(
+            "dynamic images unsupported on this bridge",
+        ))
+    }
+    fn update_dynamic_image(
+        &mut self,
+        _asset: ImageAsset,
+        _width: u32,
+        _height: u32,
+        _rowstride: usize,
+        _format: RawPixelFormat,
+        _data: &[u8],
+    ) -> Result<ImageAsset> {
+        Err(WaywiError::invalid_state(
+            "dynamic images unsupported on this bridge",
+        ))
+    }
+    fn update_dynamic_image_region(
+        &mut self,
+        _asset: ImageAsset,
+        _rect: BufferRect,
+        _rowstride: usize,
+        _format: RawPixelFormat,
+        _data: &[u8],
+    ) -> Result<()> {
+        Err(WaywiError::invalid_state(
+            "dynamic images unsupported on this bridge",
+        ))
+    }
     fn set_image_retention(&mut self, asset: ImageAsset, retention: AssetRetention) -> bool;
     fn evict_image_pixels(&mut self, asset: ImageAsset) -> bool;
     fn unload_image(&mut self, asset: ImageAsset) -> bool;
@@ -111,7 +148,7 @@ pub enum WidgetEffect<M> {
     },
     CaptureScreen {
         target: ScreencopyTarget,
-        overlay_cursor: bool,
+        options: ScreencopyOptions,
         map: Box<dyn FnOnce(Result<ScreencopyFrame>) -> M>,
     },
     RequestActivationToken {
@@ -130,13 +167,11 @@ impl<M> fmt::Debug for WidgetEffect<M> {
                 .finish(),
             Self::SpawnBlocking { .. } => f.write_str("SpawnBlocking(..)"),
             Self::CaptureScreen {
-                target,
-                overlay_cursor,
-                ..
+                target, options, ..
             } => f
                 .debug_struct("CaptureScreen")
                 .field("target", target)
-                .field("overlay_cursor", overlay_cursor)
+                .field("options", options)
                 .finish(),
             Self::RequestActivationToken { app_id, .. } => f
                 .debug_struct("RequestActivationToken")
@@ -276,12 +311,12 @@ impl<'a, M: 'static> WidgetCtx<'a, M> {
     pub fn capture_screen(
         &mut self,
         target: ScreencopyTarget,
-        overlay_cursor: bool,
+        options: ScreencopyOptions,
         map: impl FnOnce(Result<ScreencopyFrame>) -> M + 'static,
     ) {
         self.deferred.push(WidgetEffect::CaptureScreen {
             target,
-            overlay_cursor,
+            options,
             map: Box::new(map),
         });
     }

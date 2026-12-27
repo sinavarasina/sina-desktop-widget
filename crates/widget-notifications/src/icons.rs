@@ -35,9 +35,15 @@ pub(crate) fn resolve_notification_icon(
         && raw.height > 0
         && raw.bits_per_sample == 8
         && let (Ok(w), Ok(h)) = (u32::try_from(raw.width), u32::try_from(raw.height))
+        && let Some(format) = match (raw.channels, raw.has_alpha) {
+            (4, true) => Some(RawPixelFormat::Rgba8Straight),
+            (3, false) => Some(RawPixelFormat::Rgb8),
+            _ => None,
+        }
     {
-        let stride = usize::try_from(raw.rowstride).unwrap_or((w as usize) * 4);
-        if let Ok(asset) = bridge.load_rgba_image(w, h, stride, raw.has_alpha, &raw.data) {
+        let stride =
+            usize::try_from(raw.rowstride).unwrap_or((w as usize) * format.bytes_per_pixel());
+        if let Ok(asset) = bridge.load_raw_image(w, h, stride, format, &raw.data) {
             return Some(asset);
         }
     }

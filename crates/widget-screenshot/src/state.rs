@@ -484,6 +484,21 @@ fn crop_rgba(
             .ok_or_else(|| "screencopy pixel slice out of bounds".to_owned())?;
         cropped.extend_from_slice(slice);
     }
+    if frame.alpha == CaptureAlpha::Premultiplied {
+        for px in cropped.as_chunks_mut::<4>().0 {
+            let a = px[3];
+            if a > 0 && a < 255 {
+                let aa = u16::from(a);
+                px[0] = ((u16::from(px[0]) * 255 + aa / 2) / aa).min(255) as u8;
+                px[1] = ((u16::from(px[1]) * 255 + aa / 2) / aa).min(255) as u8;
+                px[2] = ((u16::from(px[2]) * 255 + aa / 2) / aa).min(255) as u8;
+            } else if a == 0 {
+                px[0] = 0;
+                px[1] = 0;
+                px[2] = 0;
+            }
+        }
+    }
     Ok((cropped, pw, ph))
 }
 

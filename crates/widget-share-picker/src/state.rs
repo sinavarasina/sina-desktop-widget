@@ -1,19 +1,25 @@
 //! State machine for the Hyprland Share Picker (shared by both the daemon Privacy-pill popup
 //! and the standalone fallback window).
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use sina_core::types::scroll_direction_y;
 use sina_core::widget::WidgetCtx;
 use waywi::prelude::*;
 
 use crate::SharePickerMsg;
-use crate::preview::{PreviewContent, SchematicWindow, crop_rgba_region, match_window_to_toplevel};
+use crate::preview::{PreviewContent, SchematicWindow, match_window_to_toplevel};
 use crate::protocol::{
     PickerMonitor, PickerRegion, PickerWindow, PickerWorkspace, ShareSelection, format_selection,
     parse_output_list, parse_window_list, parse_workspace_list,
 };
+
+/// Aspect-preserving max preview resolution (2x the ~280x180 logical stage for HiDPI clarity).
+const LIVE_PREVIEW_MAX_W: u32 = 560;
+const LIVE_PREVIEW_MAX_H: u32 = 360;
+/// Cap live preview capture rate (~30 FPS max; 0 FPS when target has no compositor damage).
+const LIVE_PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(33);
 
 /// Narrow effect abstraction shared between standalone `EffectCtx<PickerMsg>` and daemon
 /// `WidgetCtx<SharePickerMsg>`.
@@ -21,19 +27,19 @@ pub trait PickerEffects {
     fn outputs(&self) -> &[OutputInfo];
     fn capabilities(&self) -> &Capabilities;
     fn hyprland(&self) -> Result<&waywi::compositor::hyprland::HyprlandClient>;
-    fn load_rgba_image(
+    fn load_raw_image(
         &mut self,
         width: u32,
         height: u32,
         rowstride: usize,
-        has_alpha: bool,
+        format: RawPixelFormat,
         data: &[u8],
     ) -> Result<ImageAsset>;
     fn unload_image(&mut self, asset: ImageAsset) -> bool;
     fn capture_screen(
         &mut self,
         target: ScreencopyTarget,
-        overlay_cursor: bool,
+        options: ScreencopyOptions,
         map: impl FnOnce(Result<ScreencopyFrame>) -> PickerMsg + 'static,
     );
     fn quit(&mut self);
@@ -52,15 +58,15 @@ impl PickerEffects for EffectCtx<'_, PickerMsg> {
         EffectCtx::hyprland(self)
     }
 
-    fn load_rgba_image(
+    fn load_raw_image(
         &mut self,
         width: u32,
         height: u32,
         rowstride: usize,
-        has_alpha: bool,
+        format: RawPixelFormat,
         data: &[u8],
     ) -> Result<ImageAsset> {
-        EffectCtx::load_rgba_image(self, width, height, rowstride, has_alpha, data)
+        EffectCtx::load_raw_image(self, width, height, rowstride, format, data)
     }
 
     fn unload_image(&mut self, asset: ImageAsset) -> bool {
@@ -70,10 +76,10 @@ impl PickerEffects for EffectCtx<'_, PickerMsg> {
     fn capture_screen(
         &mut self,
         target: ScreencopyTarget,
-        overlay_cursor: bool,
+        options: ScreencopyOptions,
         map: impl FnOnce(Result<ScreencopyFrame>) -> PickerMsg + 'static,
     ) {
-        EffectCtx::capture_screen(self, target, overlay_cursor, map);
+        EffectCtx::capture_screen(self, target, options, map);
     }
 
     fn quit(&mut self) {
@@ -94,16 +100,16 @@ impl PickerEffects for WidgetCtx<'_, SharePickerMsg> {
         self.bridge().hyprland()
     }
 
-    fn load_rgba_image(
+    fn load_raw_image(
         &mut self,
         width: u32,
         height: u32,
         rowstride: usize,
-        has_alpha: bool,
+        format: RawPixelFormat,
         data: &[u8],
     ) -> Result<ImageAsset> {
         self.bridge_mut()
-            .load_rgba_image(width, height, rowstride, has_alpha, data)
+            .load_raw_image(width, height, rowstride, format, data)
     }
 
     fn unload_image(&mut self, asset: ImageAsset) -> bool {
@@ -113,10 +119,10 @@ impl PickerEffects for WidgetCtx<'_, SharePickerMsg> {
     fn capture_screen(
         &mut self,
         target: ScreencopyTarget,
-        overlay_cursor: bool,
+        options: ScreencopyOptions,
         map: impl FnOnce(Result<ScreencopyFrame>) -> PickerMsg + 'static,
     ) {
-        WidgetCtx::capture_screen(self, target, overlay_cursor, move |res| {
+        WidgetCtx::capture_screen(self, target, options, move |res| {
             SharePickerMsg::Picker(map(res))
         });
     }
@@ -211,12 +217,10 @@ pub enum PickerMsg {
     RegionPointerUp(PointerEvent),
     RegionCancel,
     ToplevelsUpdated(ForeignToplevelSnapshot),
-    PreviewCaptured {
-        seq: u64,
+    StreamEvent {
         cache_key: String,
-        source_label: &'static str,
-        workspace_schematic: Option<Vec<SchematicWindow>>,
-        result: std::result::Result<ScreencopyFrame, String>,
+        generation: u64,
+        event: CaptureStreamEvent,
     },
     Hover(PickerHover),
     Leave(PickerHover),
@@ -224,6 +228,25 @@ pub enum PickerMsg {
     Hide,
     Confirm,
     Cancel,
+}
+
+/// Descriptor for the currently active persistent [`Screencopy::stream`] subscription.
+#[derive(Debug, Clone)]
+pub struct ActiveStreamSpec {
+    pub cache_key: String,
+    pub generation: u64,
+    pub target: ScreencopyTarget,
+}
+
+/// Latest live frame delivered by `waywi`'s `Screencopy::stream` (asset lifecycle is managed by
+/// `waywi` and automatically torn down on unsubscribe).
+#[derive(Debug, Clone)]
+pub struct LivePreviewFrame {
+    pub cache_key: String,
+    pub asset: ImageAsset,
+    pub width: u32,
+    pub height: u32,
+    pub transport: CaptureTransport,
 }
 
 #[derive(Debug)]
@@ -238,15 +261,17 @@ pub struct SharePickerState {
     pub selected_idx: [usize; 4],
     pub scroll_offset: [usize; 4],
     pub toplevels: Vec<ForeignToplevelInfo>,
-    pub previews: HashMap<String, PreviewContent>,
-    pub preview_seq: u64,
+    pub can_screencopy: bool,
+    pub can_toplevel_screencopy: bool,
+    pub stream_gen: u64,
+    pub live_preview: Option<LivePreviewFrame>,
+    pub failed_stream_key: Option<String>,
     pub hovered: PickerHover,
     pub marquee_tick: u32,
     pub viewport_w: f32,
     pub viewport_h: f32,
     pub selecting_region: bool,
     pub region_bg_asset: Option<ImageAsset>,
-    pub region_bg_frame: Option<ScreencopyFrame>,
     pub region_output_name: String,
     pub region_drag_start: Option<(f32, f32)>,
     pub region_drag_cur: Option<(f32, f32)>,
@@ -329,6 +354,9 @@ impl SharePickerState {
 
         let windows = parse_window_list(env_windows);
         let workspaces = parse_workspace_list(env_workspaces);
+        let caps = ctx.capabilities();
+        let can_screencopy = caps.has(Capability::Screencopy);
+        let can_toplevel_screencopy = caps.has(Capability::ToplevelScreencopy);
 
         let mut state = Self {
             allow_token,
@@ -341,15 +369,17 @@ impl SharePickerState {
             selected_idx: [0; 4],
             scroll_offset: [0; 4],
             toplevels: Vec::new(),
-            previews: HashMap::new(),
-            preview_seq: 0,
+            can_screencopy,
+            can_toplevel_screencopy,
+            stream_gen: 0,
+            live_preview: None,
+            failed_stream_key: None,
             hovered: PickerHover::None,
             marquee_tick: 0,
             viewport_w,
             viewport_h,
             selecting_region: false,
             region_bg_asset: None,
-            region_bg_frame: None,
             region_output_name,
             region_drag_start: None,
             region_drag_cur: None,
@@ -365,7 +395,6 @@ impl SharePickerState {
         } else {
             PickerTab::Region
         };
-        state.request_preview_for_current(ctx, false);
         state
     }
 
@@ -472,29 +501,124 @@ impl SharePickerState {
         if let Some(asset) = self.region_bg_asset.take() {
             ctx.unload_image(asset);
         }
-        self.region_bg_frame = None;
-        for (_, content) in self.previews.drain() {
-            unload_preview_content(content, ctx);
+        // Stream-owned live assets are torn down automatically by `waywi` on unsubscribe.
+        self.live_preview = None;
+        self.failed_stream_key = None;
+    }
+
+    /// Drops the cached reference to the live stream handle when hiding or restarting a stream.
+    pub fn reset_live_preview(&mut self) {
+        self.live_preview = None;
+        self.failed_stream_key = None;
+    }
+
+    /// Resolves the active persistent capture target for the currently selected item.
+    #[must_use]
+    pub fn active_stream_spec(&self) -> Option<ActiveStreamSpec> {
+        if self.selecting_region {
+            return None;
+        }
+        let generation = self.stream_gen;
+        match self.active_tab {
+            PickerTab::Monitors => {
+                if !self.can_screencopy {
+                    return None;
+                }
+                let mon = self.monitors.get(self.selected_idx[0])?;
+                Some(ActiveStreamSpec {
+                    cache_key: format!("mon:{}", mon.name),
+                    generation,
+                    target: ScreencopyTarget::Output(Output::Named(mon.name.clone())),
+                })
+            }
+            PickerTab::Windows => {
+                if !self.can_toplevel_screencopy {
+                    return None;
+                }
+                let win = self.windows.get(self.selected_idx[1])?;
+                let target = match_window_to_toplevel(win, &self.toplevels)?;
+                Some(ActiveStreamSpec {
+                    cache_key: format!("win:{}", win.id),
+                    generation,
+                    target,
+                })
+            }
+            PickerTab::Workspaces => {
+                let ws = self.workspaces.get(self.selected_idx[2])?;
+                if ws.active && self.can_screencopy {
+                    let out = if ws.monitor.is_empty() {
+                        Output::Primary
+                    } else {
+                        Output::Named(ws.monitor.clone())
+                    };
+                    return Some(ActiveStreamSpec {
+                        cache_key: format!("ws:{}", ws.id),
+                        generation,
+                        target: ScreencopyTarget::Output(out),
+                    });
+                }
+                if self.can_toplevel_screencopy
+                    && let Some(lead_win) =
+                        self.windows.iter().find(|w| window_on_workspace(w, ws))
+                    && let Some(target) = match_window_to_toplevel(lead_win, &self.toplevels)
+                {
+                    return Some(ActiveStreamSpec {
+                        cache_key: format!("ws:{}:lead:{}", ws.id, lead_win.id),
+                        generation,
+                        target,
+                    });
+                }
+                None
+            }
+            PickerTab::Region => {
+                if !self.can_screencopy {
+                    return None;
+                }
+                let reg = self.selected_region.as_ref()?;
+                let out = if reg.output_name.is_empty() {
+                    Output::Primary
+                } else {
+                    Output::Named(reg.output_name.clone())
+                };
+                Some(ActiveStreamSpec {
+                    cache_key: format!(
+                        "region:{}:{},{},{}x{}",
+                        reg.output_name, reg.x, reg.y, reg.width, reg.height
+                    ),
+                    generation,
+                    target: ScreencopyTarget::Region {
+                        output: out,
+                        bounds: Bounds::new(
+                            px(reg.x as f32),
+                            px(reg.y as f32),
+                            px(reg.width.max(1) as f32),
+                            px(reg.height.max(1) as f32),
+                        ),
+                    },
+                })
+            }
         }
     }
 
+    /// Builds the declarative `Screencopy::stream` subscription for the current selection.
     #[must_use]
-    pub fn current_cache_key(&self) -> Option<String> {
-        match self.active_tab {
-            PickerTab::Monitors => self
-                .monitors
-                .get(self.selected_idx[0])
-                .map(|m| format!("mon:{}", m.name)),
-            PickerTab::Windows => self
-                .windows
-                .get(self.selected_idx[1])
-                .map(|w| format!("win:{}", w.id)),
-            PickerTab::Workspaces => self
-                .workspaces
-                .get(self.selected_idx[2])
-                .map(|w| format!("ws:{}", w.id)),
-            PickerTab::Region => Some(String::from("region:active")),
-        }
+    pub fn stream_subscription(&self) -> Option<Subscription<PickerMsg>> {
+        let spec = self.active_stream_spec()?;
+        let cache_key = spec.cache_key.clone();
+        let generation = spec.generation;
+        let config = CaptureStreamConfig::new()
+            .max_size(LIVE_PREVIEW_MAX_W, LIVE_PREVIEW_MAX_H)
+            .min_frame_interval(LIVE_PREVIEW_MIN_INTERVAL);
+        Some(Screencopy::stream(
+            ("share-picker-live", spec.cache_key, generation),
+            spec.target,
+            config,
+            move |event| PickerMsg::StreamEvent {
+                cache_key: cache_key.clone(),
+                generation,
+                event,
+            },
+        ))
     }
 
     #[must_use]
@@ -502,9 +626,72 @@ impl SharePickerState {
         if self.active_tab == PickerTab::Region && self.selected_region.is_none() {
             return PreviewContent::RegionEmpty;
         }
-        self.current_cache_key()
-            .and_then(|k| self.previews.get(&k).cloned())
-            .unwrap_or(PreviewContent::Loading)
+        let active_key = self.active_stream_spec().map(|s| s.cache_key);
+        let live_match = active_key.as_deref().and_then(|key| {
+            self.live_preview
+                .as_ref()
+                .filter(|frame| frame.cache_key == key)
+        });
+        let failed = active_key.as_deref().is_some_and(|key| {
+            self.failed_stream_key.as_deref() == Some(key)
+        });
+
+        match self.active_tab {
+            PickerTab::Monitors | PickerTab::Region => match live_match {
+                Some(frame) => PreviewContent::LiveImage {
+                    asset: frame.asset,
+                    width: frame.width,
+                    height: frame.height,
+                    transport: frame.transport,
+                },
+                None => PreviewContent::Loading,
+            },
+            PickerTab::Windows => {
+                if let Some(frame) = live_match {
+                    return PreviewContent::LiveImage {
+                        asset: frame.asset,
+                        width: frame.width,
+                        height: frame.height,
+                        transport: frame.transport,
+                    };
+                }
+                if (active_key.is_none() || failed)
+                    && let Some(win) = self.windows.get(self.selected_idx[1])
+                {
+                    return window_fallback_for(win);
+                }
+                PreviewContent::Loading
+            }
+            PickerTab::Workspaces => {
+                let Some(ws) = self.workspaces.get(self.selected_idx[2]) else {
+                    return PreviewContent::Loading;
+                };
+                if ws.active {
+                    return match live_match {
+                        Some(frame) => PreviewContent::LiveImage {
+                            asset: frame.asset,
+                            width: frame.width,
+                            height: frame.height,
+                            transport: frame.transport,
+                        },
+                        None if failed || active_key.is_none() => {
+                            PreviewContent::WorkspaceSchematic {
+                                windows: self.build_workspace_schematic(ws),
+                                lead_preview: None,
+                                transport: None,
+                            }
+                        }
+                        None => PreviewContent::Loading,
+                    };
+                }
+                let windows = self.build_workspace_schematic(ws);
+                PreviewContent::WorkspaceSchematic {
+                    windows,
+                    lead_preview: live_match.map(|f| f.asset),
+                    transport: live_match.map(|f| f.transport),
+                }
+            }
+        }
     }
 
     #[must_use]
@@ -553,15 +740,15 @@ impl SharePickerState {
             PickerMsg::SelectTab(tab) => {
                 if self.active_tab != tab {
                     self.active_tab = tab;
-                    self.request_preview_for_current(ctx, false);
+                    self.reset_live_preview();
                 }
             }
             PickerMsg::SelectIndex(idx) => {
                 let ti = self.active_tab.index();
                 let len = self.active_list_len();
-                if idx < len {
+                if idx < len && self.selected_idx[ti] != idx {
                     self.selected_idx[ti] = idx;
-                    self.request_preview_for_current(ctx, false);
+                    self.reset_live_preview();
                 }
             }
             PickerMsg::ListScroll(sc) => {
@@ -584,35 +771,35 @@ impl SharePickerState {
             }
             PickerMsg::RefreshPreview => {
                 self.refresh_hyprland_lists(ctx);
-                self.request_preview_for_current(ctx, true);
+                self.reset_live_preview();
+                self.stream_gen = self.stream_gen.wrapping_add(1);
             }
             PickerMsg::StartRegionSelect => {
                 self.selecting_region = true;
                 self.region_drag_start = None;
                 self.region_drag_cur = None;
+                self.reset_live_preview();
                 let target = ScreencopyTarget::Output(Output::Primary);
-                ctx.capture_screen(target, false, move |res| {
+                ctx.capture_screen(target, ScreencopyOptions::new(), move |res| {
                     PickerMsg::RegionSnapshotCaptured(res.map_err(|e| e.to_string()))
                 });
             }
             PickerMsg::ResetRegion => {
                 self.selected_region = None;
-                if let Some(old) = self.previews.remove("region:active") {
-                    unload_preview_content(old, ctx);
-                }
+                self.reset_live_preview();
             }
             PickerMsg::RegionSnapshotCaptured(Ok(frame)) => {
-                if let Ok(asset) = ctx.load_rgba_image(
-                    frame.width,
-                    frame.height,
-                    frame.stride as usize,
-                    true,
-                    &frame.rgba,
-                ) {
-                    if let Some(old) = self.region_bg_asset.replace(asset) {
-                        ctx.unload_image(old);
-                    }
-                    self.region_bg_frame = Some(frame);
+                if self.selecting_region
+                    && let Ok(asset) = ctx.load_raw_image(
+                        frame.width,
+                        frame.height,
+                        frame.stride as usize,
+                        frame.raw_pixel_format(),
+                        &frame.rgba,
+                    )
+                    && let Some(old) = self.region_bg_asset.replace(asset)
+                {
+                    ctx.unload_image(old);
                 }
             }
             PickerMsg::RegionSnapshotCaptured(Err(_)) => {
@@ -636,103 +823,65 @@ impl SharePickerState {
                 if ev.button == Some(MouseButton::Left)
                     && let Some((rx, ry, rw, rh)) = self.active_region_rect()
                 {
-                    let region = PickerRegion {
+                    self.selected_region = Some(PickerRegion {
                         output_name: self.region_output_name.clone(),
                         x: rx.round() as i32,
                         y: ry.round() as i32,
                         width: rw.round().max(1.0) as i32,
                         height: rh.round().max(1.0) as i32,
-                    };
-                    if let Some(frame) = self.region_bg_frame.as_ref()
-                        && let Some((rgba, cw, ch)) = crop_rgba_region(
-                            frame,
-                            self.viewport_w,
-                            self.viewport_h,
-                            rx,
-                            ry,
-                            rw,
-                            rh,
-                        )
-                        && let Ok(asset) =
-                            ctx.load_rgba_image(cw, ch, (cw as usize) * 4, true, &rgba)
-                    {
-                        self.store_preview(
-                            String::from("region:active"),
-                            PreviewContent::LiveImage {
-                                asset,
-                                width: cw,
-                                height: ch,
-                                source_label: "Preview",
-                            },
-                            ctx,
-                        );
-                    }
-                    self.selected_region = Some(region);
+                    });
+                    self.reset_live_preview();
                     self.cancel_region_selection(ctx);
                 }
             }
             PickerMsg::RegionCancel => self.cancel_region_selection(ctx),
             PickerMsg::ToplevelsUpdated(snap) => {
-                let first_arrival = self.toplevels.is_empty() && !snap.toplevels.is_empty();
                 self.toplevels = snap.toplevels;
-                if first_arrival
-                    && matches!(self.active_tab, PickerTab::Windows | PickerTab::Workspaces)
+                let current_key = self.active_stream_spec().map(|s| s.cache_key);
+                if self
+                    .live_preview
+                    .as_ref()
+                    .is_some_and(|f| current_key.as_deref() != Some(f.cache_key.as_str()))
                 {
-                    self.request_preview_for_current(ctx, true);
+                    self.live_preview = None;
+                }
+                if self
+                    .failed_stream_key
+                    .as_deref()
+                    .is_some_and(|k| current_key.as_deref() != Some(k))
+                {
+                    self.failed_stream_key = None;
                 }
             }
-            PickerMsg::PreviewCaptured {
-                seq,
+            PickerMsg::StreamEvent {
                 cache_key,
-                source_label,
-                workspace_schematic,
-                result,
+                generation,
+                event,
             } => {
-                if seq < self.preview_seq.saturating_sub(4) {
+                let Some(spec) = self.active_stream_spec() else {
+                    return;
+                };
+                if spec.cache_key != cache_key || spec.generation != generation {
                     return;
                 }
-                match result {
-                    Ok(frame) => {
-                        if let Ok(asset) = ctx.load_rgba_image(
-                            frame.width,
-                            frame.height,
-                            frame.stride as usize,
-                            true,
-                            &frame.rgba,
-                        ) {
-                            let content = if let Some(windows) = workspace_schematic {
-                                PreviewContent::WorkspaceSchematic {
-                                    windows,
-                                    lead_preview: Some(asset),
-                                }
-                            } else {
-                                PreviewContent::LiveImage {
-                                    asset,
-                                    width: frame.width,
-                                    height: frame.height,
-                                    source_label,
-                                }
-                            };
-                            self.store_preview(cache_key, content, ctx);
-                        }
-                    }
-                    Err(_) => {
-                        if let Some(windows) = workspace_schematic {
-                            self.store_preview(
+                match event {
+                    CaptureStreamEvent::Frame(frame) => {
+                        if let Some(asset) = frame.asset {
+                            self.failed_stream_key = None;
+                            self.live_preview = Some(LivePreviewFrame {
                                 cache_key,
-                                PreviewContent::WorkspaceSchematic {
-                                    windows,
-                                    lead_preview: None,
-                                },
-                                ctx,
-                            );
-                        } else if let Some(win_id) = cache_key.strip_prefix("win:")
-                            && let Some(win) = self.windows.iter().find(|w| w.id == win_id)
-                        {
-                            let fb = window_fallback_for(win);
-                            self.store_preview(cache_key, fb, ctx);
+                                asset,
+                                width: frame.meta.width,
+                                height: frame.meta.height,
+                                transport: frame.meta.transport,
+                            });
                         }
                     }
+                    CaptureStreamEvent::Stopped | CaptureStreamEvent::Error(_) => {
+                        self.live_preview = None;
+                        self.failed_stream_key = Some(cache_key);
+                    }
+                    _ => {}
                 }
             }
             PickerMsg::Hover(h) => self.hovered = h,
@@ -838,7 +987,6 @@ impl SharePickerState {
         self.selecting_region = false;
         self.region_drag_start = None;
         self.region_drag_cur = None;
-        self.region_bg_frame = None;
         if let Some(asset) = self.region_bg_asset.take() {
             ctx.unload_image(asset);
         }
@@ -851,117 +999,6 @@ impl SharePickerState {
             PickerTab::Windows => self.windows.len(),
             PickerTab::Workspaces => self.workspaces.len(),
             PickerTab::Region => usize::from(self.selected_region.is_some()),
-        }
-    }
-
-    fn store_preview<C: PickerEffects>(
-        &mut self,
-        key: String,
-        content: PreviewContent,
-        ctx: &mut C,
-    ) {
-        if let Some(old) = self.previews.insert(key, content) {
-            unload_preview_content(old, ctx);
-        }
-    }
-
-    pub fn request_preview_for_current<C: PickerEffects>(&mut self, ctx: &mut C, force: bool) {
-        let Some(cache_key) = self.current_cache_key() else {
-            return;
-        };
-        if !force && self.previews.contains_key(&cache_key) {
-            return;
-        }
-        self.preview_seq = self.preview_seq.wrapping_add(1);
-        let seq = self.preview_seq;
-
-        match self.active_tab {
-            PickerTab::Monitors => {
-                let Some(mon) = self.monitors.get(self.selected_idx[0]) else {
-                    return;
-                };
-                if !ctx.capabilities().has(Capability::Screencopy) {
-                    return;
-                }
-                let target = ScreencopyTarget::Output(Output::Named(mon.name.clone()));
-                let key_owned = cache_key;
-                ctx.capture_screen(target, false, move |result| PickerMsg::PreviewCaptured {
-                    seq,
-                    cache_key: key_owned,
-                    source_label: "Preview",
-                    workspace_schematic: None,
-                    result: result.map_err(|e| e.to_string()),
-                });
-            }
-            PickerTab::Windows => {
-                let Some(win) = self.windows.get(self.selected_idx[1]).cloned() else {
-                    return;
-                };
-                if ctx.capabilities().has(Capability::ToplevelScreencopy)
-                    && let Some(target) = match_window_to_toplevel(&win, &self.toplevels)
-                {
-                    let key_owned = cache_key;
-                    ctx.capture_screen(target, false, move |result| PickerMsg::PreviewCaptured {
-                        seq,
-                        cache_key: key_owned,
-                        source_label: "Preview",
-                        workspace_schematic: None,
-                        result: result.map_err(|e| e.to_string()),
-                    });
-                    return;
-                }
-                let fb = window_fallback_for(&win);
-                self.store_preview(cache_key, fb, ctx);
-            }
-            PickerTab::Workspaces => {
-                let Some(ws) = self.workspaces.get(self.selected_idx[2]).cloned() else {
-                    return;
-                };
-                if ws.active && ctx.capabilities().has(Capability::Screencopy) {
-                    let out = if ws.monitor.is_empty() {
-                        Output::Primary
-                    } else {
-                        Output::Named(ws.monitor)
-                    };
-                    let key_owned = cache_key;
-                    ctx.capture_screen(ScreencopyTarget::Output(out), false, move |result| {
-                        PickerMsg::PreviewCaptured {
-                            seq,
-                            cache_key: key_owned,
-                            source_label: "Preview",
-                            workspace_schematic: None,
-                            result: result.map_err(|e| e.to_string()),
-                        }
-                    });
-                    return;
-                }
-                let schematic = self.build_workspace_schematic(&ws);
-                if ctx.capabilities().has(Capability::ToplevelScreencopy)
-                    && let Some(lead_win) =
-                        self.windows.iter().find(|w| window_on_workspace(w, &ws))
-                    && let Some(target) = match_window_to_toplevel(lead_win, &self.toplevels)
-                {
-                    let key_owned = cache_key;
-                    let schem_clone = schematic;
-                    ctx.capture_screen(target, false, move |result| PickerMsg::PreviewCaptured {
-                        seq,
-                        cache_key: key_owned,
-                        source_label: "Preview",
-                        workspace_schematic: Some(schem_clone),
-                        result: result.map_err(|e| e.to_string()),
-                    });
-                    return;
-                }
-                self.store_preview(
-                    cache_key,
-                    PreviewContent::WorkspaceSchematic {
-                        windows: schematic,
-                        lead_preview: None,
-                    },
-                    ctx,
-                );
-            }
-            PickerTab::Region => {}
         }
     }
 
@@ -994,23 +1031,6 @@ impl SharePickerState {
 fn window_on_workspace(w: &PickerWindow, ws: &PickerWorkspace) -> bool {
     w.workspace_name.as_deref() == Some(ws.name.as_str())
         || (ws.hypr_id.is_some() && w.workspace_id == ws.hypr_id)
-}
-
-fn unload_preview_content<C: PickerEffects>(content: PreviewContent, ctx: &mut C) {
-    match content {
-        PreviewContent::LiveImage { asset, .. } => {
-            // Best-effort asset reclamation when replacing or discarding a preview.
-            let _ = ctx.unload_image(asset);
-        }
-        PreviewContent::WorkspaceSchematic {
-            lead_preview: Some(asset),
-            ..
-        } => {
-            // Best-effort asset reclamation for workspace lead preview.
-            let _ = ctx.unload_image(asset);
-        }
-        _ => {}
-    }
 }
 
 fn window_fallback_for(win: &PickerWindow) -> PreviewContent {

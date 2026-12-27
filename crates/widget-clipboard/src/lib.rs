@@ -819,12 +819,12 @@ mod tests {
         ) -> Result<ImageAsset> {
             Err(Self::err())
         }
-        fn load_rgba_image(
+        fn load_raw_image(
             &mut self,
             width: u32,
             height: u32,
             _rowstride: usize,
-            _has_alpha: bool,
+            _format: RawPixelFormat,
             _data: &[u8],
         ) -> Result<ImageAsset> {
             let id = AssetId::new(self.next_asset_id);

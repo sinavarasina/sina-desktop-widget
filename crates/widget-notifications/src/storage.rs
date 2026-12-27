@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use sina_core::fs_util::write_file_atomic;
 use sina_core::widget::RuntimeBridge;
 use waywi::dbus::NotificationImageData;
-use waywi::prelude::ImageAsset;
+use waywi::prelude::{ImageAsset, RawPixelFormat};
 
 pub const DEFAULT_MAX_RAM_NOTIFICATIONS: usize = 50;
 pub const MAX_DISK_NOTIFICATIONS: usize = 500;
@@ -204,10 +204,14 @@ pub(crate) fn load_cached_icon(path: &Path, bridge: &mut dyn RuntimeBridge) -> O
     }
     let w = u32::from_le_bytes(bytes[4..8].try_into().ok()?);
     let h = u32::from_le_bytes(bytes[8..12].try_into().ok()?);
-    let has_alpha = bytes[12] != 0;
+    let format = if bytes[12] != 0 {
+        RawPixelFormat::Rgba8Straight
+    } else {
+        RawPixelFormat::Rgb8
+    };
     let pixels = &bytes[13..];
     bridge
-        .load_rgba_image(w, h, (w as usize) * 4, has_alpha, pixels)
+        .load_raw_image(w, h, (w as usize) * format.bytes_per_pixel(), format, pixels)
         .ok()
 }
 

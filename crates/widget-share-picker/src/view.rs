@@ -645,14 +645,20 @@ fn build_preview_pane<M: Clone + 'static>(
             asset,
             width,
             height,
-            source_label,
-        } => (
-            image(asset)
-                .size((px(inner_w), px(inner_h)))
-                .fit(ImageFit::Contain)
-                .into(),
-            format!("{source_label} · {width}×{height}"),
-        ),
+            transport,
+        } => {
+            let label = match transport {
+                CaptureTransport::Dmabuf => format!("Live · DMA-BUF · {width}×{height}"),
+                _ => format!("Live · {width}×{height}"),
+            };
+            (
+                image(asset)
+                    .size((px(inner_w), px(inner_h)))
+                    .fit(ImageFit::Contain)
+                    .into(),
+                label,
+            )
+        }
         PreviewContent::WindowFallback {
             class,
             title,
@@ -701,17 +707,25 @@ fn build_preview_pane<M: Clone + 'static>(
         PreviewContent::WorkspaceSchematic {
             windows,
             lead_preview,
+            transport,
         } => {
             let count = windows.len();
-            let canvas_el: Element<M> = if let Some(asset) = lead_preview {
-                image(asset)
-                    .size((px(inner_w), px(inner_h)))
-                    .fit(ImageFit::Contain)
-                    .into()
+            let (canvas_el, meta): (Element<M>, String) = if let Some(asset) = lead_preview {
+                let tag = match transport {
+                    Some(CaptureTransport::Dmabuf) => format!("Live · DMA-BUF · {count} win"),
+                    _ => format!("Live · {count} win"),
+                };
+                (
+                    image(asset)
+                        .size((px(inner_w), px(inner_h)))
+                        .fit(ImageFit::Contain)
+                        .into(),
+                    tag,
+                )
             } else {
                 let win_rects = windows;
                 let pal = *p;
-                canvas(Size::new(px(inner_w), px(inner_h)), move |painter| {
+                let el: Element<M> = canvas(Size::new(px(inner_w), px(inner_h)), move |painter| {
                     let cpad = 12.0_f32;
                     let cw = (inner_w - cpad * 2.0).max(20.0);
                     let ch = (inner_h - cpad * 2.0).max(20.0);
@@ -735,9 +749,10 @@ fn build_preview_pane<M: Clone + 'static>(
                     }
                 })
                 .key("picker-ws-schematic")
-                .into()
+                .into();
+                (el, format!("Schematic · {count} win"))
             };
-            (canvas_el, format!("Preview · {count} win"))
+            (canvas_el, meta)
         }
         PreviewContent::RegionEmpty => (
             text("Select an area")

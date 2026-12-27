@@ -151,12 +151,10 @@ impl AudioSnapshotExt for AudioSnapshot {
         } else {
             &mut self.sinks
         };
-        if let Some(id) = default_id
-            && let Some(dev) = devices.iter_mut().find(|d| d.id == id)
-        {
-            return Some(dev);
-        }
-        devices.iter_mut().find(|d| d.is_default)
+        let idx = default_id
+            .and_then(|id| devices.iter().position(|d| d.id == id))
+            .or_else(|| devices.iter().position(|d| d.is_default))?;
+        devices.get_mut(idx)
     }
 
     fn target_balance(&self, is_source: bool) -> f32 {

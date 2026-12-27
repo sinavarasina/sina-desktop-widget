@@ -239,12 +239,12 @@ mod tests {
             ) -> waywi::prelude::Result<waywi::prelude::ImageAsset> {
                 Err(waywi::prelude::WaywiError::invalid_state("stub"))
             }
-            fn load_rgba_image(
+            fn load_raw_image(
                 &mut self,
                 _: u32,
                 _: u32,
                 _: usize,
-                _: bool,
+                _: waywi::prelude::RawPixelFormat,
                 _: &[u8],
             ) -> waywi::prelude::Result<waywi::prelude::ImageAsset> {
                 Err(waywi::prelude::WaywiError::invalid_state("stub"))

@@ -3,7 +3,7 @@
 use sina_core::palette::ColorPaletteId;
 use sina_shell::ShellMsg;
 
-use crate::support::{populate_sample_metrics, send_ipc, settle_ui_anims, synthetic_rt};
+use crate::support::{populate_sample_metrics, synthetic_rt};
 
 #[test]
 fn renders_24px_bar_with_non_empty_pixels_and_zero_steady_state_heap_fallbacks() {
@@ -33,6 +33,8 @@ fn renders_24px_bar_with_non_empty_pixels_and_zero_steady_state_heap_fallbacks()
 ))]
 #[test]
 fn startup_hydrate_loads_wallpaper_sprite_and_quick_menu_reclaims_pixels() {
+    use crate::support::{send_ipc, settle_ui_anims};
+
     let mut rt = synthetic_rt();
     assert!(!rt.state().startup_hydrated);
 

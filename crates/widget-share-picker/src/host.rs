@@ -106,6 +106,9 @@ impl SharePickerHost {
         if self.popup_anim.is_open() {
             self.popup_anim.set_open(false);
         }
+        if let Some(s) = self.session.as_mut() {
+            s.reset_live_preview();
+        }
     }
 
     /// Toggles showing/hiding the active Share Picker popup.
@@ -122,9 +125,11 @@ impl SharePickerHost {
         }
         let next = !self.popup_anim.is_open();
         self.popup_anim.set_open(next);
-        if next && let Some(s) = self.session.as_mut() {
-            s.refresh_hyprland_lists(ctx);
-            s.request_preview_for_current(ctx, false);
+        if let Some(s) = self.session.as_mut() {
+            s.reset_live_preview();
+            if next {
+                s.refresh_hyprland_lists(ctx);
+            }
         }
         next
     }

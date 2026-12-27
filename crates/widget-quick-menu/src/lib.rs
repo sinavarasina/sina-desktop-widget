@@ -1213,12 +1213,12 @@ mod tests {
         ) -> Result<ImageAsset> {
             Err(WaywiError::invalid_state("stub bridge"))
         }
-        fn load_rgba_image(
+        fn load_raw_image(
             &mut self,
             _width: u32,
             _height: u32,
             _rowstride: usize,
-            _has_alpha: bool,
+            _format: RawPixelFormat,
             _data: &[u8],
         ) -> Result<ImageAsset> {
             Err(WaywiError::invalid_state("stub bridge"))

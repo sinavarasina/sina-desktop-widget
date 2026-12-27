@@ -404,16 +404,16 @@ mod tests {
         ) -> Result<ImageAsset> {
             self.0.load_image_static_sized(bytes, min_svg_px)
         }
-        fn load_rgba_image(
+        fn load_raw_image(
             &mut self,
             width: u32,
             height: u32,
             rowstride: usize,
-            has_alpha: bool,
+            format: RawPixelFormat,
             data: &[u8],
         ) -> Result<ImageAsset> {
             self.0
-                .load_rgba_image(width, height, rowstride, has_alpha, data)
+                .load_raw_image(width, height, rowstride, format, data)
         }
         fn set_image_retention(&mut self, asset: ImageAsset, retention: AssetRetention) -> bool {
             self.0.set_image_retention(asset, retention)

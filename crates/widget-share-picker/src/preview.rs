@@ -1,8 +1,8 @@
 //! Pluggable preview layer for Share Picker supporting:
-//! - Native per-window live screencopy (`ScreencopyTarget::ToplevelIdentifier` / `Toplevel`)
-//! - Live output / region screencopy (`ScreencopyTarget::Output` / `Region`)
-//! - Workspace tiled-layout schematic + lead-window live thumbnail for off-screen workspaces
-//! - Graceful XDG icon + metadata fallback when compositor lacks `Capability::ToplevelScreencopy`
+//! - Persistent damage-tracked live capture streams (`Screencopy::stream`, zero-copy DMA-BUF or
+//!   reusable SHM ring) for outputs, per-window toplevels, active/off-screen workspaces, and regions
+//! - Workspace tiled-layout schematic + lead-window live stream for off-screen workspaces
+//! - Graceful metadata fallback when compositor lacks `Capability::ToplevelScreencopy`
 
 use waywi::prelude::*;
 
@@ -27,7 +27,7 @@ pub enum PreviewContent {
         asset: ImageAsset,
         width: u32,
         height: u32,
-        source_label: &'static str,
+        transport: CaptureTransport,
     },
     WindowFallback {
         class: String,
@@ -38,6 +38,7 @@ pub enum PreviewContent {
     WorkspaceSchematic {
         windows: Vec<SchematicWindow>,
         lead_preview: Option<ImageAsset>,
+        transport: Option<CaptureTransport>,
     },
     RegionEmpty,
 }
@@ -96,42 +97,6 @@ fn toplevel_target_for(info: &ForeignToplevelInfo) -> ScreencopyTarget {
     } else {
         ScreencopyTarget::Toplevel(info.id)
     }
-}
-
-/// Crops a rectangular sub-region (in logical output coordinates) from a captured RGBA8 frame.
-#[must_use]
-pub fn crop_rgba_region(
-    frame: &ScreencopyFrame,
-    logical_out_w: f32,
-    logical_out_h: f32,
-    rx: f32,
-    ry: f32,
-    rw: f32,
-    rh: f32,
-) -> Option<(Vec<u8>, u32, u32)> {
-    if frame.width == 0 || frame.height == 0 || logical_out_w <= 0.0 || logical_out_h <= 0.0 {
-        return None;
-    }
-    let sx = frame.width as f32 / logical_out_w;
-    let sy = frame.height as f32 / logical_out_h;
-    let px = ((rx * sx).round().max(0.0) as u32).min(frame.width.saturating_sub(1));
-    let py = ((ry * sy).round().max(0.0) as u32).min(frame.height.saturating_sub(1));
-    let pw = ((rw * sx).round().max(1.0) as u32).min(frame.width - px);
-    let ph = ((rh * sy).round().max(1.0) as u32).min(frame.height - py);
-    if pw == 0 || ph == 0 {
-        return None;
-    }
-    let mut out = vec![0u8; (pw as usize) * (ph as usize) * 4];
-    let src_stride = frame.stride as usize;
-    let dst_stride = (pw as usize) * 4;
-    for row in 0..ph as usize {
-        let src_off = (py as usize + row) * src_stride + (px as usize) * 4;
-        let dst_off = row * dst_stride;
-        if let Some(slice) = frame.rgba.get(src_off..src_off + dst_stride) {
-            out[dst_off..dst_off + dst_stride].copy_from_slice(slice);
-        }
-    }
-    Some((out, pw, ph))
 }
 
 #[cfg(test)]

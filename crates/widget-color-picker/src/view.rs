@@ -8,7 +8,7 @@ use sina_core::widget::HostEnv;
 use waywi::prelude::*;
 
 use crate::ColorPickerMsg;
-use crate::state::ColorPickerState;
+use crate::state::{ColorPickerState, straight_pixel_rgba};
 
 const LOUPE_GRID: i32 = 11;
 const LOUPE_HALF: i32 = LOUPE_GRID / 2;
@@ -154,7 +154,8 @@ fn build_loupe_canvas(
                 for dx in -LOUPE_HALF..=LOUPE_HALF {
                     let sx = (i64::from(cx) + i64::from(dx)).clamp(0, max_x) as u32;
                     let sy = (i64::from(cy) + i64::from(dy)).clamp(0, max_y) as u32;
-                    let [r, g, b, _] = frame.pixel_rgba(sx, sy).unwrap_or([30, 30, 46, 255]);
+                    let [r, g, b, _] =
+                        straight_pixel_rgba(&frame, sx, sy).unwrap_or([30, 30, 46, 255]);
                     let gx = ((dx + LOUPE_HALF) as f32) * LOUPE_CELL_PX;
                     let gy = ((dy + LOUPE_HALF) as f32) * LOUPE_CELL_PX;
                     p.fill_rect(

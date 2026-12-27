@@ -217,7 +217,7 @@ impl ColorPickerState {
         Some((px_x, px_y))
     }
 
-    /// Samples the RGBA8 color under the current cursor position.
+    /// Samples the straight RGBA8 color under the current cursor position.
     #[must_use]
     pub fn sampled_rgba(&self) -> [u8; 4] {
         let Some(frame) = self.frame.as_ref() else {
@@ -226,11 +226,31 @@ impl ColorPickerState {
         let Some((px_x, px_y)) = self.logical_to_pixel(self.cursor_pos.0, self.cursor_pos.1) else {
             return [30, 30, 46, 255];
         };
-        frame.pixel_rgba(px_x, px_y).unwrap_or([30, 30, 46, 255])
+        straight_pixel_rgba(frame, px_x, px_y).unwrap_or([30, 30, 46, 255])
     }
 
     #[must_use]
     pub fn formatted_current(&self) -> String {
         self.format.format_rgba(self.sampled_rgba())
     }
+}
+
+/// Reads pixel `(x, y)` from `frame` as straight (unpremultiplied) RGBA8.
+#[must_use]
+pub fn straight_pixel_rgba(frame: &ScreencopyFrame, x: u32, y: u32) -> Option<[u8; 4]> {
+    let mut px = frame.pixel_rgba(x, y)?;
+    if frame.alpha == CaptureAlpha::Premultiplied {
+        let a = px[3];
+        if a > 0 && a < 255 {
+            let aa = u16::from(a);
+            px[0] = ((u16::from(px[0]) * 255 + aa / 2) / aa).min(255) as u8;
+            px[1] = ((u16::from(px[1]) * 255 + aa / 2) / aa).min(255) as u8;
+            px[2] = ((u16::from(px[2]) * 255 + aa / 2) / aa).min(255) as u8;
+        } else if a == 0 {
+            px[0] = 0;
+            px[1] = 0;
+            px[2] = 0;
+        }
+    }
+    Some(px)
 }

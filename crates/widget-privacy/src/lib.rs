@@ -286,12 +286,12 @@ mod tests {
         ) -> Result<ImageAsset> {
             Err(unsupported())
         }
-        fn load_rgba_image(
+        fn load_raw_image(
             &mut self,
             _width: u32,
             _height: u32,
             _rowstride: usize,
-            _has_alpha: bool,
+            _format: RawPixelFormat,
             _data: &[u8],
         ) -> Result<ImageAsset> {
             Err(unsupported())

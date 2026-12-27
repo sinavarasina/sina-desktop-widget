@@ -109,6 +109,18 @@ impl Widget for SharePickerWidget {
     }
 
     fn subscriptions(&self, env: &HostEnv<'_>) -> Subscriptions<Self::Msg> {
+        let live_stream =
+            if env.startup_hydrated && self.host.is_popup_open() && !self.host.is_selecting_region()
+            {
+                self.host
+                    .session
+                    .as_ref()
+                    .and_then(SharePickerState::stream_subscription)
+                    .map(|sub| sub.map(SharePickerMsg::Picker))
+            } else {
+                None
+            };
+
         Subscriptions::new()
             .when(
                 env.startup_hydrated && self.host.is_active() && !self.host.is_selecting_region(),
@@ -125,6 +137,7 @@ impl Widget for SharePickerWidget {
                     SharePickerMsg::MarqueeTick,
                 ))
             })
+            .when_some(live_stream, |s, sub| s.with(sub))
     }
 
     fn surfaces(&self, env: &HostEnv<'_>) -> Surfaces<Self::Msg> {
@@ -174,6 +187,7 @@ impl Widget for SharePickerWidget {
                         | PickerMsg::Hover(_)
                         | PickerMsg::Leave(_)
                         | PickerMsg::ListScroll(_)
+                        | PickerMsg::StreamEvent { .. }
                 )
         )
     }
@@ -314,9 +328,16 @@ impl Application for SharePickerApp {
     }
 
     fn subscriptions(state: &Self::State) -> Subscriptions<Self::Message> {
-        Subscriptions::new().when(!state.picker.selecting_region, |s| {
-            s.with(ForeignToplevel::subscribe(PickerMsg::ToplevelsUpdated))
-        })
+        let live_stream = if !state.picker.selecting_region {
+            state.picker.stream_subscription()
+        } else {
+            None
+        };
+        Subscriptions::new()
+            .when(!state.picker.selecting_region, |s| {
+                s.with(ForeignToplevel::subscribe(PickerMsg::ToplevelsUpdated))
+            })
+            .when_some(live_stream, |s, sub| s.with(sub))
     }
 }
 
@@ -368,6 +389,10 @@ mod tests {
                 ColorPaletteId::CatppuccinMocha.palette(),
                 &fonts,
             )
+        }
+
+        fn subscriptions(state: &Self::State) -> Subscriptions<Self::Message> {
+            Subscriptions::new().when_some(state.stream_subscription(), |s, sub| s.with(sub))
         }
     }
 
@@ -423,5 +448,118 @@ mod tests {
 
         let emitted = out.lock().unwrap().clone();
         assert_eq!(emitted.as_deref(), Some("[SELECTION]r/workspace-id:102"));
+    }
+
+    #[test]
+    fn share_picker_live_stream_updates_in_place_refreshes_and_unsubscribes_for_region_drag() {
+        use super::preview::PreviewContent;
+
+        let out = Arc::new(Mutex::new(None));
+        TEST_OUT.with(|c| *c.borrow_mut() = Arc::clone(&out));
+
+        let mut caps = Capabilities::new();
+        caps.set(Capability::LayerShell, true);
+        caps.set(Capability::Screencopy, true);
+        caps.set(Capability::ToplevelScreencopy, true);
+        let outputs = vec![OutputInfo {
+            id: OutputId(1),
+            name: Some(String::from("DP-1")),
+            description: Some(String::from("Primary Monitor (DP-1)")),
+            make: String::new(),
+            model: String::new(),
+            logical_position: Point::ZERO,
+            logical_size: LogicalSize::new(LogicalPx(1920.0), LogicalPx(1080.0)),
+            physical_size_mm: (600, 340),
+            scale_factor: ScaleFactor::ONE,
+            refresh_mhz: 144_000,
+            transform: waywi::display::OutputTransform::Normal,
+        }];
+
+        let mut rt = HeadlessRuntime::<TestPickerApp>::new(caps, outputs).unwrap();
+        rt.step().unwrap();
+
+        let streams = rt.active_capture_streams();
+        assert_eq!(streams.len(), 1);
+        assert_eq!(
+            streams[0].1,
+            ScreencopyTarget::Output(Output::Named(String::from("DP-1")))
+        );
+
+        let stream_key = ("share-picker-live", String::from("mon:DP-1"), 0u64);
+        let pixels_1 = [40, 120, 220, 255].repeat(4 * 4);
+        let asset_1 = rt
+            .push_capture_stream_pixels(
+                stream_key.clone(),
+                4,
+                4,
+                RawPixelFormat::Rgba8Premultiplied,
+                &pixels_1,
+                Vec::new(),
+            )
+            .unwrap()
+            .expect("live frame asset created");
+        rt.step().unwrap();
+
+        match rt.state().current_preview() {
+            PreviewContent::LiveImage {
+                asset,
+                width,
+                height,
+                ..
+            } => {
+                assert_eq!(asset, asset_1);
+                assert_eq!((width, height), (4, 4));
+            }
+            other => panic!("expected LiveImage preview, got {other:?}"),
+        }
+
+        // Second frame updates the same dynamic ImageAsset handle in place.
+        let pixels_2 = [220, 80, 40, 255].repeat(4 * 4);
+        let asset_2 = rt
+            .push_capture_stream_pixels(
+                stream_key.clone(),
+                4,
+                4,
+                RawPixelFormat::Rgba8Premultiplied,
+                &pixels_2,
+                Vec::new(),
+            )
+            .unwrap()
+            .expect("live frame asset updated");
+        rt.step().unwrap();
+        assert_eq!(asset_1.id, asset_2.id);
+
+        // Refresh bumps generation and rejects stale events from generation 0.
+        rt.enqueue(PickerMsg::RefreshPreview);
+        rt.step().unwrap();
+        assert_eq!(rt.state().stream_gen, 1);
+        assert!(rt.state().live_preview.is_none());
+        rt.enqueue(PickerMsg::StreamEvent {
+            cache_key: String::from("mon:DP-1"),
+            generation: 0,
+            event: CaptureStreamEvent::Stopped,
+        });
+        rt.step().unwrap();
+        assert!(rt.state().failed_stream_key.is_none());
+
+        // Entering region selection captures the frozen drag background and immediately
+        // unsubscribes the live capture stream; cancelling restores the live stream.
+        rt.set_synthetic_screencopy(Some(ScreencopyFrame::from_rgba(
+            4,
+            4,
+            CaptureAlpha::Opaque,
+            [10, 20, 30, 255].repeat(4 * 4),
+        )));
+        rt.enqueue(PickerMsg::StartRegionSelect);
+        rt.step().unwrap();
+        assert!(rt.state().selecting_region);
+        assert!(rt.state().region_bg_asset.is_some());
+        assert!(rt.active_capture_streams().is_empty());
+
+        rt.enqueue(PickerMsg::RegionCancel);
+        rt.step().unwrap();
+        assert!(!rt.state().selecting_region);
+        assert!(rt.state().region_bg_asset.is_none());
+        assert_eq!(rt.active_capture_streams().len(), 1);
     }
 }

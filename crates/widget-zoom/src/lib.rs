@@ -280,11 +280,11 @@ impl ZoomWidget {
         }
         match frame.as_ref() {
             Ok(sc) => {
-                match ctx.bridge_mut().load_rgba_image(
+                match ctx.bridge_mut().load_raw_image(
                     sc.width,
                     sc.height,
                     sc.stride as usize,
-                    true,
+                    sc.raw_pixel_format(),
                     sc.as_rgba_bytes(),
                 ) {
                     Ok(asset) => {
@@ -811,7 +811,7 @@ impl Widget for ZoomWidget {
 fn dispatch_screencopy(seq: u64, ctx: &mut WidgetCtx<'_, ZoomMsg>) {
     ctx.capture_screen(
         ScreencopyTarget::Output(Output::Primary),
-        false,
+        ScreencopyOptions::new(),
         move |res| ZoomMsg::Captured {
             seq,
             frame: Arc::new(res.map_err(|e| e.to_string())),
