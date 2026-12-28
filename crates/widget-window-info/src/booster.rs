@@ -163,7 +163,7 @@ impl ForegroundBooster {
         if !info.unified_v2 {
             return Some(String::from("Boost: skipped (non-cgroupv2)"));
         }
-        if !info.cgroup_path.contains("/app.slice/") {
+        if !info.cgroup_segments().any(|seg| seg == "app.slice") {
             let unit = info.systemd_unit.as_deref().unwrap_or(&info.cgroup_path);
             return Some(format!("Boost: skipped ({unit})"));
         }
@@ -200,10 +200,10 @@ pub fn is_boostable_cgroup(info: &ProcessCgroupInfo) -> bool {
         return false;
     }
     let path = info.cgroup_path.trim();
-    if !path.starts_with('/') || path.split('/').any(|seg| seg == "..") {
+    if !path.starts_with('/') || info.cgroup_segments().any(|seg| seg == "..") {
         return false;
     }
-    if !path.contains("/app.slice/") {
+    if !info.cgroup_segments().any(|seg| seg == "app.slice") {
         return false;
     }
     info.systemd_unit

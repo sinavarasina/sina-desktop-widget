@@ -157,7 +157,7 @@ fn build_header(
         .align(Align::Center)
         .children(hero_parts.iter().map(|(val, col)| {
             text(val.clone())
-                .font(fonts.ui_semibold.clone())
+                .font(fonts.ui_semibold_tabular.clone())
                 .font_size(px(11.0))
                 .color(*col)
         }));
@@ -303,7 +303,7 @@ fn build_stat_card(
         )
         .child(
             text(item.value.clone())
-                .font(fonts.ui_semibold.clone())
+                .font(fonts.ui_semibold_tabular.clone())
                 .font_size(px(10.0))
                 .color(item.accent)
                 .ellipsis()
@@ -319,12 +319,11 @@ fn build_cpu_core_strip(palette: &ThemePalette, cores: &[f32], seq: u64) -> Elem
     let h = CORE_STRIP_H;
     let mantle = palette.mantle;
     let surface0 = palette.surface0;
-    let surface1 = palette.surface1;
     let red = palette.red;
     let peach = palette.peach;
     let accent = palette.accent;
 
-    canvas(Size::new(px(w), px(h)), move |p| {
+    let strip_canvas = canvas(Size::new(px(w), px(h)), move |p| {
         p.fill_rect(Bounds::new(px(0.0), px(0.0), px(w), px(h)), mantle);
         let pad_x = 6.0_f32;
         let pad_y = 4.0_f32;
@@ -354,16 +353,18 @@ fn build_cpu_core_strip(palette: &ThemePalette, cores: &[f32], seq: u64) -> Elem
                 col,
             );
         }
-
-        p.stroke_rect(
-            Bounds::new(px(0.5), px(0.5), px(w - 1.0), px(h - 1.0)),
-            px(1.0),
-            surface1,
-        );
     })
     .cache_key(("cpu-cores", palette.id.id_u8(), seq, cores.len()))
-    .key("telemetry-cpu-cores")
-    .into()
+    .key("telemetry-cpu-cores");
+
+    let radii = sina_core::palette::current_edge_radii();
+    stack()
+        .size((px(w), px(h)))
+        .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.panel))
+        .clip(radii.is_rounded())
+        .child(strip_canvas)
+        .into()
 }
 
 fn build_kind_content(

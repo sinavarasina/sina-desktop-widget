@@ -43,7 +43,7 @@ widget-desktop-sprite = { path = "crates/widget-desktop-sprite" }
 widget-quick-menu = { path = "crates/widget-quick-menu" }
 widget-idle = { path = "crates/widget-idle" }
 
-waywi = { version = "0.4.2", features = [
+waywi = { version = "0.4.3", features = [
     "renderer-gpu",
     "renderer-software",
     "text",

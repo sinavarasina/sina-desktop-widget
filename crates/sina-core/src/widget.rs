@@ -69,7 +69,7 @@ pub trait RuntimeBridge {
         _format: RawPixelFormat,
         _data: &[u8],
     ) -> Result<ImageAsset> {
-        Err(WaywiError::invalid_state(
+        Err(Error::invalid_state(
             "dynamic images unsupported on this bridge",
         ))
     }
@@ -82,7 +82,7 @@ pub trait RuntimeBridge {
         _format: RawPixelFormat,
         _data: &[u8],
     ) -> Result<ImageAsset> {
-        Err(WaywiError::invalid_state(
+        Err(Error::invalid_state(
             "dynamic images unsupported on this bridge",
         ))
     }
@@ -94,7 +94,7 @@ pub trait RuntimeBridge {
         _format: RawPixelFormat,
         _data: &[u8],
     ) -> Result<()> {
-        Err(WaywiError::invalid_state(
+        Err(Error::invalid_state(
             "dynamic images unsupported on this bridge",
         ))
     }
@@ -110,7 +110,7 @@ pub trait RuntimeBridge {
     fn set_backlight_percent(&mut self, device_name: &str, percent: f32) -> Result<()>;
     fn set_ddc_brightness(&mut self, _i2c_bus: u32, _percent: f32) {}
     fn set_output_power(&mut self, _output: Output, _mode: OutputPowerMode) -> Result<()> {
-        Err(WaywiError::unsupported_capability(Capability::OutputPower))
+        Err(Error::unsupported_capability(Capability::OutputPower))
     }
     fn set_clipboard_text(&mut self, text: &str) -> Result<()>;
     fn set_clipboard_secret_text(&mut self, text: &str) -> Result<()>;

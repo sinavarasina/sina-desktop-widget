@@ -127,15 +127,10 @@ fn build_control_box(
 
     let radii = sina_core::palette::current_edge_radii();
     let art_elem: Element<MprisMsg> = if let Some(img) = state.art_asset {
-        stack()
+        image(img)
             .size((px(ART_POPUP_SIZE), px(ART_POPUP_SIZE)))
+            .fit(ImageFit::Cover)
             .corner_radius(px(radii.panel))
-            .clip(true)
-            .child(
-                image(img)
-                    .size((px(ART_POPUP_SIZE), px(ART_POPUP_SIZE)))
-                    .fit(ImageFit::Cover),
-            )
             .into()
     } else {
         stack()
@@ -406,14 +401,14 @@ fn build_seek_box(state: &MprisState, pal: &ThemePalette, fonts: &ThemeFonts) ->
         .on_scroll(|sc| Some(MprisMsg::BarScroll(sc)))
         .child(
             text(format_mm_ss(pos_us))
-                .font(fonts.ui_semibold.clone())
+                .font(fonts.ui_semibold_tabular.clone())
                 .font_size(px(10.0))
                 .color(pal.subtext1),
         )
         .child(track)
         .child(
             text(format_mm_ss(len_us))
-                .font(fonts.ui_semibold.clone())
+                .font(fonts.ui_semibold_tabular.clone())
                 .font_size(px(10.0))
                 .color(pal.overlay0),
         )

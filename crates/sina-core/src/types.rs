@@ -201,6 +201,9 @@ pub struct ThemeFonts {
     pub ui: Font,
     pub ui_semibold: Font,
     pub ui_bold: Font,
+    pub ui_tabular: Font,
+    pub ui_semibold_tabular: Font,
+    pub ui_bold_tabular: Font,
     pub mono: Font,
     pub epoch: u64,
 }
@@ -222,13 +225,19 @@ impl ThemeFonts {
         let ui = Font::family(ui_family.clone());
         let ui_semibold = ui.clone().weight(FontWeight::SemiBold);
         let ui_bold = ui.clone().weight(FontWeight::Bold);
-        let mono = Font::family(mono_family.clone());
+        let ui_tabular = ui.clone().tabular_nums(true);
+        let ui_semibold_tabular = ui_semibold.clone().tabular_nums(true);
+        let ui_bold_tabular = ui_bold.clone().tabular_nums(true);
+        let mono = Font::family(mono_family.clone()).tabular_nums(true);
         Self {
             ui_family,
             mono_family,
             ui,
             ui_semibold,
             ui_bold,
+            ui_tabular,
+            ui_semibold_tabular,
+            ui_bold_tabular,
             mono,
             epoch: 0,
         }
@@ -243,8 +252,11 @@ impl ThemeFonts {
         let ui = Font::family(next_ui.clone());
         self.ui_semibold = ui.clone().weight(FontWeight::SemiBold);
         self.ui_bold = ui.clone().weight(FontWeight::Bold);
+        self.ui_tabular = ui.clone().tabular_nums(true);
+        self.ui_semibold_tabular = self.ui_semibold.clone().tabular_nums(true);
+        self.ui_bold_tabular = self.ui_bold.clone().tabular_nums(true);
         self.ui = ui;
-        self.mono = Font::family(next_mono.clone());
+        self.mono = Font::family(next_mono.clone()).tabular_nums(true);
         self.ui_family = next_ui;
         self.mono_family = next_mono;
         self.epoch = self.epoch.wrapping_add(1);

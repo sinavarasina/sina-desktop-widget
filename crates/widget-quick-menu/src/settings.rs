@@ -239,20 +239,13 @@ fn build_section_rail(
             .align(Align::Center)
             .justify(Justify::Center)
             .fill(bg)
-            .apply(|c| {
-                if radii.is_rounded() {
-                    c.border(px(1.0), if active { pal.accent } else { border })
-                        .corner_radius(px(radii.control))
-                } else {
-                    let tab_borders = if active {
-                        let side = Border::new(px(1.0), border);
-                        BorderSides::per_side(side, side, side, Border::new(px(2.0), pal.accent))
-                    } else {
-                        BorderSides::all(Border::new(px(1.0), border))
-                    };
-                    c.border_sides(tab_borders)
-                }
+            .border_sides(if active {
+                let side = Border::new(px(1.0), border);
+                BorderSides::per_side(side, side, side, Border::new(px(2.0), pal.accent))
+            } else {
+                BorderSides::all(Border::new(px(1.0), border))
             })
+            .corner_radius(px(radii.control))
             .cursor(CursorShape::Pointer)
             .on_hover(QuickMenuMsg::Hover(QuickMenuHover::SettingsTab(idx)))
             .on_leave(QuickMenuMsg::Leave(QuickMenuHover::SettingsTab(idx)))

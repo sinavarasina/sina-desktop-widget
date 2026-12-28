@@ -730,19 +730,13 @@ fn build_ap_active_card(
         .key("wifi-ap-active-card")
         .size((Length::Fill, px(42.0)))
         .fill(palette.mantle)
-        .apply(|r| {
-            if radii.is_rounded() {
-                r.border(px(1.0), palette.peach)
-                    .corner_radius(px(radii.control))
-            } else {
-                r.border_sides(BorderSides::per_side(
-                    Border::new(px(1.0), palette.surface1),
-                    Border::new(px(1.0), palette.surface1),
-                    Border::new(px(1.0), palette.surface1),
-                    Border::new(px(2.0), palette.peach),
-                ))
-            }
-        })
+        .border_sides(BorderSides::per_side(
+            Border::new(px(1.0), palette.surface1),
+            Border::new(px(1.0), palette.surface1),
+            Border::new(px(1.0), palette.surface1),
+            Border::new(px(2.0), palette.peach),
+        ))
+        .corner_radius(px(radii.control))
         .padding((px(0.0), px(10.0)))
         .gap(px(8.0))
         .align(Align::Center)

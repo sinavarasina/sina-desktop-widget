@@ -391,7 +391,7 @@ mod tests {
     use sina_core::types::ThemeFonts;
     use waywi::app::HeadlessRuntime;
     use waywi::capabilities::{Capabilities, Capability};
-    use waywi::geometry::{LogicalPx, LogicalSize, Point, ScaleFactor};
+    use waywi::geometry::{LogicalSize, Point, ScaleFactor};
     use waywi::prelude::*;
 
     use super::state::{PickerMsg, PickerTab, SharePickerState};
@@ -459,7 +459,7 @@ mod tests {
             make: String::new(),
             model: String::new(),
             logical_position: Point::ZERO,
-            logical_size: LogicalSize::new(LogicalPx(1920.0), LogicalPx(1080.0)),
+            logical_size: LogicalSize::new(px(1920.0), px(1080.0)),
             physical_size_mm: (600, 340),
             scale_factor: ScaleFactor::ONE,
             refresh_mhz: 144_000,
@@ -510,7 +510,7 @@ mod tests {
             make: String::new(),
             model: String::new(),
             logical_position: Point::ZERO,
-            logical_size: LogicalSize::new(LogicalPx(1920.0), LogicalPx(1080.0)),
+            logical_size: LogicalSize::new(px(1920.0), px(1080.0)),
             physical_size_mm: (600, 340),
             scale_factor: ScaleFactor::ONE,
             refresh_mhz: 144_000,
@@ -625,7 +625,7 @@ mod tests {
             make: String::new(),
             model: String::new(),
             logical_position: Point::ZERO,
-            logical_size: LogicalSize::new(LogicalPx(1920.0), LogicalPx(1080.0)),
+            logical_size: LogicalSize::new(px(1920.0), px(1080.0)),
             physical_size_mm: (600, 340),
             scale_factor: ScaleFactor::ONE,
             refresh_mhz: 144_000,

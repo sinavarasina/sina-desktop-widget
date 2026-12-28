@@ -274,19 +274,26 @@ fn build_single_month_widget(
                     calendar_cell(
                         22.0,
                         label,
-                        fonts.ui_bold.clone(),
+                        fonts.ui_bold_tabular.clone(),
                         10.0,
                         palette.crust,
                         Some(palette.red),
                     )
                 } else {
-                    calendar_cell(22.0, label, fonts.ui.clone(), 10.0, palette.text, None)
+                    calendar_cell(
+                        22.0,
+                        label,
+                        fonts.ui_tabular.clone(),
+                        10.0,
+                        palette.text,
+                        None,
+                    )
                 }
             })
             .chain(std::iter::once(calendar_cell(
                 26.0,
                 format!("W{:02}", week_row.iso_week),
-                fonts.ui.clone(),
+                fonts.ui_tabular.clone(),
                 9.0,
                 palette.overlay0,
                 None,

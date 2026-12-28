@@ -362,27 +362,13 @@ fn build_tile(
         .key(("qs-tile", idx))
         .size((px(TILE_W), px(TILE_H)))
         .fill(bg)
-        .apply(|r| {
-            if radii.is_rounded() {
-                r.border(
-                    px(1.0),
-                    if active || hovered {
-                        border_col
-                    } else {
-                        pal.surface0
-                    },
-                )
-                .corner_radius(px(radii.control))
-                .clip(true)
-            } else {
-                r.border_sides(BorderSides::per_side(
-                    Border::new(px(1.0), border_col),
-                    Border::new(px(1.0), border_col),
-                    Border::new(px(1.0), border_col),
-                    Border::new(px(2.0), left_bar),
-                ))
-            }
-        })
+        .border_sides(BorderSides::per_side(
+            Border::new(px(1.0), border_col),
+            Border::new(px(1.0), border_col),
+            Border::new(px(1.0), border_col),
+            Border::new(px(2.0), left_bar),
+        ))
+        .corner_radius(px(radii.control))
         .padding((px(0.0), px(7.0)))
         .gap(px(7.0))
         .align(Align::Center)

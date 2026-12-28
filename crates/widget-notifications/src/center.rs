@@ -4,7 +4,7 @@ use sina_core::widget::HostEnv;
 use sina_ui::theme::{BAR_HEIGHT, NOTIF_CENTER_TOP_MARGIN, NOTIF_CENTER_WIDTH};
 use waywi::prelude::*;
 
-use crate::center_card::{build_notification_card, card_height};
+use crate::center_card::{BASE_CARD_HEIGHT, build_notification_card, card_height};
 use crate::center_header::{HEADER_HEIGHT, build_header};
 use crate::store::{NotificationItem, NotificationStore};
 use crate::{NotifCenterHover, NotificationsMsg};
@@ -18,6 +18,16 @@ fn max_list_body_height(screen_height: f32) -> f32 {
     (max_total_height - HEADER_HEIGHT - 8.0).max(120.0)
 }
 
+#[must_use]
+fn build_virtual_list(items: &[NotificationItem]) -> VirtualListState {
+    let last = items.len().saturating_sub(1);
+    let extents = items.iter().enumerate().map(|(idx, item)| {
+        let gap = if idx < last { CARD_GAP } else { 0.0 };
+        px(card_height(item) + gap)
+    });
+    VirtualListState::from_extents(extents, px(BASE_CARD_HEIGHT + CARD_GAP))
+}
+
 /// Highest valid `scroll_index`: the start of the last window of variable-height cards that
 /// fits in `screen_height` without leaving empty space at the bottom.
 #[must_use]
@@ -25,19 +35,22 @@ pub fn max_notif_scroll_index(items: &[NotificationItem], screen_height: f32) ->
     if items.is_empty() {
         return 0;
     }
+    let list = build_virtual_list(items);
     let avail = (max_list_body_height(screen_height) - LIST_PAD_Y - 2.0).max(1.0);
-    let mut used = 0.0_f32;
-    let mut start = items.len();
-    for (idx, item) in items.iter().enumerate().rev() {
-        let h = card_height(item);
-        let extra = if idx + 1 < items.len() { CARD_GAP } else { 0.0 };
-        if idx < items.len() - 1 && used + h + extra > avail {
-            break;
-        }
-        used += h + extra;
-        start = idx;
+    let total = list.total_extent().get();
+    if total <= avail {
+        return 0;
     }
-    start
+    let target_offset = (total - avail).max(0.0);
+    let idx = list.index_at_offset(px(target_offset)).unwrap_or(0);
+    let Some(start_off) = list.item_offset(idx).map(LogicalPx::get) else {
+        return idx;
+    };
+    if total - start_off > avail + 0.01 && idx + 1 < items.len() {
+        idx + 1
+    } else {
+        idx
+    }
 }
 
 fn collect_visible_cards(
@@ -48,19 +61,27 @@ fn collect_visible_cards(
     if items.is_empty() || start >= items.len() {
         return (&[], 60.0);
     }
+    let list = build_virtual_list(items);
     let max_body = max_list_body_height(screen_height);
     let avail = (max_body - LIST_PAD_Y - 2.0).max(1.0);
-    let mut used = 0.0_f32;
-    let mut end = start;
-    for (offset, item) in items[start..].iter().enumerate() {
-        let h = card_height(item);
-        let gap = if offset > 0 { CARD_GAP } else { 0.0 };
-        if offset > 0 && used + gap + h > avail {
+    let start_off = list.item_offset(start).unwrap_or(LogicalPx::ZERO);
+    let mut scroll = ScrollState::new(px(avail), list.total_extent());
+    scroll.set_offset(start_off);
+    let range = list.visible_range(&scroll, 0);
+    let mut end = range.end.max(start + 1).min(items.len());
+    // Trim any partially clipped trailing card when more than one card is shown so cards never cut off.
+    while end > start + 1 {
+        let end_off = list.item_offset(end).map(LogicalPx::get).unwrap_or(0.0);
+        let trailing_gap = if end < items.len() { CARD_GAP } else { 0.0 };
+        let used = (end_off - start_off.get() - trailing_gap).max(0.0);
+        if used <= avail + 0.01 {
             break;
         }
-        used += gap + h;
-        end = start + offset + 1;
+        end -= 1;
     }
+    let end_off = list.item_offset(end).map(LogicalPx::get).unwrap_or(0.0);
+    let trailing_gap = if end < items.len() { CARD_GAP } else { 0.0 };
+    let used = (end_off - start_off.get() - trailing_gap).max(0.0);
     let body_height = (used + LIST_PAD_Y + 2.0).min(max_body);
     (&items[start..end], body_height)
 }

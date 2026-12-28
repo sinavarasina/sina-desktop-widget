@@ -111,7 +111,7 @@ pub(crate) fn build_clock(widget: &ClockWidget, env: &HostEnv<'_>) -> Element<Cl
         .on_scroll(|sc| Some(ClockMsg::ClockScroll(sc)))
         .child(
             text(clock_label)
-                .font(env.fonts.ui_bold.clone())
+                .font(env.fonts.ui_bold_tabular.clone())
                 .font_size(px(12.0))
                 .line_height(1.15)
                 .color(env.palette.text),

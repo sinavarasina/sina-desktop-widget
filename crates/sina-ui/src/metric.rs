@@ -94,7 +94,7 @@ fn metric_row<M: 'static>(
     );
 
     let value_el = text(line.text)
-        .font(fonts.ui_semibold.clone())
+        .font(fonts.ui_semibold_tabular.clone())
         .font_size(px(8.0))
         .line_height(1.1)
         .color(fg);

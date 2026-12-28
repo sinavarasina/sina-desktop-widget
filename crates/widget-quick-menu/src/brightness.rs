@@ -204,40 +204,40 @@ mod tests {
                 &mut self,
                 _: &std::path::Path,
             ) -> waywi::prelude::Result<waywi::prelude::ImageAsset> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn load_image_sized(
                 &mut self,
                 _: &std::path::Path,
                 _: u32,
             ) -> waywi::prelude::Result<waywi::prelude::ImageAsset> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn load_image_bytes(
                 &mut self,
                 _: &[u8],
             ) -> waywi::prelude::Result<waywi::prelude::ImageAsset> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn load_image_bytes_sized(
                 &mut self,
                 _: &[u8],
                 _: u32,
             ) -> waywi::prelude::Result<waywi::prelude::ImageAsset> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn load_image_static(
                 &mut self,
                 _: &'static [u8],
             ) -> waywi::prelude::Result<waywi::prelude::ImageAsset> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn load_image_static_sized(
                 &mut self,
                 _: &'static [u8],
                 _: u32,
             ) -> waywi::prelude::Result<waywi::prelude::ImageAsset> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn load_raw_image(
                 &mut self,
@@ -247,7 +247,7 @@ mod tests {
                 _: waywi::prelude::RawPixelFormat,
                 _: &[u8],
             ) -> waywi::prelude::Result<waywi::prelude::ImageAsset> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn set_image_retention(
                 &mut self,
@@ -263,18 +263,18 @@ mod tests {
                 false
             }
             fn audio(&self) -> waywi::prelude::Result<&waywi::audio::AudioClient> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn player(&self) -> waywi::prelude::Result<&waywi::audio::AudioPlayer> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn hyprland(
                 &self,
             ) -> waywi::prelude::Result<&waywi::compositor::hyprland::HyprlandClient> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn dbus(&self) -> waywi::prelude::Result<&waywi::dbus::DbusClient> {
-                Err(waywi::prelude::WaywiError::invalid_state("stub"))
+                Err(waywi::prelude::Error::invalid_state("stub"))
             }
             fn set_backlight_percent(&mut self, dev: &str, pct: f32) -> waywi::prelude::Result<()> {
                 self.backlight_calls.push((dev.to_owned(), pct));

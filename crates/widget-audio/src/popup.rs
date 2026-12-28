@@ -277,7 +277,7 @@ fn build_master_card(
                     } else {
                         format!("{pct}%")
                     })
-                    .font(fonts.ui_semibold.clone())
+                    .font(fonts.ui_semibold_tabular.clone())
                     .font_size(px(10.0))
                     .color(palette.subtext1),
                 ),
@@ -792,7 +792,7 @@ fn build_app_row(
             } else {
                 format!("{vol_pct}%")
             })
-            .font(fonts.ui_semibold.clone())
+            .font(fonts.ui_semibold_tabular.clone())
             .font_size(px(9.5))
             .color(if r.muted {
                 palette.overlay0
@@ -927,20 +927,17 @@ fn build_stream_route_picker(
                 .key(("mixer-stream-route-opt", r.id, dev.id))
                 .size((Length::Fill, px(ROUTE_OPT_HEIGHT)))
                 .fill(bg)
-                .apply(|el| {
-                    if radii.is_rounded() {
-                        el.border(px(1.0), border).corner_radius(px(radii.control))
-                    } else if active {
-                        el.border_sides(BorderSides::per_side(
-                            Border::new(px(1.0), palette.accent),
-                            Border::new(px(1.0), palette.accent),
-                            Border::new(px(1.0), palette.accent),
-                            Border::new(px(2.0), palette.accent),
-                        ))
-                    } else {
-                        el.border_sides(BorderSides::all(Border::new(px(1.0), border)))
-                    }
+                .border_sides(if active {
+                    BorderSides::per_side(
+                        Border::new(px(1.0), palette.accent),
+                        Border::new(px(1.0), palette.accent),
+                        Border::new(px(1.0), palette.accent),
+                        Border::new(px(2.0), palette.accent),
+                    )
+                } else {
+                    BorderSides::all(Border::new(px(1.0), border))
                 })
+                .corner_radius(px(radii.control))
                 .padding((px(0.0), px(7.0)))
                 .gap(px(6.0))
                 .align(Align::Center)

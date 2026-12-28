@@ -2,7 +2,7 @@
 
 A modular, native Wayland desktop shell, top bar, popup suite, and overlay toolkit built in Rust with [`waywi`](https://crates.io/crates/waywi).
 
-Organized as a **30-crate Cargo workspace** where every widget is an independent crate registered declaratively into the main MVU shell (`sina-shell`).
+Organized as a **31-crate Cargo workspace** where every widget is an independent crate registered declaratively into the main MVU shell (`sina-shell`).
 
 ## Highlights
 
@@ -25,7 +25,7 @@ Organized as a **30-crate Cargo workspace** where every widget is an independent
   - **Force-Kill**: native Hyprland `SIGKILL (-9)` confirmation strip for the active window.
   - **Screen Tools**: Screenshot (`area`, `window`, `full`), Screen Annotation (mouse/tablet), Magnifier / Hyprland live zoom, Pixel Color Picker, and Hyprland XDPH Share Picker (`--share-picker`).
 - **Optional Embedded Assets & Desktop Surfaces**
-  - Default build includes all 26 widgets plus embedded logo, embedded wallpaper, and the desktop sprite.
+  - Default build includes all 28 widgets plus embedded logo, embedded wallpaper, and the desktop sprite.
   - Slim build (`--no-default-features --features core-widgets`) compiles all core widgets with **zero embedded logo/wallpaper/desktop-sprite assets** so you can supply your own `[bar] logo_path` and `[wallpaper] path`.
 
 ## CLI & IPC
@@ -58,7 +58,7 @@ See [`docs/configuration.md`](docs/configuration.md) for the complete reference.
 ## Build & Feature Profiles
 
 ```bash
-# Default full build (all 27 widgets + embedded logo/wallpaper + desktop sprite)
+# Default full build (all 28 widgets + embedded logo/wallpaper + desktop sprite)
 cargo build --release
 
 # Slim build (all core widgets, zero embedded logo/wallpaper/desktop-sprite)
@@ -78,19 +78,19 @@ crates/
 ├── sina-core/              # Shared config (TomlDoc), 8 ColorPalettes, Widget trait, anim, sounds, secrets
 ├── sina-ui/                # Reusable theme tokens, Powerline separators, popup shell, reel, tooltip
 ├── sina-shell/             # Main MVU glue binary (`sina-desktop-widget`) + register_widgets! macro
-└── widget-*/               # 27 self-contained widget crates (owning their state, views, config, & assets)
+└── widget-*/               # 28 self-contained widget crates (owning their state, views, config, & assets)
     ├── widget-workspaces   ├── widget-sysinfo        ├── widget-window-info   ├── widget-notifications
     ├── widget-privacy      ├── widget-visualizer     ├── widget-mpris         ├── widget-clipboard
     ├── widget-tray         ├── widget-audio          ├── widget-telemetry     ├── widget-battery
     ├── widget-wifi         ├── widget-bluetooth      ├── widget-disk          ├── widget-clock
     ├── widget-drun         ├── widget-annotate       ├── widget-zoom          ├── widget-color-picker
     ├── widget-screenshot   ├── widget-polkit         ├── widget-force-kill    ├── widget-share-picker
-    ├── widget-wallpaper    ├── widget-desktop-sprite └── widget-quick-menu
+    ├── widget-wallpaper    ├── widget-desktop-sprite ├── widget-quick-menu    └── widget-idle
 ```
 
 ## Requirements
 
-- Rust toolchain (edition 2024, MSRV 1.88)
+- Rust toolchain (edition 2024, MSRV 1.89)
 - Wayland compositor with `wlr-layer-shell` (Hyprland IPC supported)
 - Optional system services per enabled widget: PipeWire, D-Bus, `iwd` / NetworkManager, BlueZ, UDisks2, Polkit (`pkcheck`)
 - Default fonts: `MesloLGS Nerd Font` and `BlexMono Nerd Font` (configurable via `[bar] font_ui` / `font_mono`)

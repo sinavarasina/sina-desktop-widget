@@ -104,7 +104,7 @@ pub(crate) fn build_screenshot_surface(
                         .key("screenshot-sel-outline")
                         .position(Position::absolute(px(rx), px(ry)))
                         .size((px(rw), px(rh)))
-                        .border(px(1.5), accent)
+                        .outline(Outline::new(px(1.5), accent))
                         .input_enabled(false),
                 )
             }

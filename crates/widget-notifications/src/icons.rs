@@ -117,12 +117,11 @@ pub(crate) fn build_notif_icon<M: 'static>(
     fonts: &ThemeFonts,
 ) -> Element<M> {
     if let Some(img) = asset {
-        // `ImageFit::Cover` scales non-square icons beyond `size` on the longer axis; clip to
-        // the exact square slot so wide/tall notification thumbnails never overflow siblings.
-        stack()
+        let radii = sina_core::palette::current_edge_radii();
+        image(img)
             .size((px(size), px(size)))
-            .clip(true)
-            .child(image(img).size(Size::fill()).fit(ImageFit::Cover))
+            .fit(ImageFit::Cover)
+            .corner_radius(px(radii.chip))
             .into()
     } else {
         let glyph_px = (size * 0.65).max(12.0);

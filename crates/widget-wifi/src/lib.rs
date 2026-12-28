@@ -126,7 +126,7 @@ impl WifiWidget {
 
     pub(crate) fn default_hotspot_ssid(&mut self) -> String {
         if self.hostname.is_none() {
-            self.hostname = std::fs::read_to_string("/proc/sys/kernel/hostname")
+            self.hostname = waywi::system::os::read_hostname()
                 .ok()
                 .map(|s| s.trim().to_owned())
                 .filter(|s| !s.is_empty());
@@ -618,26 +618,26 @@ mod tests {
         fn focus(&mut self, _surface: SurfaceKey, _element: ElementKey) {}
         fn blur(&mut self, _surface: SurfaceKey) {}
         fn load_image(&mut self, _path: &std::path::Path) -> Result<ImageAsset> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn load_image_sized(&mut self, _path: &std::path::Path, _min: u32) -> Result<ImageAsset> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn load_image_bytes(&mut self, _bytes: &[u8]) -> Result<ImageAsset> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn load_image_bytes_sized(&mut self, _bytes: &[u8], _min: u32) -> Result<ImageAsset> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn load_image_static(&mut self, _bytes: &'static [u8]) -> Result<ImageAsset> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn load_image_static_sized(
             &mut self,
             _bytes: &'static [u8],
             _min: u32,
         ) -> Result<ImageAsset> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn load_raw_image(
             &mut self,
@@ -647,7 +647,7 @@ mod tests {
             _fmt: RawPixelFormat,
             _data: &[u8],
         ) -> Result<ImageAsset> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn set_image_retention(&mut self, _asset: ImageAsset, _ret: AssetRetention) -> bool {
             false
@@ -659,16 +659,16 @@ mod tests {
             false
         }
         fn audio(&self) -> Result<&waywi::audio::AudioClient> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn player(&self) -> Result<&waywi::audio::AudioPlayer> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn hyprland(&self) -> Result<&waywi::compositor::hyprland::HyprlandClient> {
-            Err(WaywiError::invalid_state("stub bridge"))
+            Err(Error::invalid_state("stub bridge"))
         }
         fn dbus(&self) -> Result<&waywi::dbus::DbusClient> {
-            Err(WaywiError::invalid_state("no dbus in unit test"))
+            Err(Error::invalid_state("no dbus in unit test"))
         }
         fn set_backlight_percent(&mut self, _dev: &str, _pct: f32) -> Result<()> {
             Ok(())

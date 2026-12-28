@@ -1325,13 +1325,11 @@ impl Application for SinaDesktopWidget {
 
         let mut surfaces = Surfaces::new();
         state.widgets.collect_surfaces(&env, &mut surfaces);
-        surfaces.push(Surface::memo("bar", &bar_memo_dep, |_| {
-            build_main_panel(state, &env)
-        }));
-        if let Some(tip) = build_bar_tooltip(state, &env) {
-            surfaces.push(tip);
-        }
         surfaces
+            .surface(Surface::memo("bar", &bar_memo_dep, |_| {
+                build_main_panel(state, &env)
+            }))
+            .maybe_surface(build_bar_tooltip(state, &env))
     }
 
     fn subscriptions(state: &Self::State) -> Subscriptions<Self::Message> {

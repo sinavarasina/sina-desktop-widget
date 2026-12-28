@@ -313,7 +313,7 @@ fn build_header(
                 )
                 .child(
                     text(spec.summary)
-                        .font(fonts.ui_semibold.clone())
+                        .font(fonts.ui_semibold_tabular.clone())
                         .font_size(px(11.0))
                         .color(spec.accent),
                 ),
@@ -346,7 +346,7 @@ fn stat_card(
         )
         .child(
             text(value.to_owned())
-                .font(fonts.ui_semibold.clone())
+                .font(fonts.ui_semibold_tabular.clone())
                 .font_size(px(10.0))
                 .color(value_color)
                 .ellipsis()
@@ -389,7 +389,7 @@ fn build_multi_battery_strip(
                 .child(container().flex(1.0))
                 .child(
                     text(format!("{pct} · {w} · {}", status_label(bat.status)))
-                        .font(fonts.ui_semibold.clone())
+                        .font(fonts.ui_semibold_tabular.clone())
                         .font_size(px(9.0))
                         .color(palette.text),
                 ),

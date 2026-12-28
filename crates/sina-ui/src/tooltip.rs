@@ -35,31 +35,16 @@ pub fn build_tooltip_surface<M: 'static>(
                 })
         }));
 
-    let card: Element<M> = if radii.is_rounded() {
-        row()
-            .size(Size::auto())
-            .fill(palette.crust)
-            .border(px(1.0), palette.surface1)
-            .corner_radius(px(radii.tooltip))
-            .clip(true)
-            .child(
-                container()
-                    .size((px(2.0), Length::Fill))
-                    .fill(palette.accent),
-            )
-            .child(lines_col)
-            .into()
-    } else {
-        lines_col
-            .fill(palette.crust)
-            .border_sides(BorderSides::per_side(
-                Border::new(px(1.0), palette.surface1),
-                Border::new(px(1.0), palette.surface1),
-                Border::new(px(1.0), palette.surface1),
-                Border::new(px(2.0), palette.accent),
-            ))
-            .into()
-    };
+    let card: Element<M> = lines_col
+        .fill(palette.crust)
+        .border_sides(BorderSides::per_side(
+            Border::new(px(1.0), palette.surface1),
+            Border::new(px(1.0), palette.surface1),
+            Border::new(px(1.0), palette.surface1),
+            Border::new(px(2.0), palette.accent),
+        ))
+        .corner_radius(px(radii.tooltip))
+        .into();
 
     LayerSurface::floating("bar-tooltip", Output::Primary)
         .layer(Layer::Overlay)

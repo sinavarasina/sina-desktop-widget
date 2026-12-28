@@ -452,20 +452,17 @@ fn build_select_row(
         .key(spec.key)
         .size((px(CONTENT_W), px(ITEM_H)))
         .fill(bg)
-        .apply(|el| {
-            if radii.is_rounded() {
-                el.border(px(1.0), border).corner_radius(px(radii.control))
-            } else if spec.active {
-                el.border_sides(BorderSides::per_side(
-                    Border::new(px(1.0), palette.accent),
-                    Border::new(px(1.0), palette.accent),
-                    Border::new(px(1.0), palette.accent),
-                    Border::new(px(2.0), palette.accent),
-                ))
-            } else {
-                el.border_sides(BorderSides::all(Border::new(px(1.0), border)))
-            }
+        .border_sides(if spec.active {
+            BorderSides::per_side(
+                Border::new(px(1.0), palette.accent),
+                Border::new(px(1.0), palette.accent),
+                Border::new(px(1.0), palette.accent),
+                Border::new(px(2.0), palette.accent),
+            )
+        } else {
+            BorderSides::all(Border::new(px(1.0), border))
         })
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(AudioMsg::PopupHover(spec.target))
         .on_leave(AudioMsg::PopupLeave(spec.target))

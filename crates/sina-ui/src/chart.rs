@@ -1,4 +1,4 @@
-//! Reusable theme-aware sharp `0px` vector line/area chart primitive built on `waywi::Canvas`.
+//! Reusable theme-aware vector line/area chart primitive built on `waywi::Canvas`.
 
 use std::hash::Hash;
 
@@ -32,7 +32,7 @@ pub struct ChartSpec<'a, K> {
     pub series: &'a [ChartSeries<'a>],
 }
 
-/// Renders a sharp `0px` vector line + vertical-gradient area chart with gridlines,
+/// Renders a theme-aware vector line + vertical-gradient area chart with gridlines,
 /// Y-axis labels, bottom-right span label, latest-sample dot, and top-right legend.
 pub fn build_line_chart<M: 'static, K: Hash + 'static>(
     palette: &ThemePalette,
@@ -134,12 +134,6 @@ pub fn build_line_chart<M: 'static, K: Hash + 'static>(
                 *color,
             );
         }
-
-        p.stroke_rect(
-            Bounds::new(px(0.5), px(0.5), px(w - 1.0), px(h - 1.0)),
-            px(1.0),
-            surface1,
-        );
     })
     .cache_key((spec.canvas_key, palette.id.id_u8(), spec.cache_key))
     .key(spec.canvas_key);
@@ -168,33 +162,34 @@ pub fn build_line_chart<M: 'static, K: Hash + 'static>(
     stack()
         .key(spec.box_key)
         .size((px(w), px(h)))
+        .border(px(1.0), palette.surface1)
         .corner_radius(px(radii.panel))
         .clip(radii.is_rounded())
         .child(plot_canvas)
         .child(
             text(spec.y_top_label)
-                .font(fonts.ui.clone())
+                .font(fonts.ui_tabular.clone())
                 .font_size(px(8.0))
                 .color(palette.overlay0)
                 .position(Position::absolute(px(6.0), px(2.0))),
         )
         .child(
             text(spec.y_mid_label)
-                .font(fonts.ui.clone())
+                .font(fonts.ui_tabular.clone())
                 .font_size(px(8.0))
                 .color(palette.overlay0)
                 .position(Position::absolute(px(6.0), px(h * 0.5 - 5.0))),
         )
         .child(
             text(spec.y_bot_label)
-                .font(fonts.ui.clone())
+                .font(fonts.ui_tabular.clone())
                 .font_size(px(8.0))
                 .color(palette.overlay0)
                 .position(Position::absolute(px(6.0), px(h - 12.0))),
         )
         .child(
             text(spec.span_label.to_owned())
-                .font(fonts.ui.clone())
+                .font(fonts.ui_tabular.clone())
                 .font_size(px(8.0))
                 .color(palette.overlay0)
                 .position(Position::absolute(px(w - 6.0), px(h - 12.0)))
