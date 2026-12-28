@@ -225,6 +225,7 @@ fn build_actions_row(
                         .size(Size::auto())
                         .fill(btn_bg)
                         .border(px(1.0), btn_border)
+                        .corner_radius(px(sina_core::palette::current_edge_radii().control))
                         .padding((px(2.0), px(6.0)))
                         .align(Align::Center)
                         .cursor(CursorShape::Pointer)

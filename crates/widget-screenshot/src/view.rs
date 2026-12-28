@@ -136,6 +136,7 @@ pub(crate) fn build_screenshot_surface(
                 (ry + 6.0).min(h - 24.0)
             };
             let badge_x = rx.clamp(6.0, (w - 160.0).max(6.0));
+            let radii = sina_core::palette::current_edge_radii();
             s.child(
                 row()
                     .key("screenshot-sel-badge")
@@ -145,6 +146,7 @@ pub(crate) fn build_screenshot_surface(
                     .align(Align::Center)
                     .fill(palette.crust.with_opacity(0.92))
                     .border(px(1.0), palette.surface1)
+                    .corner_radius(px(radii.chip))
                     .input_enabled(false)
                     .child(
                         text(badge_text)
@@ -184,6 +186,7 @@ fn build_screenshot_toolbar(
     fonts: &ThemeFonts,
 ) -> Element<ScreenshotMsg> {
     let mode = state.mode;
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key("screenshot-toolbar")
         .position(Position::absolute(
@@ -197,6 +200,8 @@ fn build_screenshot_toolbar(
         .align(Align::Center)
         .fill(palette.crust.with_opacity(0.95))
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .on_pointer_down(|_| None)
         .child(mode_pill(
             ScreenshotMode::Area,
@@ -279,6 +284,7 @@ fn mode_pill(
         palette.text
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key(("ss-mode", mode as u8))
         .size((Length::Auto, px(BTN_H)))
@@ -287,6 +293,7 @@ fn mode_pill(
         .align(Align::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(ScreenshotMsg::Hover(target))
         .on_leave(ScreenshotMsg::Leave(target))
@@ -344,6 +351,7 @@ fn toggle_pill(
         palette.subtext1
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key(spec.key)
         .size((Length::Auto, px(BTN_H)))
@@ -352,6 +360,7 @@ fn toggle_pill(
         .align(Align::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(ScreenshotMsg::Hover(spec.target))
         .on_leave(ScreenshotMsg::Leave(spec.target))
@@ -373,6 +382,7 @@ fn toggle_pill(
 }
 
 fn close_btn(hovered: bool, palette: &ThemePalette, fonts: &ThemeFonts) -> Element<ScreenshotMsg> {
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key("ss-close")
         .size((px(BTN_H), px(BTN_H)))
@@ -391,6 +401,7 @@ fn close_btn(hovered: bool, palette: &ThemePalette, fonts: &ThemeFonts) -> Eleme
                 palette.surface1
             },
         )
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(ScreenshotMsg::Hover(ScreenshotHover::Close))
         .on_leave(ScreenshotMsg::Leave(ScreenshotHover::Close))
@@ -444,11 +455,13 @@ pub(crate) fn build_screenshot_preview_surface(
     let slide_y = (1.0 - ease) * 18.0;
     let has_file = preview.saved_path.is_some();
 
+    let radii = sina_core::palette::current_edge_radii();
     let thumb_box = stack()
         .key("ss-preview-thumb")
         .size((px(PREVIEW_THUMB_W), px(PREVIEW_THUMB_H)))
         .fill(palette.mantle)
         .border(px(1.0), palette.surface0)
+        .corner_radius(px(radii.panel))
         .clip(true)
         .cursor(CursorShape::Pointer)
         .on_click(ScreenshotMsg::PreviewOpen)
@@ -466,6 +479,7 @@ pub(crate) fn build_screenshot_preview_surface(
                 .align(Align::Center)
                 .fill(palette.crust.with_opacity(0.88))
                 .border(px(1.0), palette.surface1)
+                .corner_radius(px(radii.chip))
                 .input_enabled(false)
                 .child(
                     text(format!("{}×{}", preview.width_px, preview.height_px))
@@ -624,12 +638,14 @@ fn preview_action_btn(
         palette.mantle
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     let base = row()
         .key(spec.key)
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(ScreenshotMsg::Hover(spec.target))
         .on_leave(ScreenshotMsg::Leave(spec.target))

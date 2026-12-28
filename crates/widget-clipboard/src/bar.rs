@@ -107,11 +107,13 @@ fn build_clipboard_segment(state: &ClipboardState, env: &HostEnv<'_>) -> Element
         .on_pointer_down(|ev| Some(ClipboardMsg::BarPointerDown(ev)))
         .child(icon_badge)
         .when_some(swatch, |seg, swatch_col| {
+            let swatch_r = env.radii().chip.min(2.5);
             seg.child(
                 container()
                     .size((px(8.0), px(8.0)))
                     .fill(swatch_col)
-                    .border(px(1.0), pal.surface1),
+                    .border(px(1.0), pal.surface1)
+                    .corner_radius(px(swatch_r)),
             )
         })
         .into()

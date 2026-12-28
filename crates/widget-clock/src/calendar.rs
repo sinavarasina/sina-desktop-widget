@@ -61,11 +61,14 @@ pub(crate) fn build_calendar_surface(
         .padding(px(CARD_PAD))
         .child(months_grid);
 
+    let radii = env.radii();
     let card = column()
         .key("calendar-popup-card")
         .size((px(card_w), px(card_h)))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .on_pointer_down(|ev| {
             (ev.button == Some(MouseButton::Right)).then_some(ClockMsg::CalendarToggleMode)
         })
@@ -205,7 +208,10 @@ fn calendar_cell(
 ) -> Element<ClockMsg> {
     stack()
         .size((px(width), px(16.0)))
-        .when_some(bg, |cell, fill| cell.fill(fill))
+        .when_some(bg, |cell, fill| {
+            cell.fill(fill)
+                .corner_radius(px(sina_core::palette::current_edge_radii().chip))
+        })
         .child(
             text(content)
                 .font(font)

@@ -50,10 +50,12 @@ pub(crate) fn build_color_picker_surface(
 
     let loupe = build_loupe_canvas(frame, state.capture_seq, pix_x, pix_y, palette);
 
+    let radii = env.radii();
     let swatch = container()
         .size((px(18.0), px(18.0)))
         .fill(sample_col)
-        .border(px(1.0), palette.surface1);
+        .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.chip));
 
     let readout = column()
         .size(Size::auto())
@@ -84,7 +86,6 @@ pub(crate) fn build_color_picker_surface(
         .font_size(px(8.0))
         .color(palette.overlay0);
 
-    let radii = env.radii();
     let loupe_card = column()
         .key("colorpicker-loupe-card")
         .position(Position::absolute(px(card_x), px(card_y)))
@@ -203,11 +204,14 @@ fn build_loupe_canvas(
     .cache_key(("cp-loupe", capture_seq, cx, cy, palette_id))
     .input_enabled(false);
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .size((px(LOUPE_CANVAS_PX + 2.0), px(LOUPE_CANVAS_PX + 2.0)))
         .padding(px(1.0))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.panel))
+        .clip(radii.is_rounded())
         .child(loupe_canvas)
         .into()
 }

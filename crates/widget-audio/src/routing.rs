@@ -374,12 +374,15 @@ pub(crate) fn build_routing_card(
             build_scrollbar_thumb(palette, inner_w - 2.0, view_h, content_h, scroll_y)
         });
 
+    let radii = sina_core::palette::current_edge_radii();
     let card_h = view_h + CARD_PAD * 2.0;
     let card = stack()
         .key("mixer-routing-card")
         .size((px(MIXER_POPUP_WIDTH), px(card_h)))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .child(viewport)
         .into();
 
@@ -444,19 +447,24 @@ fn build_select_row(
     let max_chars = if spec.badge.is_some() { 26 } else { 36 };
     let label_text = marquee_slice(spec.label, max_chars, widget.ui.marquee_tick);
 
+    let radii = sina_core::palette::current_edge_radii();
     stack()
         .key(spec.key)
         .size((px(CONTENT_W), px(ITEM_H)))
         .fill(bg)
-        .border_sides(if spec.active {
-            BorderSides::per_side(
-                Border::new(px(1.0), palette.accent),
-                Border::new(px(1.0), palette.accent),
-                Border::new(px(1.0), palette.accent),
-                Border::new(px(2.0), palette.accent),
-            )
-        } else {
-            BorderSides::all(Border::new(px(1.0), border))
+        .apply(|el| {
+            if radii.is_rounded() {
+                el.border(px(1.0), border).corner_radius(px(radii.control))
+            } else if spec.active {
+                el.border_sides(BorderSides::per_side(
+                    Border::new(px(1.0), palette.accent),
+                    Border::new(px(1.0), palette.accent),
+                    Border::new(px(1.0), palette.accent),
+                    Border::new(px(2.0), palette.accent),
+                ))
+            } else {
+                el.border_sides(BorderSides::all(Border::new(px(1.0), border)))
+            }
         })
         .cursor(CursorShape::Pointer)
         .on_hover(AudioMsg::PopupHover(spec.target))
@@ -537,6 +545,7 @@ fn build_profile_trigger(
             palette.mantle
         })
         .border(px(1.0), border)
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(8.0)))
         .align(Align::Center)
         .justify(Justify::SpaceBetween)
@@ -607,6 +616,7 @@ fn build_profile_options(
                 .size((px(CONTENT_W), px(PROFILE_OPT_H)))
                 .fill(bg)
                 .border(px(1.0), border)
+                .corner_radius(px(sina_core::palette::current_edge_radii().control))
                 .padding((px(0.0), px(10.0)))
                 .align(Align::Center)
                 .cursor(CursorShape::Pointer)
@@ -654,10 +664,13 @@ fn build_balance_row(
     let readout = format_balance_short(bal);
     let panned = bal.abs() >= 0.01;
 
+    let radii = sina_core::palette::current_edge_radii();
     let bar = stack()
         .position(Position::absolute(px(0.0), px(6.0)))
         .size((px(BALANCE_TRACK_W), px(6.0)))
         .fill(palette.surface0)
+        .corner_radius(px(radii.chip))
+        .clip(radii.is_rounded())
         .child_if(fill_w >= 1.0, || {
             container()
                 .position(Position::absolute(px(fill_x), px(0.0)))
@@ -696,6 +709,7 @@ fn build_balance_row(
                 palette.surface0
             },
         )
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .on_scroll(|sc| Some(AudioMsg::BalanceScroll(sc)))
         .child(
             text("L")

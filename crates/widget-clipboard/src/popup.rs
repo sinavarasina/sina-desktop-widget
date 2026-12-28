@@ -224,6 +224,7 @@ fn build_header(
                 pal.surface1
             },
         )
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(6.0)))
         .gap(px(4.0))
         .align(Align::Center)
@@ -262,6 +263,7 @@ fn build_header(
         .size((Length::Auto, px(22.0)))
         .fill(if clear_hov { pal.surface0 } else { pal.mantle })
         .border(px(1.0), if clear_hov { pal.red } else { pal.surface1 })
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(7.0)))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
@@ -354,6 +356,8 @@ fn build_entry_card(
             .size((px(36.0), px(28.0)))
             .fill(pal.crust)
             .border(px(1.0), pal.surface1)
+            .corner_radius(px(sina_core::palette::current_edge_radii().chip))
+            .clip(sina_core::palette::current_edge_radii().is_rounded())
             .child(
                 image(*asset)
                     .position(Position::absolute(px(1.0), px(1.0)))
@@ -365,6 +369,7 @@ fn build_entry_card(
             .size((px(36.0), px(28.0)))
             .fill(pal.crust)
             .border(px(1.0), pal.surface1)
+            .corner_radius(px(sina_core::palette::current_edge_radii().chip))
             .child(
                 text("\u{f03e}")
                     .font(fonts.ui.clone())
@@ -392,6 +397,7 @@ fn build_entry_card(
             .size((px(20.0), px(20.0)))
             .fill(*col)
             .border(px(1.0), pal.surface1)
+            .corner_radius(px(sina_core::palette::current_edge_radii().chip))
             .into(),
         ClipboardEntryKind::Text {
             hex_color: None, ..
@@ -502,6 +508,7 @@ fn build_entry_card(
         .size((Length::Fill, px(CARD_HEIGHT)))
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(8.0)))
         .gap(px(8.0))
         .align(Align::Center)
@@ -535,6 +542,7 @@ fn action_icon_btn(
                 pal.surface1
             },
         )
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .cursor(CursorShape::Pointer)
         .on_hover(ClipboardMsg::PopupHover(spec.target))
         .on_leave(ClipboardMsg::PopupLeave(spec.target))

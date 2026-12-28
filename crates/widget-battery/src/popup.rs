@@ -335,6 +335,7 @@ fn stat_card(
         .gap(px(2.0))
         .fill(palette.mantle)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(sina_core::palette::current_edge_radii().panel))
         .child(
             text(label.to_owned())
                 .font(fonts.ui.clone())
@@ -488,6 +489,7 @@ fn build_power_profile_section(
         .gap(px(5.0))
         .fill(palette.mantle)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(sina_core::palette::current_edge_radii().panel))
         .child(
             row()
                 .size((Length::Fill, px(14.0)))

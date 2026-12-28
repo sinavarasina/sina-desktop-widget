@@ -119,6 +119,7 @@ fn build_zoom_hud(
     let zoom_label = format!("{:.1}x", state.zoom);
     let filter_active = state.crisp_pixels;
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key("zoom-hud-bar")
         .position(Position::absolute(px(viewport_w * 0.5), px(y)))
@@ -129,6 +130,8 @@ fn build_zoom_hud(
         .align(Align::Center)
         .fill(palette.crust.with_opacity(0.92))
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .opacity(ease)
         .on_hover(ZoomMsg::HudHover(true))
         .on_leave(ZoomMsg::HudHover(false))

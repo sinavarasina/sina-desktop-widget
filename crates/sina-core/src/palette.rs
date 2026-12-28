@@ -111,7 +111,7 @@ impl EdgeRadii {
         chip: 3.0,
         tooltip: 5.0,
         bar_edge: 4.5,
-        sep_fillet: 2.5,
+        sep_fillet: 4.6,
     };
 
     #[must_use]

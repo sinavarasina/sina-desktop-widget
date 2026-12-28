@@ -341,6 +341,7 @@ fn action_square_btn(env: &HostEnv<'_>, spec: ActionSquareSpec) -> Element<Quick
         pal.text
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key(spec.key)
         .size((px(34.0), px(34.0)))
@@ -348,6 +349,7 @@ fn action_square_btn(env: &HostEnv<'_>, spec: ActionSquareSpec) -> Element<Quick
         .justify(Justify::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(QuickMenuMsg::Hover(spec.target))
         .on_leave(QuickMenuMsg::Leave(spec.target))
@@ -488,6 +490,7 @@ fn build_power_action_row(
                 pal.mantle
             })
             .border(px(1.0), pal.red)
+            .corner_radius(px(env.radii().control))
             .cursor(CursorShape::Pointer)
             .on_hover(QuickMenuMsg::Hover(QuickMenuHover::PowerCancel))
             .on_leave(QuickMenuMsg::Leave(QuickMenuHover::PowerCancel))
@@ -604,11 +607,13 @@ fn build_sprite_box(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
     let hovered = widget.hovered == QuickMenuHover::Sprite;
     let border_col = if hovered { pal.accent } else { pal.surface0 };
 
+    let radii = env.radii();
     stack()
         .key("quick-sprite-box")
         .size((px(SPRITE_FRAME_W), px(SPRITE_FRAME_H)))
         .fill(pal.mantle)
         .border(px(1.0), border_col)
+        .corner_radius(px(radii.panel))
         .clip(true)
         .cursor(CursorShape::Pointer)
         .on_hover(QuickMenuMsg::Hover(QuickMenuHover::Sprite))
@@ -756,6 +761,7 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
                         pal.surface1
                     },
                 )
+                .corner_radius(px(radii.control))
                 .child(
                     text(glyph)
                         .font(fonts.ui.clone())
@@ -802,6 +808,7 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
                 pal.surface0
             },
         )
+        .corner_radius(px(radii.control))
         .padding((px(0.0), px(6.0)))
         .gap(px(4.0))
         .align(Align::Center)
@@ -840,6 +847,7 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
             .align(Align::Center)
             .fill(if clr_hov { pal.surface0 } else { pal.mantle })
             .border(px(1.0), if clr_hov { pal.red } else { pal.surface1 })
+            .corner_radius(px(radii.control))
             .cursor(CursorShape::Pointer)
             .on_hover(QuickMenuMsg::Hover(QuickMenuHover::PowerBootClear))
             .on_leave(QuickMenuMsg::Leave(QuickMenuHover::PowerBootClear))
@@ -858,6 +866,7 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
             .align(Align::Center)
             .fill(if arm_hov { pal.surface0 } else { pal.mantle })
             .border(px(1.0), if arm_hov { pal.peach } else { pal.surface1 })
+            .corner_radius(px(radii.control))
             .cursor(CursorShape::Pointer)
             .on_hover(QuickMenuMsg::Hover(QuickMenuHover::PowerBootArm))
             .on_leave(QuickMenuMsg::Leave(QuickMenuHover::PowerBootArm))
@@ -877,6 +886,7 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
         .align(Align::Center)
         .fill(if boot_hov { pal.surface0 } else { pal.mantle })
         .border(px(1.0), if boot_hov { pal.accent } else { pal.surface1 })
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(QuickMenuMsg::Hover(QuickMenuHover::PowerBootNow))
         .on_leave(QuickMenuMsg::Leave(QuickMenuHover::PowerBootNow))
@@ -930,12 +940,15 @@ fn build_toolbox_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Qu
     let pal = env.palette;
     let fonts = env.fonts;
 
+    let radii = env.radii();
     if env.toolbox_entries.is_empty() {
         return row()
             .key("quick-toolbox-card")
             .size((px(QUICK_MENU_WIDTH), px(POWER_CARD_HEIGHT)))
             .fill(pal.crust)
             .border(px(1.0), pal.surface1)
+            .corner_radius(px(radii.card))
+            .clip(radii.is_rounded())
             .align(Align::Center)
             .justify(Justify::Center)
             .child(
@@ -952,6 +965,8 @@ fn build_toolbox_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Qu
         .size((px(QUICK_MENU_WIDTH), px(POWER_CARD_HEIGHT)))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .gap(px(8.0))
         .align(Align::Center)
         .justify(Justify::Center)
@@ -970,6 +985,7 @@ fn build_toolbox_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Qu
                 .justify(Justify::Center)
                 .fill(bg)
                 .border(px(1.0), border)
+                .corner_radius(px(radii.control))
                 .cursor(CursorShape::Pointer)
                 .on_hover(QuickMenuMsg::Hover(target))
                 .on_leave(QuickMenuMsg::Leave(target))
@@ -1000,6 +1016,7 @@ fn power_icon_btn(
     let border = if hovered { accent } else { pal.surface1 };
     let fg = if hovered { accent } else { pal.subtext1 };
 
+    let radii = env.radii();
     row()
         .key(("quick-power-btn", idx))
         .size((px(POWER_BTN_SIZE), px(POWER_BTN_SIZE)))
@@ -1007,6 +1024,7 @@ fn power_icon_btn(
         .justify(Justify::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(QuickMenuMsg::Hover(target))
         .on_leave(QuickMenuMsg::Leave(target))

@@ -212,6 +212,7 @@ fn build_header<M: Clone + 'static>(
                 .size((px(22.0), px(20.0)))
                 .fill(if ref_hov { p.surface0 } else { p.crust })
                 .border(px(1.0), if ref_hov { p.accent } else { p.surface1 })
+                .corner_radius(px(sina_core::palette::current_edge_radii().control))
                 .cursor(CursorShape::Pointer)
                 .on_hover(wrap(PickerMsg::Hover(PickerHover::Refresh)))
                 .on_leave(wrap(PickerMsg::Leave(PickerHover::Refresh)))
@@ -459,6 +460,7 @@ fn build_list_pane<M: Clone + 'static>(
                             .flex(1.0)
                             .fill(if sel_hov { p.surface0 } else { p.mantle })
                             .border(px(1.0), if sel_hov { p.accent } else { p.surface1 })
+                            .corner_radius(px(sina_core::palette::current_edge_radii().control))
                             .clip(true)
                             .cursor(CursorShape::Pointer)
                             .on_hover(wrap(PickerMsg::Hover(PickerHover::SelectRegionBtn)))
@@ -483,6 +485,7 @@ fn build_list_pane<M: Clone + 'static>(
                             .size((px(48.0), px(30.0)))
                             .fill(if rst_hov { p.surface0 } else { p.mantle })
                             .border(px(1.0), if rst_hov { p.red } else { p.surface1 })
+                            .corner_radius(px(sina_core::palette::current_edge_radii().control))
                             .cursor(CursorShape::Pointer)
                             .on_hover(wrap(PickerMsg::Hover(PickerHover::ResetRegionBtn)))
                             .on_leave(wrap(PickerMsg::Leave(PickerHover::ResetRegionBtn)))
@@ -797,11 +800,14 @@ fn build_preview_pane<M: Clone + 'static>(
         ),
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     let preview_frame = stack()
         .key("picker-preview-stage")
         .size((px(stage_w), px(stage_h)))
         .fill(p.mantle)
         .border(px(1.0), p.surface1)
+        .corner_radius(px(radii.panel))
+        .clip(radii.is_rounded())
         .child(
             stack()
                 .position(Position::absolute(px(1.0), px(1.0)))
@@ -857,6 +863,7 @@ fn build_footer<M: Clone + 'static>(
                     .size((px(13.0), px(13.0)))
                     .fill(if checked { p.accent } else { p.crust })
                     .border(px(1.0), if checked || hov { p.accent } else { p.surface1 })
+                    .corner_radius(px(sina_core::palette::current_edge_radii().chip))
                     .child(
                         text(if checked { "\u{2713}" } else { "" })
                             .font(fonts.ui_bold.clone())
@@ -891,6 +898,7 @@ fn build_footer<M: Clone + 'static>(
                 .size((px(64.0), px(24.0)))
                 .fill(if cancel_hov { p.surface0 } else { p.crust })
                 .border(px(1.0), if cancel_hov { p.red } else { p.surface1 })
+                .corner_radius(px(sina_core::palette::current_edge_radii().control))
                 .cursor(CursorShape::Pointer)
                 .on_hover(wrap(PickerMsg::Hover(PickerHover::Cancel)))
                 .on_leave(wrap(PickerMsg::Leave(PickerHover::Cancel)))
@@ -916,6 +924,7 @@ fn build_footer<M: Clone + 'static>(
                     p.accent
                 })
                 .border(px(1.0), if can_share { p.accent } else { p.surface1 })
+                .corner_radius(px(sina_core::palette::current_edge_radii().control))
                 .cursor(if can_share {
                     CursorShape::Pointer
                 } else {
@@ -1035,6 +1044,7 @@ fn build_region_selector_surface<M: Clone + 'static>(
                 .size(Size::auto())
                 .fill(p.crust)
                 .border(px(1.0), p.surface1)
+                .corner_radius(px(sina_core::palette::current_edge_radii().chip))
                 .padding((px(5.0), px(10.0)))
                 .child(
                     text("Drag area · Esc cancel")

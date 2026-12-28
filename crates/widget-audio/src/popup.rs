@@ -194,11 +194,14 @@ fn build_master_card(
     let fill_w = MIXER_TRACK_WIDTH * master_linear.clamp(0.0, 1.0);
     let footer_row = build_master_footer(widget, audio, palette, fonts, is_source);
 
+    let radii = sina_core::palette::current_edge_radii();
     column()
         .key("mixer-master-card")
         .size((px(MIXER_POPUP_WIDTH), px(MASTER_CARD_HEIGHT)))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding((px(6.0), px(CARD_PAD_H)))
         .gap(px(6.0))
         .align(Align::Center)
@@ -255,6 +258,8 @@ fn build_master_card(
                         .key("mixer-master-track")
                         .size((px(MIXER_TRACK_WIDTH), px(6.0)))
                         .fill(palette.surface0)
+                        .corner_radius(px(radii.chip))
+                        .clip(radii.is_rounded())
                         .cursor(CursorShape::EwResize)
                         .on_hover(AudioMsg::PopupHover(MixerPopupHover::Master))
                         .on_leave(AudioMsg::PopupLeave(MixerPopupHover::Master))
@@ -335,6 +340,7 @@ fn build_master_footer(
             palette.mantle
         })
         .border(px(1.0), route_border)
+        .corner_radius(px(sina_core::palette::current_edge_radii().chip))
         .padding((px(2.0), px(7.0)))
         .gap(px(5.0))
         .align(Align::Center)
@@ -399,6 +405,7 @@ fn build_master_footer(
                         palette.surface0
                     },
                 )
+                .corner_radius(px(sina_core::palette::current_edge_radii().chip))
                 .padding((px(2.0), px(7.0)))
                 .align(Align::Center)
                 .cursor(CursorShape::Pointer)
@@ -459,6 +466,7 @@ fn target_btn(
         .size(Size::auto())
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(2.0), px(6.0)))
         .align(Align::Center)
         .cursor(CursorShape::Pointer)
@@ -480,11 +488,14 @@ fn build_apps_card(
     rows: Vec<Element<AudioMsg>>,
     body_height: f32,
 ) -> Element<AudioMsg> {
+    let radii = sina_core::palette::current_edge_radii();
     column()
         .key("mixer-apps-card")
         .size((Length::Fill, Length::Auto))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .child(
             row()
                 .size((Length::Fill, px(APPS_HEADER_HEIGHT)))
@@ -743,6 +754,7 @@ fn build_app_row(
                     palette.crust
                 })
                 .border(px(1.0), route_border)
+                .corner_radius(px(sina_core::palette::current_edge_radii().chip))
                 .padding((px(1.0), px(5.0)))
                 .gap(px(4.0))
                 .align(Align::Center)
@@ -807,6 +819,7 @@ fn build_app_row(
                 palette.surface0
             },
         )
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(12.0)))
         .gap(px(12.0))
         .align(Align::Center)
@@ -825,6 +838,8 @@ fn build_app_row(
                     stack()
                         .size((px(MIXER_TRACK_WIDTH), px(5.0)))
                         .fill(palette.surface0)
+                        .corner_radius(px(sina_core::palette::current_edge_radii().chip.min(2.5)))
+                        .clip(sina_core::palette::current_edge_radii().is_rounded())
                         .cursor(CursorShape::EwResize)
                         .on_pointer_down(pointer)
                         .on_scroll(scroll)
@@ -873,11 +888,14 @@ fn build_stream_route_picker(
     current_dev_id: Option<u32>,
     default_dev_id: Option<u32>,
 ) -> Element<AudioMsg> {
+    let radii = sina_core::palette::current_edge_radii();
     column()
         .key(("mixer-stream-route-picker", r.id))
         .size((Length::Fill, Length::Auto))
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.panel))
+        .clip(radii.is_rounded())
         .padding(px(ROUTE_PICKER_PAD))
         .gap(px(ROUTE_OPT_GAP))
         .children(devices.iter().map(|dev| {
@@ -909,15 +927,19 @@ fn build_stream_route_picker(
                 .key(("mixer-stream-route-opt", r.id, dev.id))
                 .size((Length::Fill, px(ROUTE_OPT_HEIGHT)))
                 .fill(bg)
-                .border_sides(if active {
-                    BorderSides::per_side(
-                        Border::new(px(1.0), palette.accent),
-                        Border::new(px(1.0), palette.accent),
-                        Border::new(px(1.0), palette.accent),
-                        Border::new(px(2.0), palette.accent),
-                    )
-                } else {
-                    BorderSides::all(Border::new(px(1.0), border))
+                .apply(|el| {
+                    if radii.is_rounded() {
+                        el.border(px(1.0), border).corner_radius(px(radii.control))
+                    } else if active {
+                        el.border_sides(BorderSides::per_side(
+                            Border::new(px(1.0), palette.accent),
+                            Border::new(px(1.0), palette.accent),
+                            Border::new(px(1.0), palette.accent),
+                            Border::new(px(2.0), palette.accent),
+                        ))
+                    } else {
+                        el.border_sides(BorderSides::all(Border::new(px(1.0), border)))
+                    }
                 })
                 .padding((px(0.0), px(7.0)))
                 .gap(px(6.0))

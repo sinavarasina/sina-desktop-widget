@@ -290,6 +290,7 @@ fn build_stat_card(
         .flex(1.0)
         .fill(palette.mantle)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(sina_core::palette::current_edge_radii().panel))
         .padding((px(5.0), px(8.0)))
         .gap(px(2.0))
         .child(

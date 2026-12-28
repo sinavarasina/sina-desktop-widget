@@ -131,10 +131,13 @@ fn build_privacy_bars(
             col.cursor(CursorShape::Pointer)
                 .on_pointer_down(|ev| Some(PrivacyMsg::BarPointerDown(ev)))
         })
-        .children(
-            dots.into_iter()
-                .map(|color| container().size((px(5.0), px(3.0))).fill(color)),
-        )
+        .children(dots.into_iter().map(|color| {
+            let dot_r = if env.radii().is_rounded() { 1.5 } else { 0.0 };
+            container()
+                .size((px(5.0), px(3.0)))
+                .corner_radius(px(dot_r))
+                .fill(color)
+        }))
         .into()
 }
 
@@ -177,7 +180,12 @@ fn build_active_tool_badge(env: &HostEnv<'_>) -> Option<Element<PrivacyMsg>> {
                     .on_hover(PrivacyMsg::BarHover(BarHoverTarget::ActiveToolBadge))
                     .on_leave(PrivacyMsg::BarLeave(BarHoverTarget::ActiveToolBadge))
                     .on_click(PrivacyMsg::ActiveToolBadgeClick)
-                    .child(container().size((px(4.0), px(4.0))).fill(p.green))
+                    .child(
+                        container()
+                            .size((px(4.0), px(4.0)))
+                            .corner_radius(px(if env.radii().is_rounded() { 2.0 } else { 0.0 }))
+                            .fill(p.green),
+                    )
                     .child(
                         text(label)
                             .font(env.fonts.ui_semibold.clone())

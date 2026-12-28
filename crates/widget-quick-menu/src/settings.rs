@@ -343,11 +343,14 @@ fn build_section_body(
             build_scrollbar_thumb(pal, inner_w - 2.0, 0.0, list_view_h, content_h, scroll_y)
         });
 
+    let radii = env.radii();
     column()
         .key("settings-section-body")
         .size((px(SETTINGS_BODY_W), px(panel_h)))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding(px(BODY_PAD))
         .gap(px(HEADER_GAP))
         .child(banner)
@@ -355,7 +358,7 @@ fn build_section_body(
         .into()
 }
 
-/// Powerline-notched section title banner (`>  Section  <`) keyed on `palette.id`.
+/// Powerline-notched section title banner (`>  Section  <`) keyed on `palette.id` and `edge_style`.
 fn build_notched_section_banner(
     title: &'static str,
     width: f32,
@@ -366,36 +369,112 @@ fn build_notched_section_banner(
     let surface0 = pal.surface0;
     let surface1 = pal.surface1;
     let accent = pal.accent;
+    let edge_style = sina_core::palette::current_edge_style();
+    let rounded = edge_style.radii().is_rounded();
 
     let ribbon_canvas = canvas(Size::new(px(width), px(HEADER_H)), move |p| {
         let notch = 9.0_f32;
         let mid_y = HEADER_H * 0.5;
         let mut pb = PathBuilder::new();
-        pb.move_to(px(0.5), px(0.5))
-            .line_to(px(width - 0.5), px(0.5))
-            .line_to(px(width - notch), px(mid_y))
-            .line_to(px(width - 0.5), px(HEADER_H - 0.5))
-            .line_to(px(0.5), px(HEADER_H - 0.5))
-            .line_to(px(notch), px(mid_y))
-            .close();
-        p.fill_path(&pb, surface0);
-        p.stroke_path(&pb, px(1.0), surface1);
+        if rounded {
+            let r_outer = 4.0_f32;
+            let r_inner = 3.2_f32;
+            let verts = [
+                (0.5, 0.5),
+                (width - 0.5, 0.5),
+                (width - notch, mid_y),
+                (width - 0.5, HEADER_H - 0.5),
+                (0.5, HEADER_H - 0.5),
+                (notch, mid_y),
+            ];
+            let radii = [r_outer, r_outer, r_inner, r_outer, r_outer, r_inner];
+            let n = verts.len();
+            for i in 0..n {
+                let prev = verts[(i + n - 1) % n];
+                let cur = verts[i];
+                let next = verts[(i + 1) % n];
+                let in_dx = prev.0 - cur.0;
+                let in_dy = prev.1 - cur.1;
+                let in_len = (in_dx * in_dx + in_dy * in_dy).sqrt().max(0.001);
+                let out_dx = next.0 - cur.0;
+                let out_dy = next.1 - cur.1;
+                let out_len = (out_dx * out_dx + out_dy * out_dy).sqrt().max(0.001);
+                let r = radii[i].min(in_len * 0.42).min(out_len * 0.42);
+                let p_in = (cur.0 + in_dx * (r / in_len), cur.1 + in_dy * (r / in_len));
+                let p_out = (
+                    cur.0 + out_dx * (r / out_len),
+                    cur.1 + out_dy * (r / out_len),
+                );
+                if i == 0 {
+                    pb.move_to(px(p_in.0), px(p_in.1));
+                } else {
+                    pb.line_to(px(p_in.0), px(p_in.1));
+                }
+                pb.quad_to(px(cur.0), px(cur.1), px(p_out.0), px(p_out.1));
+            }
+            pb.close();
+            p.fill_path(&pb, surface0);
+            p.stroke_path(&pb, px(1.0), surface1);
 
-        let mut left_accent = PathBuilder::new();
-        left_accent
-            .move_to(px(2.0), px(1.5))
-            .line_to(px(notch + 1.5), px(mid_y))
-            .line_to(px(2.0), px(HEADER_H - 1.5));
-        p.stroke_path(&left_accent, px(1.2), accent);
+            let d = 3.0_f32;
+            let mut left_accent = PathBuilder::new();
+            left_accent
+                .move_to(px(3.2), px(2.2))
+                .line_to(px(notch + 1.5 - d * 0.65), px(mid_y - d))
+                .quad_to(
+                    px(notch + 1.5),
+                    px(mid_y),
+                    px(notch + 1.5 - d * 0.65),
+                    px(mid_y + d),
+                )
+                .line_to(px(3.2), px(HEADER_H - 2.2));
+            p.stroke_path(&left_accent, px(1.2), accent);
 
-        let mut right_accent = PathBuilder::new();
-        right_accent
-            .move_to(px(width - 2.0), px(1.5))
-            .line_to(px(width - notch - 1.5), px(mid_y))
-            .line_to(px(width - 2.0), px(HEADER_H - 1.5));
-        p.stroke_path(&right_accent, px(1.2), accent);
+            let mut right_accent = PathBuilder::new();
+            right_accent
+                .move_to(px(width - 3.2), px(2.2))
+                .line_to(px(width - notch - 1.5 + d * 0.65), px(mid_y - d))
+                .quad_to(
+                    px(width - notch - 1.5),
+                    px(mid_y),
+                    px(width - notch - 1.5 + d * 0.65),
+                    px(mid_y + d),
+                )
+                .line_to(px(width - 3.2), px(HEADER_H - 2.2));
+            p.stroke_path(&right_accent, px(1.2), accent);
+        } else {
+            pb.move_to(px(0.5), px(0.5))
+                .line_to(px(width - 0.5), px(0.5))
+                .line_to(px(width - notch), px(mid_y))
+                .line_to(px(width - 0.5), px(HEADER_H - 0.5))
+                .line_to(px(0.5), px(HEADER_H - 0.5))
+                .line_to(px(notch), px(mid_y))
+                .close();
+            p.fill_path(&pb, surface0);
+            p.stroke_path(&pb, px(1.0), surface1);
+
+            let mut left_accent = PathBuilder::new();
+            left_accent
+                .move_to(px(2.0), px(1.5))
+                .line_to(px(notch + 1.5), px(mid_y))
+                .line_to(px(2.0), px(HEADER_H - 1.5));
+            p.stroke_path(&left_accent, px(1.2), accent);
+
+            let mut right_accent = PathBuilder::new();
+            right_accent
+                .move_to(px(width - 2.0), px(1.5))
+                .line_to(px(width - notch - 1.5), px(mid_y))
+                .line_to(px(width - 2.0), px(HEADER_H - 1.5));
+            p.stroke_path(&right_accent, px(1.2), accent);
+        }
     })
-    .cache_key(("settings-banner", pal.id.id_u8(), title, width.to_bits()))
+    .cache_key((
+        "settings-banner",
+        pal.id.id_u8(),
+        edge_style.id_u8(),
+        title,
+        width.to_bits(),
+    ))
     .key("settings-banner-bg");
 
     stack()
@@ -736,6 +815,7 @@ fn text_input_row(
                 pal.surface1
             },
         )
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(QuickMenuMsg::Hover(apply_target))
         .on_leave(QuickMenuMsg::Leave(apply_target))
@@ -765,6 +845,7 @@ fn text_input_row(
             pal.crust
         })
         .border(px(1.0), if clear_hovered { pal.red } else { pal.surface1 })
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(QuickMenuMsg::Hover(clear_target))
         .on_leave(QuickMenuMsg::Leave(clear_target))
@@ -813,6 +894,7 @@ fn action_row(
     let target = QuickMenuHover::SettingsAction(row_id);
     let hovered = widget.hovered == target;
 
+    let radii = env.radii();
     let btn = row()
         .key(("settings-action", row_id))
         .size((px(92.0), px(20.0)))
@@ -820,6 +902,7 @@ fn action_row(
         .justify(Justify::Center)
         .fill(if hovered { pal.surface0 } else { pal.crust })
         .border(px(1.0), if hovered { accent } else { pal.surface1 })
+        .corner_radius(px(radii.control))
         .position(Position::absolute(
             px(LIST_CONTENT_W - 8.0),
             px(ROW_H * 0.5),
@@ -860,6 +943,7 @@ fn dropdown_row(
     let hovered = widget.hovered == target;
     let caret = if is_open { "\u{f0d8}" } else { "\u{f0d7}" };
 
+    let radii = env.radii();
     let trigger = stack()
         .size((px(DROPDOWN_BOX_W), px(22.0)))
         .fill(if is_open || hovered {
@@ -868,6 +952,7 @@ fn dropdown_row(
             pal.crust
         })
         .border(px(1.0), if is_open { pal.accent } else { pal.surface1 })
+        .corner_radius(px(radii.control))
         .position(Position::absolute(
             px(LIST_CONTENT_W - 8.0),
             px(ROW_H * 0.5),
@@ -922,6 +1007,7 @@ fn dropdown_options_block(
     let block_h = (options.len() as f32) * DROPDOWN_OPT_H
         + (options.len().saturating_sub(1) as f32) * DROPDOWN_OPT_GAP;
 
+    let radii = env.radii();
     let opts = options.iter().enumerate().map(|(idx, opt_label)| {
         let target = QuickMenuHover::SettingsDropdownOpt(row_id, idx);
         let hovered = widget.hovered == target;
@@ -953,6 +1039,7 @@ fn dropdown_options_block(
             .justify(Justify::Center)
             .fill(bg)
             .border(px(1.0), border)
+            .corner_radius(px(radii.control))
             .cursor(CursorShape::Pointer)
             .on_hover(QuickMenuMsg::Hover(target))
             .on_leave(QuickMenuMsg::Leave(target))
@@ -1010,6 +1097,7 @@ fn stepper_row(
             .justify(Justify::Center)
             .fill(if hovered { pal.surface0 } else { pal.crust })
             .border(px(1.0), if hovered { pal.accent } else { pal.surface1 })
+            .corner_radius(px(env.radii().control))
             .cursor(CursorShape::Pointer)
             .on_hover(QuickMenuMsg::Hover(target))
             .on_leave(QuickMenuMsg::Leave(target))
@@ -1028,6 +1116,7 @@ fn stepper_row(
         .justify(Justify::Center)
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(env.radii().control))
         .child(
             text(value_label.to_owned())
                 .font(fonts.ui_semibold.clone())
@@ -1098,6 +1187,7 @@ fn metric_slot_row(
         MetricPlacement::Hidden => (pal.overlay0, pal.surface1),
     };
 
+    let radii = env.radii();
     let place_btn = row()
         .key(("settings-metric-place", slot.id as usize))
         .size((px(56.0), px(22.0)))
@@ -1109,6 +1199,7 @@ fn metric_slot_row(
             pal.crust
         })
         .border(px(1.0), place_border)
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(QuickMenuMsg::Hover(place_target))
         .on_leave(QuickMenuMsg::Leave(place_target))
@@ -1146,6 +1237,7 @@ fn metric_slot_row(
                     pal.surface0
                 },
             )
+            .corner_radius(px(radii.control))
             .child(
                 text(glyph)
                     .font(fonts.ui.clone())

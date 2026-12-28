@@ -278,11 +278,14 @@ fn build_control_box(
         .child(sub_line)
         .child(controls_row);
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key("mpris-control-box")
         .size((px(MPRIS_POPUP_WIDTH), Length::Auto))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding((px(10.0), px(12.0)))
         .gap(px(12.0))
         .align(Align::Center)
@@ -375,10 +378,13 @@ fn build_seek_box(state: &MprisState, pal: &ThemePalette, fonts: &ThemeFonts) ->
     };
     let fill_w = (MPRIS_SEEK_TRACK_WIDTH * ratio).max(0.0);
 
+    let radii = sina_core::palette::current_edge_radii();
     let track = stack()
         .key("mpris-seek-track")
         .size((px(MPRIS_SEEK_TRACK_WIDTH), px(6.0)))
         .fill(pal.surface0)
+        .corner_radius(px(radii.chip))
+        .clip(radii.is_rounded())
         .cursor(CursorShape::EwResize)
         .on_hover(MprisMsg::PopupHover(MprisPopupHover::Seek))
         .on_leave(MprisMsg::PopupLeave(MprisPopupHover::Seek))
@@ -386,11 +392,14 @@ fn build_seek_box(state: &MprisState, pal: &ThemePalette, fonts: &ThemeFonts) ->
         .on_scroll(|sc| Some(MprisMsg::BarScroll(sc)))
         .child(container().size((px(fill_w), px(6.0))).fill(pal.accent));
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key("mpris-seek-box")
         .size((px(MPRIS_POPUP_WIDTH), px(26.0)))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .padding((px(0.0), px(10.0)))
         .gap(px(8.0))
         .align(Align::Center)

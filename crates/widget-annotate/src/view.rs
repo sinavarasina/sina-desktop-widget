@@ -329,6 +329,7 @@ fn build_floating_toolbar(
             fonts,
         ));
 
+    let radii = sina_core::palette::current_edge_radii();
     // Absorb pointer/tablet/touch/scroll on toolbar background so clicks never draw underneath.
     let bar_card = row()
         .key("annotate-toolbar-card")
@@ -338,6 +339,8 @@ fn build_floating_toolbar(
         .align(Align::Center)
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
+        .corner_radius(px(radii.card))
+        .clip(radii.is_rounded())
         .on_pointer_down(|_| None)
         .on_tablet(|_| None)
         .on_touch(|_| None)
@@ -372,6 +375,7 @@ fn build_floating_toolbar(
                 .align(Align::Center)
                 .fill(palette.crust)
                 .border(px(1.0), palette.surface0)
+                .corner_radius(px(radii.chip))
                 .input_enabled(false)
                 .child(
                     text(hint)
@@ -443,6 +447,7 @@ fn tool_btn(
         palette.subtext1
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     let btn = row()
         .key(key)
         .size((px(BTN_SIZE), px(BTN_SIZE)))
@@ -450,6 +455,7 @@ fn tool_btn(
         .justify(Justify::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .child(
             text(glyph)
                 .font(fonts.ui.clone())
@@ -479,6 +485,7 @@ fn color_swatch(
         palette.surface0
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     let btn = row()
         .key(("annotate-color", idx))
         .size((px(SWATCH_SIZE + 4.0), px(SWATCH_SIZE + 4.0)))
@@ -486,9 +493,11 @@ fn color_swatch(
         .justify(Justify::Center)
         .fill(palette.mantle)
         .border(px(1.0), frame_border)
+        .corner_radius(px(radii.chip))
         .child(
             container()
                 .size((px(SWATCH_SIZE - 2.0), px(SWATCH_SIZE - 2.0)))
+                .corner_radius(px((radii.chip - 1.0).max(0.0)))
                 .fill(color),
         );
 
@@ -528,6 +537,7 @@ fn size_btn(
         palette.subtext1
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     let btn = row()
         .key(("annotate-size", idx))
         .size((px(20.0), px(20.0)))
@@ -535,6 +545,7 @@ fn size_btn(
         .justify(Justify::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .child(
             container()
                 .size((px(dot_px), px(dot_px)))
@@ -582,6 +593,7 @@ fn action_icon_btn(
         palette.subtext1
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     let btn = row()
         .key(spec.key)
         .size((px(BTN_SIZE), px(BTN_SIZE)))
@@ -589,6 +601,7 @@ fn action_icon_btn(
         .justify(Justify::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .child(
             text(spec.glyph)
                 .font(fonts.ui.clone())
@@ -633,6 +646,7 @@ fn clear_all_btn(
         palette.subtext1
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     let btn = row()
         .key("annotate-clear-all")
         .size((px(34.0), px(BTN_SIZE)))
@@ -640,6 +654,7 @@ fn clear_all_btn(
         .justify(Justify::Center)
         .fill(bg)
         .border(px(1.0), border)
+        .corner_radius(px(radii.control))
         .child(
             text("All")
                 .font(fonts.ui_semibold.clone())

@@ -243,6 +243,7 @@ pub(crate) fn build_wifi_popup_surface(
                     .size((Length::Fill, px(24.0)))
                     .fill(palette.mantle)
                     .border(px(1.0), palette.red)
+                    .corner_radius(px(radii.control))
                     .padding((px(0.0), px(8.0)))
                     .align(Align::Center)
                     .child(
@@ -408,6 +409,7 @@ fn build_header(
                             .padding((px(1.0), px(5.0)))
                             .fill(palette.mantle)
                             .border(px(1.0), col.with_opacity(0.65))
+                            .corner_radius(px(sina_core::palette::current_edge_radii().chip))
                             .child(
                                 text(lbl)
                                     .font(fonts.mono.clone())
@@ -513,6 +515,7 @@ fn build_connected_info_strip(
         .size((Length::Fill, px(WIFI_CONN_BAR_H)))
         .fill(palette.mantle)
         .border(px(1.0), palette.surface0)
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(8.0)))
         .gap(px(6.0))
         .align(Align::Center)
@@ -590,6 +593,7 @@ fn build_band_filter_bar(
                         palette.surface1
                     },
                 )
+                .corner_radius(px(sina_core::palette::current_edge_radii().chip))
                 .cursor(CursorShape::Pointer)
                 .on_hover(WifiMsg::PopupHover(target))
                 .on_leave(WifiMsg::PopupLeave(target))
@@ -645,6 +649,7 @@ fn build_vpn_strip(
                         palette.surface1
                     },
                 )
+                .corner_radius(px(sina_core::palette::current_edge_radii().control))
                 .cursor(CursorShape::Pointer)
                 .on_hover(WifiMsg::PopupHover(target))
                 .on_leave(WifiMsg::PopupLeave(target))
@@ -720,16 +725,24 @@ fn build_ap_active_card(
         }
     };
 
+    let radii = sina_core::palette::current_edge_radii();
     row()
         .key("wifi-ap-active-card")
         .size((Length::Fill, px(42.0)))
         .fill(palette.mantle)
-        .border_sides(BorderSides::per_side(
-            Border::new(px(1.0), palette.surface1),
-            Border::new(px(1.0), palette.surface1),
-            Border::new(px(1.0), palette.surface1),
-            Border::new(px(2.0), palette.peach),
-        ))
+        .apply(|r| {
+            if radii.is_rounded() {
+                r.border(px(1.0), palette.peach)
+                    .corner_radius(px(radii.control))
+            } else {
+                r.border_sides(BorderSides::per_side(
+                    Border::new(px(1.0), palette.surface1),
+                    Border::new(px(1.0), palette.surface1),
+                    Border::new(px(1.0), palette.surface1),
+                    Border::new(px(2.0), palette.peach),
+                ))
+            }
+        })
         .padding((px(0.0), px(10.0)))
         .gap(px(8.0))
         .align(Align::Center)
@@ -792,6 +805,7 @@ fn build_ap_config_block(
     let pass_empty = pass_display.is_empty();
 
     let echo_hov = widget.hover == WifiPopupHover::ApEcho;
+    let radii = sina_core::palette::current_edge_radii();
     let echo_btn = stack()
         .key("wifi-ap-echo")
         .size((px(22.0), px(22.0)))
@@ -808,6 +822,7 @@ fn build_ap_config_block(
                 palette.surface1
             },
         )
+        .corner_radius(px(radii.control))
         .cursor(CursorShape::Pointer)
         .on_hover(WifiMsg::PopupHover(WifiPopupHover::ApEcho))
         .on_leave(WifiMsg::PopupLeave(WifiPopupHover::ApEcho))
@@ -853,6 +868,7 @@ fn build_ap_config_block(
                         palette.surface1
                     },
                 )
+                .corner_radius(px(radii.control))
                 .padding((px(0.0), px(8.0)))
                 .align(Align::Center)
                 .clip(true)
@@ -885,6 +901,7 @@ fn build_ap_config_block(
                         palette.surface1
                     },
                 )
+                .corner_radius(px(radii.control))
                 .padding((px(0.0), px(8.0)))
                 .gap(px(4.0))
                 .align(Align::Center)
@@ -977,6 +994,7 @@ fn build_agent_prompt_block(
                 palette.surface1
             },
         )
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .cursor(CursorShape::Pointer)
         .on_hover(WifiMsg::PopupHover(WifiPopupHover::PromptEcho))
         .on_leave(WifiMsg::PopupLeave(WifiPopupHover::PromptEcho))
@@ -1027,6 +1045,7 @@ fn build_agent_prompt_block(
                         palette.surface1
                     },
                 )
+                .corner_radius(px(sina_core::palette::current_edge_radii().control))
                 .padding((px(0.0), px(8.0)))
                 .align(Align::Center)
                 .child(build_panned_text_field(PannedTextFieldSpec {
@@ -1056,6 +1075,7 @@ fn build_agent_prompt_block(
                         palette.surface1
                     },
                 )
+                .corner_radius(px(sina_core::palette::current_edge_radii().control))
                 .padding((px(0.0), px(8.0)))
                 .gap(px(4.0))
                 .align(Align::Center)
@@ -1120,6 +1140,7 @@ fn build_hidden_ssid_bar(
                 .size((Length::Fill, px(WIFI_PROMPT_H)))
                 .fill(palette.mantle)
                 .border(px(1.0), palette.teal)
+                .corner_radius(px(sina_core::palette::current_edge_radii().control))
                 .padding((px(0.0), px(8.0)))
                 .gap(px(4.0))
                 .align(Align::Center)
@@ -1220,6 +1241,7 @@ fn build_network_row(
         .size((Length::Fill, px(WIFI_ROW_H)))
         .fill(bg)
         .border(px(1.0), border_col)
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(10.0)))
         .gap(px(8.0))
         .align(Align::Center)
@@ -1273,6 +1295,7 @@ fn build_network_row(
                     .padding((px(1.0), px(4.0)))
                     .fill(bcol.with_opacity(0.14))
                     .border(px(1.0), bcol.with_opacity(0.6))
+                    .corner_radius(px(sina_core::palette::current_edge_radii().chip))
                     .child(
                         text(band_lbl)
                             .font(fonts.mono.clone())
@@ -1315,6 +1338,7 @@ fn build_network_menu(
         .size((Length::Fill, px(WIFI_ROW_H)))
         .fill(palette.mantle)
         .border(px(1.0), border_col)
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(8.0)))
         .gap(px(4.0))
         .align(Align::Center)
@@ -1424,6 +1448,7 @@ fn header_btn(
         .size((Length::Auto, px(22.0)))
         .fill(fill)
         .border(px(1.0), border)
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(7.0)))
         .cursor(CursorShape::Pointer)
         .on_hover(WifiMsg::PopupHover(target))
@@ -1463,6 +1488,7 @@ fn action_btn(
             palette.crust
         })
         .border(px(1.0), if hovered { accent } else { palette.surface1 })
+        .corner_radius(px(sina_core::palette::current_edge_radii().control))
         .padding((px(0.0), px(6.0)))
         .cursor(CursorShape::Pointer)
         .on_hover(WifiMsg::PopupHover(target))

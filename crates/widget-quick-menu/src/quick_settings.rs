@@ -194,6 +194,7 @@ fn build_header(
             .justify(Justify::Center)
             .fill(bg)
             .border(px(1.0), border)
+            .corner_radius(px(env.radii().chip))
             .child(
                 text(glyph)
                     .font(fonts.ui.clone())
@@ -462,6 +463,7 @@ fn build_brightness_bar(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<
     let ratio = (brightness_pct / 100.0).clamp(0.0, 1.0);
     let fill_w = (QS_BRIGHTNESS_TRACK_W * ratio).clamp(0.0, QS_BRIGHTNESS_TRACK_W);
 
+    let radii = env.radii();
     let target_btn = row()
         .key("qs-brightness-target")
         .size((px(BRIGHTNESS_BTN_W), px(BRIGHTNESS_ROW_H)))
@@ -480,6 +482,7 @@ fn build_brightness_bar(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<
                 pal.surface1
             },
         )
+        .corner_radius(px(radii.control))
         .child(
             text("\u{f185}")
                 .font(fonts.ui.clone())
@@ -508,6 +511,7 @@ fn build_brightness_bar(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<
         .size((px(QS_BRIGHTNESS_TRACK_W), px(BRIGHTNESS_ROW_H)))
         .fill(pal.mantle)
         .border(px(1.0), track_border)
+        .corner_radius(px(radii.control))
         .clip(true)
         .when(available && fill_w > 0.5, |t| {
             t.child(
@@ -562,6 +566,7 @@ fn build_brightness_bar(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<
         .justify(Justify::Center)
         .fill(pal.mantle)
         .border(px(1.0), pal.surface1)
+        .corner_radius(px(radii.control))
         .child(
             text(if available {
                 format!("{}%", brightness_pct.round() as u32)
