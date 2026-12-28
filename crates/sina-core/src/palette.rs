@@ -5,6 +5,13 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use waywi::prelude::Color;
 
 static EDGE_STYLE_ATOMIC: AtomicU8 = AtomicU8::new(0);
+static ROUNDED_STRENGTH_ATOMIC: AtomicU8 = AtomicU8::new(100);
+static SHADOW_STRENGTH_ATOMIC: AtomicU8 = AtomicU8::new(50);
+
+/// Default corner roundness multiplier (`100%` = gentle rounded radii).
+pub const DEFAULT_ROUNDED_STRENGTH: u8 = 100;
+/// Default drop/inset shadow strength (`50%`; `0%` disables shadows).
+pub const DEFAULT_SHADOW_STRENGTH: u8 = 50;
 
 /// Global corner edge geometry preset persisted under `[theme] edge_style`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -114,6 +121,24 @@ impl EdgeRadii {
         sep_fillet: 4.6,
     };
 
+    /// Computes rounded radii scaled by `percent` (`25..=200`, where `100` matches `ROUNDED`).
+    #[must_use]
+    pub fn rounded_scaled(percent: u8) -> Self {
+        if percent == 0 {
+            return Self::SHARP;
+        }
+        let s = f32::from(percent.clamp(25, 200)) / 100.0;
+        Self {
+            card: (Self::ROUNDED.card * s).min(16.0),
+            panel: (Self::ROUNDED.panel * s).min(14.0),
+            control: (Self::ROUNDED.control * s).min(10.0),
+            chip: (Self::ROUNDED.chip * s).min(8.0),
+            tooltip: (Self::ROUNDED.tooltip * s).min(12.0),
+            bar_edge: (Self::ROUNDED.bar_edge * s).min(10.0),
+            sep_fillet: (Self::ROUNDED.sep_fillet * s).min(8.5),
+        }
+    }
+
     #[must_use]
     pub const fn is_rounded(self) -> bool {
         self.card > 0.0
@@ -132,11 +157,38 @@ pub fn current_edge_style() -> EdgeStyle {
     EdgeStyle::from_index(usize::from(EDGE_STYLE_ATOMIC.load(Ordering::Relaxed)))
 }
 
+/// Updates the active global corner roundness strength (`0..=200`, `100` = default gentle).
+pub fn set_rounded_strength(percent: u8) {
+    ROUNDED_STRENGTH_ATOMIC.store(percent.min(200), Ordering::Relaxed);
+}
+
+/// Returns the active global corner roundness strength (`0..=200`).
+#[inline]
+#[must_use]
+pub fn current_rounded_strength() -> u8 {
+    ROUNDED_STRENGTH_ATOMIC.load(Ordering::Relaxed)
+}
+
+/// Updates the active global shadow strength (`0..=100`, `0` = disabled).
+pub fn set_shadow_strength(percent: u8) {
+    SHADOW_STRENGTH_ATOMIC.store(percent.min(100), Ordering::Relaxed);
+}
+
+/// Returns the active global shadow strength (`0..=100`).
+#[inline]
+#[must_use]
+pub fn current_shadow_strength() -> u8 {
+    SHADOW_STRENGTH_ATOMIC.load(Ordering::Relaxed)
+}
+
 /// Returns the active global [`EdgeRadii`] design tokens.
 #[inline]
 #[must_use]
 pub fn current_edge_radii() -> EdgeRadii {
-    current_edge_style().radii()
+    match current_edge_style() {
+        EdgeStyle::Sharp => EdgeRadii::SHARP,
+        EdgeStyle::Rounded => EdgeRadii::rounded_scaled(current_rounded_strength()),
+    }
 }
 
 /// Semantic palette role used by descriptors (Quick Settings tiles, Toolbox entries) so

@@ -32,6 +32,7 @@ WIDGET TARGETS (with aliases):
   clipboard     (clip)                      Clipboard history popup
   caffeine      (awake, inhibit)            Idle-inhibit / Keep-Awake toggle
   idle          (pause | resume)            Pause or resume idle management
+  lock          (lockscreen)                Activate native Wayland session lockscreen
   dpms          (on | off)                  Toggle display output power (DPMS)
   visualizer    (viz, spectrum)             Audio FFT visualizer toggle
   volume        (audio, mixer, vol)         Audio mixer & routing popup
@@ -86,9 +87,10 @@ pub fn parse_ipc_command(raw: &str) -> Option<ShellMsg> {
     let second = parts.next();
     let rest: Vec<&str> = parts.collect();
 
-    // Direct zoom subcommands (`zoom in | out | reset | live`).
+    // Direct zoom subcommands (`zoom in | out | reset | live | stream`).
     if matches!(first, "zoom" | "magnifier" | "mag")
-        && let Some(sub @ ("in" | "+" | "out" | "-" | "reset" | "center" | "live")) = second
+        && let Some(sub @ ("in" | "+" | "out" | "-" | "reset" | "center" | "live" | "stream")) =
+            second
     {
         return Some(ShellMsg::IpcControl {
             target: String::from("zoom"),

@@ -1,6 +1,5 @@
 //! Modular per-workspace pressure-sensitive screen annotation widget.
 
-pub mod eraser;
 pub mod geometry;
 pub mod state;
 mod view;
@@ -20,8 +19,8 @@ use sina_core::widget::{AppEvent, HostAction, HostEnv, Widget, WidgetCtx};
 use waywi::prelude::*;
 
 pub use state::{
-    ANNOTATE_PALETTE_LEN, ActiveEraserDrag, ActiveInputSource, AnnotateHover, AnnotateState,
-    AnnotateTool, AnnotationBoard, DEFAULT_BRUSH_SIZE_U8, ERASER_RADIUS_MULT, HIGHLIGHTER_ALPHA,
+    ANNOTATE_PALETTE_LEN, ActiveInputSource, AnnotateHover, AnnotateState, AnnotateTool,
+    AnnotationBoard, DEFAULT_BRUSH_SIZE_U8, ERASER_RADIUS_MULT, HIGHLIGHTER_ALPHA,
     HIGHLIGHTER_WIDTH_MULT, MAX_BRUSH_SIZE, MAX_UNDO_STEPS, MIN_BRUSH_SIZE, SIZE_PRESETS, Stroke,
     StrokeBounds, StrokeInputStart, StrokePoint, annotate_palette,
 };
@@ -284,10 +283,7 @@ impl AnnotateWidget {
                         } else {
                             0.5
                         };
-                        if tool_ev.tip_down
-                            && self.state.active_stroke.is_none()
-                            && self.state.active_eraser.is_none()
-                        {
+                        if tool_ev.tip_down && self.state.active_stroke.is_none() {
                             self.state.begin_input(
                                 &ws,
                                 env.palette,
@@ -355,7 +351,7 @@ impl AnnotateWidget {
         match ev.phase {
             TouchPhase::Down => {
                 // Ignore secondary fingers while an active stroke/eraser is in progress.
-                if self.state.active_stroke.is_some() || self.state.active_eraser.is_some() {
+                if self.state.active_stroke.is_some() {
                     return;
                 }
                 self.state.begin_input(
@@ -835,7 +831,7 @@ mod tests {
         assert!(board.strokes[0].pressure_sensitive);
         assert!(board.strokes[0].radius_at(0.95) > board.strokes[0].radius_at(0.15) * 2.0);
 
-        // 2. Physical eraser slices across x=250 -> splits stroke into 2 sub-strokes.
+        // 2. Physical/right-click eraser records a `BlendMode::DestinationOut` cutout stroke.
         st.begin_input(
             &ws1,
             &CATPPUCCIN_MOCHA,
@@ -856,9 +852,11 @@ mod tests {
             0.8,
         );
         st.end_input(&ws1, Some(ActiveInputSource::Tablet(TabletToolId(2))));
-        assert_eq!(st.board(&ws1).unwrap().strokes.len(), 2);
+        let board = st.board(&ws1).unwrap();
+        assert_eq!(board.strokes.len(), 2);
+        assert_eq!(board.strokes[1].blend_mode, BlendMode::DestinationOut);
 
-        // 3. Undo restores 1 stroke; Redo restores 2 strokes.
+        // 3. Undo removes eraser cutout; Redo restores it.
         assert!(st.undo(&ws1));
         assert_eq!(st.board(&ws1).unwrap().strokes.len(), 1);
         assert!(st.redo(&ws1));

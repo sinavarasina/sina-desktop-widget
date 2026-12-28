@@ -23,6 +23,9 @@ Changes saved to disk hot-reload automatically without restarting the daemon, an
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `palette` | string | `"catppuccin_mocha"` | Active color palette preset (switches live). |
+| `edge_style` | string | `"sharp"` | Edge style: `sharp` or `rounded`. |
+| `rounded_strength` | int (`0..=200`) | `100` | Corner radius multiplier percentage when `edge_style = "rounded"`. |
+| `shadow_strength` | int (`0..=100`) | `60` | Drop shadow, inset shadow, and text shadow intensity percentage (`0` disables shadows). |
 
 ### Available Color Palettes
 
@@ -58,6 +61,7 @@ Changes saved to disk hot-reload automatically without restarting the daemon, an
 | `font_ui` | string | `"MesloLGS Nerd Font"` | Primary UI sans/nerd font family. |
 | `font_mono` | string | `"BlexMono Nerd Font"` | Monospace font family for metrics, clocks, and technical values. |
 | `logo_path` | string | `""` | Custom PNG/SVG launcher logo path. When empty, falls back to the optional `embedded-logo` asset or a crisp Nerd Font icon. |
+| `logo_tint` | string | `"accent"` | Theme tint mode for custom launcher logos: `accent`, `text`, or `none`. |
 
 ---
 
@@ -89,6 +93,9 @@ Changes saved to disk hot-reload automatically without restarting the daemon, an
 | `sound_volume_pct` | int (`0..=100`) | `70` | Sound feedback volume percentage. |
 | `volume_step_pct` | int (`1..=20`) | `5` | Scroll/step increment for audio volume adjustments. |
 | `max_volume_pct` | int (`100..=150`) | `100` | Maximum allowed sink volume percentage. |
+| `visualizer_palette` | string | `"theme_gradient"` | Visualizer palette: `theme_gradient`, `accent_mono`, `monotone`, or `spectrum`. |
+| `visualizer_gradient` | bool | `true` | Enable multi-stop color gradient across visualizer bars/waveforms (`false` uses uniform solid color). |
+| `visualizer_gain_pct` | int (`70..=150`) | `100` | Visualizer input gain percentage. |
 
 ---
 
@@ -219,6 +226,20 @@ Changes saved to disk hot-reload automatically without restarting the daemon, an
 | `enabled` | bool | `true` | Enable the native Wayland wallpaper surface. |
 | `path` | string | `""` | Custom wallpaper image path. When empty, uses the optional `embedded-wallpaper` asset if compiled in, or renders a subtle themed backdrop. |
 | `fit` | string | `"cover"` | Scaling mode: `cover`, `contain`, `stretch`, or `center`. |
+| `dim_percent` | int (`0..=70`) | `0` | Optional dimming intensity percentage applied directly via `Image::tint`. |
+| `theme_tint` | bool | `false` | Blend a subtle theme accent mood tint onto the wallpaper image. |
+
+---
+
+## `[lockscreen]` (when `widget-lockscreen` feature is enabled)
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `pam_service` | string | `""` | Linux-PAM service name (auto-probes `swaylock` / `hyprlock` / `login` when empty). |
+| `fingerprint` | bool | `true` | Enable `fprintd` fingerprint verification when hardware and enrolled fingers are auto-detected. |
+| `show_media` | bool | `true` | Show compact MPRIS playback controls on the lockscreen. |
+| `wallpaper_dim_percent` | int (`0..=85`) | `45` | Background dimming percentage applied to the lockscreen wallpaper. |
+| `wallpaper_path` | string | `""` | Optional custom lockscreen wallpaper path (inherits `[wallpaper] path` when empty). |
 
 ---
 
@@ -227,7 +248,7 @@ Changes saved to disk hot-reload automatically without restarting the daemon, an
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` | bool | `true` | Enable the animated desktop sprite overlay. |
-| `rotate_interval_secs` | int (`10..=3600`) | `180` | Idle interval before cross-fading to the next sprite pose. |
+| `rotate_interval_secs` | int (`10..=3600`) | `180` | Idle interval before switching to the next sprite pose. |
 | `opacity_pct` | int (`20..=100`) | `100` | Sprite opacity percentage. |
 
 ---

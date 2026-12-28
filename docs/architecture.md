@@ -8,7 +8,7 @@
 Layer 2 (Binary Glue)     crates/sina-shell
                                │  depends on sina-core, sina-ui, optional widget-* crates
                                ▼
-Layer 1 (Widget Crates)   crates/widget-*   (28 independent crates, zero sibling edges)
+Layer 1 (Widget Crates)   crates/widget-*   (29 independent crates, zero sibling edges)
                                │  depends on sina-core, optional sina-ui
                                ▼
 Layer 0 (Foundations)     crates/sina-ui ──► crates/sina-core ──► waywi
@@ -22,7 +22,7 @@ Layer 0 (Foundations)     crates/sina-ui ──► crates/sina-core ──► wa
   - `anim`, `asset`, `fs_util`, `layout`, `secret`, `sounds`, `types`: Deterministic animations, bounded LRU asset cache, atomic file writes, volatile secret zeroization, and XDG sound cues.
 - **`sina-ui`**: Pure reusable WayWi UI primitives parameterized over `&ColorPalette` and `&ThemeFonts`:
   - Powerline chevrons (`separators`), bar metric slots (`metric`), rolling digit reels (`reel`), popup chrome (`popup_shell`), scrollable views (`scrollbar`), floating tooltips (`tooltip`), and text truncation (`text`).
-- **`crates/widget-*`**: 28 self-contained widget crates. Widgets **never depend on sibling widget crates**; any cross-widget communication flows through `HostAction` and `AppEvent` routed by `sina-shell`.
+- **`crates/widget-*`**: 29 self-contained widget crates. Widgets **never depend on sibling widget crates**; any cross-widget communication flows through `HostAction` and `AppEvent` routed by `sina-shell`.
 - **`sina-shell`**: Thin MVU binary crate (`sina-desktop-widget`) that owns:
   - `SinaDesktopWidget` (`waywi::Application`) and `ShellState`
   - Shared single-producer runtime subscriptions (Hyprland, PipeWire, CPU/GPU/Memory/Network/Battery/Disk/Sensors/Time, NetworkManager/`iwd`/networkd, BlueZ, UDisks2, Power Profiles Daemon, Control socket, Config file watcher)
@@ -43,7 +43,7 @@ Every widget crate implements `sina_core::widget::Widget`:
 
 ## Declarative Registration (`register_widgets!`)
 
-In `crates/sina-shell/src/registry.rs`, all 28 widgets are registered in one declarative macro table gated by Cargo features:
+In `crates/sina-shell/src/registry.rs`, all 29 widgets are registered in one declarative macro table gated by Cargo features:
 
 ```rust
 register_widgets! {

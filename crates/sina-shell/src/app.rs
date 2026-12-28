@@ -15,7 +15,10 @@ use sina_core::config::{
     WifiBackendPref, default_metric_slots, format_metric_slots, parse_and_normalize_metric_slots,
 };
 use sina_core::layout::Viewport;
-use sina_core::palette::{ColorPaletteId, EdgeStyle, PaletteRole, set_edge_style};
+use sina_core::palette::{
+    ColorPaletteId, DEFAULT_ROUNDED_STRENGTH, DEFAULT_SHADOW_STRENGTH, EdgeStyle, PaletteRole,
+    set_edge_style, set_rounded_strength, set_shadow_strength,
+};
 use sina_core::settings::{
     QuickSettingTile, SettingControl, SettingEntry, SettingValue, SettingsSection, ToolboxEntry,
 };
@@ -43,6 +46,9 @@ use crate::bridge::ShellBridge;
 use crate::ipc::{CONTROL_SOCKET_NAME, parse_ipc_command};
 use crate::registry::{DispatchServices, WidgetMsg, WidgetRegistry};
 
+const DESKTOP_RESCAN_DEBOUNCE: Duration = Duration::from_millis(250);
+const DESKTOP_RESCAN_MIN_INTERVAL: Duration = Duration::from_secs(2);
+
 /// Shell-level configuration persisted in `config.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShellConfig {
@@ -50,6 +56,8 @@ pub struct ShellConfig {
     pub memory_profile: MemoryProfile,
     pub palette: ColorPaletteId,
     pub edge_style: EdgeStyle,
+    pub rounded_strength: u8,
+    pub shadow_strength: u8,
     pub font_ui: String,
     pub font_mono: String,
     pub anim: AnimConfig,
@@ -79,6 +87,8 @@ impl Default for ShellConfig {
             memory_profile: MemoryProfile::Balanced,
             palette: ColorPaletteId::CatppuccinMocha,
             edge_style: EdgeStyle::Sharp,
+            rounded_strength: DEFAULT_ROUNDED_STRENGTH,
+            shadow_strength: DEFAULT_SHADOW_STRENGTH,
             font_ui: String::from(DEFAULT_FONT_UI),
             font_mono: String::from(DEFAULT_FONT_MONO),
             anim: AnimConfig::default(),
@@ -142,6 +152,12 @@ impl ShellConfig {
             && let Some(e) = EdgeStyle::parse(s)
         {
             cfg.edge_style = e;
+        }
+        if let Some(v) = doc.get_u8_clamped("theme", "rounded_strength", 25, 200) {
+            cfg.rounded_strength = v;
+        }
+        if let Some(v) = doc.get_u8_clamped("theme", "shadow_strength", 0, 100) {
+            cfg.shadow_strength = v;
         }
         if let Some(s) = doc.get_str("bar", "font_ui")
             && !s.trim().is_empty()
@@ -237,6 +253,12 @@ impl ShellConfig {
 
         doc.set_str("theme", "palette", self.palette.as_str());
         doc.set_str("theme", "edge_style", self.edge_style.as_str());
+        doc.set_int(
+            "theme",
+            "rounded_strength",
+            i64::from(self.rounded_strength),
+        );
+        doc.set_int("theme", "shadow_strength", i64::from(self.shadow_strength));
         doc.set_str("bar", "font_ui", self.font_ui.clone());
         doc.set_str("bar", "font_mono", self.font_mono.clone());
 
@@ -347,6 +369,8 @@ pub enum ShellMsg {
     LowMemoryWarning(LowMemoryEvent),
     UserIdle(IdleEvent),
     SoundAssetsPreloaded(Vec<(String, Option<SoundAsset>)>),
+    DesktopEntriesChanged(FileWatchEvent),
+    RescanDesktopEntries,
     DesktopEntriesLoaded(Arc<[DesktopEntry]>),
 }
 
@@ -398,7 +422,11 @@ pub struct ShellState {
     pub share_picker_popup_open: bool,
     pub drawer_anim: RevealAnim,
     pub drawer_leave_deadline: Option<Instant>,
+    pub desktop_entry_dirs: Vec<PathBuf>,
     pub desktop_scan_in_flight: bool,
+    pub desktop_rescan_pending: bool,
+    pub desktop_rescan_queued: bool,
+    pub desktop_last_scan_at: Option<Instant>,
     pub disk_mounts_refresh_in_flight: bool,
     cached_metrics: CachedRightMetrics,
     pub widgets: WidgetRegistry,
@@ -628,6 +656,36 @@ impl ShellState {
                     .into_iter()
                     .map(|e| e.label().to_owned())
                     .collect(),
+            },
+        ));
+        let display_roundness = match self.config.edge_style {
+            EdgeStyle::Sharp => 0,
+            EdgeStyle::Rounded => i64::from(self.config.rounded_strength),
+        };
+        out.push(SettingEntry::new(
+            SettingsSection::Appearance,
+            "Theme & Shape",
+            "theme.rounded_strength",
+            "Rounded Power",
+            SettingControl::Stepper {
+                value: display_roundness,
+                min: 0,
+                max: 200,
+                step: 25,
+                suffix: "%",
+            },
+        ));
+        out.push(SettingEntry::new(
+            SettingsSection::Appearance,
+            "Theme & Shape",
+            "theme.shadow_strength",
+            "Shadow Strength",
+            SettingControl::Stepper {
+                value: i64::from(self.config.shadow_strength),
+                min: 0,
+                max: 100,
+                step: 10,
+                suffix: "%",
             },
         ));
         out.push(SettingEntry::new(
@@ -901,6 +959,8 @@ impl ShellState {
 
     fn apply_anim_globals(&self) {
         set_edge_style(self.config.edge_style);
+        set_rounded_strength(self.config.rounded_strength);
+        set_shadow_strength(self.config.shadow_strength);
         set_animations_enabled(self.config.anim.animations_enabled);
         set_popup_anim_ms(self.config.anim.popup_anim_ms);
         set_reduced_motion(
@@ -974,6 +1034,8 @@ impl Application for SinaDesktopWidget {
         let fonts = ThemeFonts::new(&config.font_ui, &config.font_mono);
 
         set_edge_style(config.edge_style);
+        set_rounded_strength(config.rounded_strength);
+        set_shadow_strength(config.shadow_strength);
         set_animations_enabled(config.anim.animations_enabled);
         set_popup_anim_ms(config.anim.popup_anim_ms);
 
@@ -1067,7 +1129,11 @@ impl Application for SinaDesktopWidget {
                 Easing::QuartOut,
             )),
             drawer_leave_deadline: None,
+            desktop_entry_dirs: XdgBaseDirs::from_env().application_dirs(),
             desktop_scan_in_flight: false,
+            desktop_rescan_pending: false,
+            desktop_rescan_queued: false,
+            desktop_last_scan_at: None,
             disk_mounts_refresh_in_flight: false,
             cached_metrics: CachedRightMetrics::default(),
             widgets,
@@ -1290,12 +1356,33 @@ impl Application for SinaDesktopWidget {
                 bump_bar = false;
                 state.sounds.merge_preloaded(resolved);
             }
+            ShellMsg::DesktopEntriesChanged(_) => {
+                bump_bar = false;
+                if state.desktop_scan_in_flight {
+                    state.desktop_rescan_queued = true;
+                } else {
+                    state.desktop_rescan_pending = true;
+                }
+            }
+            ShellMsg::RescanDesktopEntries => {
+                bump_bar = false;
+                state.desktop_rescan_pending = false;
+                start_desktop_entries_scan(state, ctx);
+            }
             ShellMsg::DesktopEntriesLoaded(entries) => {
                 bump_bar = false;
                 state.desktop_scan_in_flight = false;
+                state.desktop_last_scan_at = Some(Instant::now());
+                if state.snapshots.desktop_entries_loaded {
+                    state.icon_lookup.clear_results();
+                }
                 state.snapshots.desktop_entries = entries;
                 state.snapshots.desktop_entries_loaded = true;
                 broadcast_app_event(state, &AppEvent::DesktopEntriesLoaded, ctx);
+                if state.desktop_rescan_queued {
+                    state.desktop_rescan_queued = false;
+                    state.desktop_rescan_pending = true;
+                }
             }
         }
 
@@ -1320,6 +1407,7 @@ impl Application for SinaDesktopWidget {
             state.caffeine_active,
             state.config.palette.id_u8(),
             state.config.edge_style.id_u8(),
+            state.config.rounded_strength,
             state.fonts.epoch,
         );
 
@@ -1435,7 +1523,24 @@ impl Application for SinaDesktopWidget {
                     state.config_path.clone(),
                     ShellMsg::ConfigFileChanged,
                 ))
+                .when(!state.desktop_entry_dirs.is_empty(), |s| {
+                    s.with(FileWatch::paths(
+                        "desktop-entries-watch",
+                        state.desktop_entry_dirs.clone(),
+                        ShellMsg::DesktopEntriesChanged,
+                    ))
+                })
             })
+            .when(
+                state.desktop_rescan_pending && !state.desktop_scan_in_flight,
+                |s| {
+                    s.with(Timer::once(
+                        "desktop-entries-rescan",
+                        DESKTOP_RESCAN_DEBOUNCE,
+                        ShellMsg::RescanDesktopEntries,
+                    ))
+                },
+            )
             .when(state.is_animating_ui(), |s| {
                 s.with(Animation::frames("ui-anim", ShellMsg::AnimationFrame))
             })
@@ -1690,12 +1795,12 @@ fn process_host_actions(
                 handle_ipc_control(state, &target, action, &args, ctx);
             }
             HostAction::RequestDesktopEntries => {
-                if !state.snapshots.desktop_entries_loaded && !state.desktop_scan_in_flight {
-                    state.desktop_scan_in_flight = true;
-                    ctx.spawn_blocking(
-                        || Arc::<[DesktopEntry]>::from(scan_desktop_entries()),
-                        ShellMsg::DesktopEntriesLoaded,
-                    );
+                let stale = state
+                    .desktop_last_scan_at
+                    .is_none_or(|t| t.elapsed() >= DESKTOP_RESCAN_MIN_INTERVAL);
+                if !state.snapshots.desktop_entries_loaded || state.desktop_rescan_pending || stale
+                {
+                    start_desktop_entries_scan(state, ctx);
                 }
             }
             HostAction::RequestDiskMountsRefresh => {
@@ -1800,6 +1905,20 @@ fn process_host_actions(
     if bar_dirty && !state.widgets.any_opaque_fullscreen() {
         state.bar_view_epoch = state.bar_view_epoch.wrapping_add(1);
     }
+}
+
+fn start_desktop_entries_scan(state: &mut ShellState, ctx: &mut EffectCtx<'_, ShellMsg>) {
+    if state.desktop_scan_in_flight {
+        state.desktop_rescan_queued = true;
+        return;
+    }
+    state.desktop_scan_in_flight = true;
+    state.desktop_rescan_pending = false;
+    state.desktop_rescan_queued = false;
+    ctx.spawn_blocking(
+        || Arc::<[DesktopEntry]>::from(scan_desktop_entries()),
+        ShellMsg::DesktopEntriesLoaded,
+    );
 }
 
 fn handle_ipc_control(
@@ -1921,6 +2040,35 @@ fn handle_apply_setting(
             if next != state.config.edge_style {
                 state.config.edge_style = next;
                 set_edge_style(next);
+                state.save_config();
+                state.play_sound(SoundCue::TabChanged, ctx);
+            }
+            return actions;
+        }
+        ("theme.rounded_strength", SettingValue::Step(delta)) => {
+            let current = match state.config.edge_style {
+                EdgeStyle::Sharp => 0_i32,
+                EdgeStyle::Rounded => i32::from(state.config.rounded_strength),
+            };
+            let next = (current + delta * 25).clamp(0, 200) as u8;
+            if next == 0 {
+                state.config.edge_style = EdgeStyle::Sharp;
+                set_edge_style(EdgeStyle::Sharp);
+            } else {
+                state.config.edge_style = EdgeStyle::Rounded;
+                state.config.rounded_strength = next;
+                set_edge_style(EdgeStyle::Rounded);
+                set_rounded_strength(next);
+            }
+            state.save_config();
+            state.play_sound(SoundCue::TabChanged, ctx);
+            return actions;
+        }
+        ("theme.shadow_strength", SettingValue::Step(delta)) => {
+            let next = (i32::from(state.config.shadow_strength) + delta * 10).clamp(0, 100) as u8;
+            if next != state.config.shadow_strength {
+                state.config.shadow_strength = next;
+                set_shadow_strength(next);
                 state.save_config();
                 state.play_sound(SoundCue::TabChanged, ctx);
             }

@@ -28,7 +28,12 @@ pub fn draw_stroke_offset(painter: &mut Painter<'_>, stroke: &Stroke, ox: f32, o
     if pts.len() == 1 {
         let pt = pts[0];
         let r = stroke.radius_at(pt.pressure);
+        painter.save();
+        if stroke.blend_mode != BlendMode::SourceOver {
+            painter.set_blend_mode(stroke.blend_mode);
+        }
         painter.fill_circle(px(pt.x - ox), px(pt.y - oy), px(r), stroke.color);
+        painter.restore();
         return;
     }
 
@@ -129,5 +134,10 @@ pub fn draw_stroke_offset(painter: &mut Painter<'_>, stroke: &Stroke, ox: f32, o
     }
 
     pb.close();
+    painter.save();
+    if stroke.blend_mode != BlendMode::SourceOver {
+        painter.set_blend_mode(stroke.blend_mode);
+    }
     painter.fill_path(&pb, stroke.color);
+    painter.restore();
 }

@@ -4,8 +4,6 @@ mod config;
 mod state;
 mod view;
 
-use std::time::Instant;
-
 use sina_core::config::TomlDoc;
 use sina_core::settings::{SettingControl, SettingEntry, SettingValue, SettingsSection};
 use sina_core::sounds::SoundCue;
@@ -17,7 +15,7 @@ pub use crate::config::{
 };
 pub use crate::state::{
     BlinkPhase, DESKTOP_VARIANTS, DesktopSpriteState, LoadedVariantAssets, MouthFrame,
-    PoseGeometry, SliceRect, SpriteFadePhase, VariantSpec,
+    PoseGeometry, SliceRect, SpriteSurfaceLayout, VariantSpec,
 };
 
 /// Local MVU message type for [`DesktopSpriteWidget`].
@@ -66,12 +64,15 @@ impl Widget for DesktopSpriteWidget {
         &mut self,
         ev: &SystemEvent<'_>,
         _env: &HostEnv<'_>,
-        _ctx: &mut WidgetCtx<'_, Self::Msg>,
+        ctx: &mut WidgetCtx<'_, Self::Msg>,
     ) {
         if let SystemEvent::TimeTick(_) = ev {
             let auto_rotate = self.config.desktop_pose == DesktopPoseMode::Auto;
-            self.state
-                .tick_second_with(self.config.rotate_interval_secs, auto_rotate);
+            self.state.tick_second_with(
+                self.config.rotate_interval_secs,
+                auto_rotate,
+                ctx.bridge_mut(),
+            );
         }
     }
 
@@ -97,7 +98,7 @@ impl Widget for DesktopSpriteWidget {
     }
 
     fn subscriptions(&self, env: &HostEnv<'_>) -> Subscriptions<Self::Msg> {
-        if env.bar_occluded || self.state.is_fading() || !self.state.is_visible() {
+        if env.bar_occluded || !self.state.is_visible() {
             return Subscriptions::none();
         }
         Subscriptions::new()
@@ -121,21 +122,6 @@ impl Widget for DesktopSpriteWidget {
             &self.state,
             env.viewport,
         ))
-    }
-
-    fn is_animating(&self) -> bool {
-        self.state.is_fading()
-    }
-
-    fn advance_animation(
-        &mut self,
-        now: Instant,
-        _env: &HostEnv<'_>,
-        ctx: &mut WidgetCtx<'_, Self::Msg>,
-    ) {
-        if self.state.is_fading() {
-            self.state.advance_fade(now, ctx.bridge_mut());
-        }
     }
 
     fn affects_bar(&self, _msg: &Self::Msg) -> bool {

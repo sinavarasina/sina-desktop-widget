@@ -5,7 +5,7 @@
 use sina_core::palette::ThemePalette;
 use sina_core::types::ThemeFonts;
 use sina_core::widget::HostEnv;
-use sina_ui::text::{cols_for_width, marquee_slice};
+use sina_ui::text::marquee_slice;
 use sina_ui::text_input::{PannedTextFieldSpec, build_panned_text_field, compute_input_pan};
 use sina_ui::theme::POPUP_TOP_MARGIN;
 use waywi::dbus::{UDisksBlockDevice, UDisksDrive, UDisksSnapshot};
@@ -74,7 +74,7 @@ pub(crate) fn build_disk_popup_surface(
         .key("disk-popup-box")
         .position(Position::absolute(px(left_x), px(animated_y)))
         .size((px(DISK_POPUP_WIDTH), px(animated_h)))
-        .clip(true)
+        .clip(ease < 0.99)
         .on_pointer_down(|_| None)
         .child(popup_col);
 
@@ -190,6 +190,7 @@ fn build_main_card(
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .padding(px(DISK_PAD))
         .gap(px(6.0))
@@ -203,11 +204,14 @@ fn build_main_card(
                     .key("disk-err-banner")
                     .size((Length::Fill, px(18.0)))
                     .align(Align::Center)
+                    .clip(true)
                     .child(
-                        text(marquee_slice(err, 42, widget.ui.marquee_tick))
+                        text(err.clone())
                             .font(fonts.ui.clone())
                             .font_size(px(10.0))
-                            .color(palette.red),
+                            .color(palette.red)
+                            .ellipsis()
+                            .max_lines(1),
                     ),
             )
         })
@@ -248,6 +252,7 @@ fn build_system_card(
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .padding(px(DISK_PAD))
         .gap(px(6.0))
@@ -398,6 +403,9 @@ fn build_unlock_bar(
         .fill(palette.mantle)
         .border(px(1.0), palette.accent)
         .corner_radius(px(sina_core::palette::current_edge_radii().control))
+        .shadow(sina_ui::popup_shell::input_inset_shadow())
+        .outline(Outline::new(px(1.0), palette.accent.with_opacity(0.45)).offset(px(1.0)))
+        .transition_outline(sina_ui::popup_shell::focus_outline_transition())
         .padding((px(0.0), px(8.0)))
         .gap(px(6.0))
         .align(Align::Center)
@@ -588,28 +596,39 @@ fn build_device_row(
     } else {
         format!("{dev_short} ({size_gb:.1}G {})", block.id_type)
     };
-    let name_w = 212.0_f32;
-    let name_text = marquee_slice(
-        &title_raw,
-        cols_for_width(name_w, 11.0),
-        widget.ui.marquee_tick,
-    );
-
     let (status_text, status_col) = if let Some(op) = pending_op {
-        (format!("{op}{}", widget.ui.pending_dots()), palette.accent)
+        let label = match op {
+            "mounting" => "Mounting",
+            "unmounting" => "Unmounting",
+            "unlocking" => "Unlocking",
+            "locking" => "Locking",
+            "ejecting" => "Ejecting",
+            "powering off" => "Powering Off",
+            other => other,
+        };
+        (
+            format!("{label}{}", widget.ui.pending_dots()),
+            palette.accent,
+        )
     } else if block.is_mounted() {
         let mp = block.mount_points.first().map_or("/", String::as_str);
         let mp_short = if mp == "/" {
-            String::from("mounted /")
+            String::from("Mounted /")
         } else {
             let tail = mp.rsplit('/').next().unwrap_or(mp);
-            format!("@/{}", marquee_slice(tail, 10, widget.ui.marquee_tick))
+            let compact: String = if tail.chars().count() > 11 {
+                let prefix: String = tail.chars().take(10).collect();
+                format!("{prefix}\u{2026}")
+            } else {
+                tail.to_owned()
+            };
+            format!("/{compact}")
         };
         (mp_short, palette.green)
     } else if block.is_encrypted && !block.is_unlocked() {
-        (String::from("locked"), palette.accent)
+        (String::from("Locked"), palette.accent)
     } else {
-        (String::from("mount"), palette.subtext1)
+        (String::from("Mount"), palette.subtext1)
     };
 
     let path = block.object_path.clone();
@@ -623,7 +642,7 @@ fn build_device_row(
         .padding((px(0.0), px(10.0)))
         .gap(px(8.0))
         .align(Align::Center)
-        .justify(Justify::SpaceBetween)
+        .clip(true)
         .cursor(CursorShape::Pointer)
         .on_hover(DiskMsg::PopupHover(DiskPopupHover::Device(idx)))
         .on_leave(DiskMsg::PopupLeave(DiskPopupHover::Device(idx)))
@@ -635,36 +654,38 @@ fn build_device_row(
         })
         .on_scroll(|sc| Some(DiskMsg::PopupScroll(sc)))
         .child(
-            row()
-                .size((Length::Auto, px(16.0)))
-                .gap(px(8.0))
-                .align(Align::Center)
+            text(icon)
+                .font(fonts.ui.clone())
+                .font_size(px(12.0))
+                .bounds_mode(TextBoundsMode::Optical)
+                .color(if block.is_mounted() || is_removable {
+                    palette.accent
+                } else {
+                    palette.overlay0
+                }),
+        )
+        .child(
+            stack()
+                .size((Length::Fill, px(16.0)))
+                .flex(1.0)
+                .clip(true)
                 .child(
-                    text(icon)
-                        .font(fonts.ui.clone())
-                        .font_size(px(12.0))
-                        .bounds_mode(TextBoundsMode::Optical)
-                        .color(if block.is_mounted() || is_removable {
-                            palette.accent
-                        } else {
-                            palette.overlay0
-                        }),
-                )
-                .child(
-                    stack().size((px(name_w), px(16.0))).clip(true).child(
-                        text(name_text)
-                            .font(fonts.ui_semibold.clone())
-                            .font_size(px(11.0))
-                            .color(palette.text)
-                            .max_lines(1),
-                    ),
+                    text(title_raw)
+                        .font(fonts.ui_semibold.clone())
+                        .font_size(px(11.0))
+                        .color(palette.text)
+                        .ellipsis()
+                        .max_lines(1)
+                        .position(Position::relative_to_parent(pct(0.0), pct(50.0)))
+                        .anchor(ElementAnchor::CenterLeft),
                 ),
         )
         .child(
             text(status_text)
                 .font(fonts.ui_semibold.clone())
                 .font_size(px(10.0))
-                .color(status_col),
+                .color(status_col)
+                .max_lines(1),
         )
         .into()
 }
@@ -824,7 +845,7 @@ fn build_device_menu(
                 palette,
                 fonts,
                 "disk-menu-poweroff",
-                "PowerOff",
+                "Power Off",
                 DiskPopupHover::MenuPowerOff,
                 widget.hover == DiskPopupHover::MenuPowerOff,
                 palette.red,

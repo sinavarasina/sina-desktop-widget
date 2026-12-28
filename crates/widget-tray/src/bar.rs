@@ -40,10 +40,25 @@ pub(crate) fn build_tray_bar(
             } else {
                 Color::TRANSPARENT
             };
+            let is_symbolic = entry.snapshot.icon_name.ends_with("-symbolic");
+            let icon_tint = if is_symbolic {
+                Some(if is_hovered {
+                    pal.accent
+                } else if entry.snapshot.status == TrayStatus::Passive {
+                    pal.overlay0
+                } else {
+                    pal.subtext1
+                })
+            } else if entry.snapshot.status == TrayStatus::Passive {
+                Some(Color::rgba(205, 205, 215, 255))
+            } else {
+                None
+            };
             let icon_el: Element<TrayMsg> = if let Some(asset) = entry.icon {
                 image(asset)
                     .size((px(TRAY_ICON_SIZE), px(TRAY_ICON_SIZE)))
                     .fit(ImageFit::Contain)
+                    .when_some(icon_tint, Image::tint)
                     .into()
             } else {
                 let letter = entry

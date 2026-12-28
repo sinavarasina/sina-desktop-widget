@@ -127,6 +127,7 @@ pub(crate) fn build_quick_settings_card(
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .padding(px(CARD_PAD))
         .gap(px(SECTION_GAP))

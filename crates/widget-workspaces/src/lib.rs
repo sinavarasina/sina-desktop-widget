@@ -12,12 +12,14 @@ use sina_core::widget::{AppEvent, HostAction, HostEnv, SystemEvent, Widget, Widg
 use waywi::compositor::WorkspaceTarget;
 use waywi::prelude::*;
 
+pub use logo::LogoTintMode;
 pub use workspaces::{
     format_workspace_tooltip, hovered_workspace_tooltip, layout_accent_color, named_workspaces,
     resolve_active_ws_id, special_workspaces, workspace_stable_key,
 };
 
 const SETTING_KEY_LOGO_PATH: &str = "bar.logo_path";
+const SETTING_KEY_LOGO_TINT: &str = "bar.logo_tint";
 
 /// Local MVU messages handled by [`WorkspacesWidget`].
 #[derive(Debug, Clone)]
@@ -37,6 +39,7 @@ pub enum WorkspacesMsg {
 #[derive(Debug)]
 pub struct WorkspacesWidget {
     logo_path: String,
+    logo_tint: LogoTintMode,
     logo_asset: Option<ImageAsset>,
     logo_error: Option<String>,
 }
@@ -57,7 +60,7 @@ impl WorkspacesWidget {
     /// Renders the clickable far-left launcher logo element so the shell can place exact
     /// Powerline separators between logo, sysinfo, and workspaces.
     pub fn logo_view(&self, env: &HostEnv<'_>) -> Element<WorkspacesMsg> {
-        logo::build_logo(self.logo_asset, env)
+        logo::build_logo(self.logo_asset, self.logo_tint, env)
     }
 
     /// Renders the unified Hyprland workspace strip element (numbered, named, and special).
@@ -87,8 +90,13 @@ impl Widget for WorkspacesWidget {
             .unwrap_or("")
             .trim()
             .to_owned();
+        let logo_tint = doc
+            .get_str("bar", "logo_tint")
+            .and_then(LogoTintMode::parse)
+            .unwrap_or_default();
         let mut widget = Self {
             logo_path,
+            logo_tint,
             logo_asset: None,
             logo_error: None,
         };
@@ -278,17 +286,32 @@ impl Widget for WorkspacesWidget {
     }
 
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
-        vec![SettingEntry::new(
-            SettingsSection::Bar,
-            "Launcher & Logo",
-            SETTING_KEY_LOGO_PATH,
-            "Custom Logo",
-            SettingControl::TextInput {
-                value: self.logo_path.clone(),
-                placeholder: "Custom logo path (SVG/PNG)",
-                error: self.logo_error.clone(),
-            },
-        )]
+        vec![
+            SettingEntry::new(
+                SettingsSection::Bar,
+                "Launcher & Logo",
+                SETTING_KEY_LOGO_PATH,
+                "Custom Logo",
+                SettingControl::TextInput {
+                    value: self.logo_path.clone(),
+                    placeholder: "Custom logo path (SVG/PNG)",
+                    error: self.logo_error.clone(),
+                },
+            ),
+            SettingEntry::new(
+                SettingsSection::Bar,
+                "Launcher & Logo",
+                SETTING_KEY_LOGO_TINT,
+                "Logo Tint",
+                SettingControl::Dropdown {
+                    selected: self.logo_tint.index(),
+                    options: LogoTintMode::ALL
+                        .iter()
+                        .map(|m| m.label().to_owned())
+                        .collect(),
+                },
+            ),
+        ]
     }
 
     fn apply_setting(
@@ -298,6 +321,15 @@ impl Widget for WorkspacesWidget {
         env: &HostEnv<'_>,
         ctx: &mut WidgetCtx<'_, Self::Msg>,
     ) -> bool {
+        if key == SETTING_KEY_LOGO_TINT {
+            if let SettingValue::SelectIndex(idx) = value {
+                self.logo_tint = LogoTintMode::from_index(*idx);
+                ctx.save_config();
+                ctx.play_sound(SoundCue::TabChanged);
+                return true;
+            }
+            return false;
+        }
         if key != SETTING_KEY_LOGO_PATH {
             return false;
         }
@@ -335,6 +367,10 @@ impl Widget for WorkspacesWidget {
             .unwrap_or("")
             .trim()
             .to_owned();
+        self.logo_tint = doc
+            .get_str("bar", "logo_tint")
+            .and_then(LogoTintMode::parse)
+            .unwrap_or_default();
         if next != self.logo_path {
             self.logo_path = next;
             self.reload_logo(env.palette, ctx);
@@ -343,9 +379,11 @@ impl Widget for WorkspacesWidget {
 
     fn write_config(&self, doc: &mut TomlDoc) {
         doc.set_str("bar", "logo_path", self.logo_path.as_str());
+        doc.set_str("bar", "logo_tint", self.logo_tint.as_str());
     }
 
     fn reset_config(&mut self, env: &HostEnv<'_>, ctx: &mut WidgetCtx<'_, Self::Msg>) {
+        self.logo_tint = LogoTintMode::default();
         if !self.logo_path.is_empty() || self.logo_error.is_some() {
             self.logo_path.clear();
             self.reload_logo(env.palette, ctx);

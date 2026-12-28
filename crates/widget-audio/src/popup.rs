@@ -4,7 +4,7 @@
 use sina_core::palette::ThemePalette;
 use sina_core::types::ThemeFonts;
 use sina_core::widget::HostEnv;
-use sina_ui::text::marquee_slice;
+use sina_ui::text::{cols_for_width, marquee_slice};
 use sina_ui::theme::{BAR_HEIGHT, MIXER_POPUP_WIDTH, MIXER_TRACK_WIDTH, NOTIF_CENTER_TOP_MARGIN};
 use waywi::prelude::*;
 
@@ -23,7 +23,7 @@ const ROUTE_OPT_GAP: f32 = 2.0;
 const ROUTE_PICKER_PAD: f32 = 4.0;
 const ROUTE_PICKER_TOP_GAP: f32 = 2.0;
 const CARD_PAD_H: f32 = 10.0;
-const MASTER_NAME_WIDTH: f32 = 104.0;
+const MASTER_NAME_WIDTH: f32 = 156.0;
 const ICON_BADGE_PX: f32 = 18.0;
 const ICON_PX: f32 = 16.0;
 
@@ -183,7 +183,7 @@ fn build_master_card(
     };
     let name_text = marquee_slice(
         device_name,
-        (MASTER_NAME_WIDTH / 5.2) as usize,
+        cols_for_width(MASTER_NAME_WIDTH, 10.5),
         widget.ui.marquee_tick,
     );
 
@@ -218,7 +218,8 @@ fn build_master_card(
                 )
                 .child(
                     stack()
-                        .size((px(MASTER_NAME_WIDTH), px(14.0)))
+                        .size((Length::Fill, px(14.0)))
+                        .flex(1.0)
                         .clip(true)
                         .child(
                             text(name_text)
@@ -227,26 +228,32 @@ fn build_master_card(
                                 .color(palette.text),
                         ),
                 )
-                .child(target_btn(
-                    palette,
-                    fonts,
-                    "mixer-btn-output",
-                    "output",
-                    AudioControlTarget::Sink,
-                    MixerPopupHover::Output,
-                    widget.hovered == MixerPopupHover::Output,
-                    out_active,
-                ))
-                .child(target_btn(
-                    palette,
-                    fonts,
-                    "mixer-btn-input",
-                    "input",
-                    AudioControlTarget::Source,
-                    MixerPopupHover::Input,
-                    widget.hovered == MixerPopupHover::Input,
-                    !out_active,
-                )),
+                .child(
+                    row()
+                        .size(Size::auto())
+                        .gap(px(4.0))
+                        .align(Align::Center)
+                        .child(target_btn(
+                            palette,
+                            fonts,
+                            "mixer-btn-output",
+                            "out",
+                            AudioControlTarget::Sink,
+                            MixerPopupHover::Output,
+                            widget.hovered == MixerPopupHover::Output,
+                            out_active,
+                        ))
+                        .child(target_btn(
+                            palette,
+                            fonts,
+                            "mixer-btn-input",
+                            "in",
+                            AudioControlTarget::Source,
+                            MixerPopupHover::Input,
+                            widget.hovered == MixerPopupHover::Input,
+                            !out_active,
+                        )),
+                ),
         )
         .child(
             row()
@@ -259,6 +266,7 @@ fn build_master_card(
                         .size((px(MIXER_TRACK_WIDTH), px(6.0)))
                         .fill(palette.surface0)
                         .corner_radius(px(radii.chip))
+                        .shadow(sina_ui::popup_shell::track_inset_shadow())
                         .clip(radii.is_rounded())
                         .cursor(CursorShape::EwResize)
                         .on_hover(AudioMsg::PopupHover(MixerPopupHover::Master))
@@ -273,7 +281,7 @@ fn build_master_card(
                 )
                 .child(
                     text(if muted {
-                        String::from("muted")
+                        String::from("Muted")
                     } else {
                         format!("{pct}%")
                     })
@@ -559,7 +567,13 @@ fn build_app_rows(
     if let Some(audio) = audio {
         if is_source {
             for c in audio.capture_streams() {
-                let name = c.binary_name.clone().unwrap_or_else(|| c.name.clone());
+                let name = widget
+                    .ui
+                    .stream_resolved_names
+                    .get(&c.id)
+                    .cloned()
+                    .or_else(|| c.binary_name.clone())
+                    .unwrap_or_else(|| c.name.clone());
                 app_rows.push(AppRow {
                     id: c.id,
                     name,
@@ -573,7 +587,13 @@ fn build_app_rows(
             }
         } else {
             for s in audio.playback_streams() {
-                let name = s.binary_name.clone().unwrap_or_else(|| s.name.clone());
+                let name = widget
+                    .ui
+                    .stream_resolved_names
+                    .get(&s.id)
+                    .cloned()
+                    .or_else(|| s.binary_name.clone())
+                    .unwrap_or_else(|| s.name.clone());
                 app_rows.push(AppRow {
                     id: s.id,
                     name,
@@ -612,28 +632,41 @@ fn build_app_rows(
     } else {
         0.0
     };
-    let start = widget.ui.scroll_index.min(app_rows.len().saturating_sub(1));
-
-    let mut shown: Vec<&AppRow> = Vec::new();
-    let mut used_h = 14.0_f32;
-    for r in app_rows.iter().skip(start) {
-        let dir = if r.capture {
-            AudioDirection::Input
-        } else {
-            AudioDirection::Output
-        };
-        let expanded = can_route && widget.ui.expanded_stream_route == Some((dir, r.id));
-        let item_h = ROW_HEIGHT + if expanded { picker_extra } else { 0.0 };
-        let gap = if shown.is_empty() { 0.0 } else { ROW_GAP };
-        if !shown.is_empty() && used_h + gap + item_h > max_body_height {
+    let last_idx = app_rows.len().saturating_sub(1);
+    let list = VirtualListState::from_extents(
+        app_rows.iter().enumerate().map(|(idx, r)| {
+            let dir = if r.capture {
+                AudioDirection::Input
+            } else {
+                AudioDirection::Output
+            };
+            let expanded = can_route && widget.ui.expanded_stream_route == Some((dir, r.id));
+            let item_h = ROW_HEIGHT + if expanded { picker_extra } else { 0.0 };
+            let gap = if idx < last_idx { ROW_GAP } else { 0.0 };
+            px(item_h + gap)
+        }),
+        px(ROW_HEIGHT + ROW_GAP),
+    );
+    let start = widget.ui.scroll_index.min(last_idx);
+    let avail = (max_body_height - 14.0).max(ROW_HEIGHT);
+    let start_off = list.item_offset(start).unwrap_or(LogicalPx::ZERO);
+    let mut scroll = ScrollState::new(px(avail), list.total_extent());
+    scroll.set_offset(start_off);
+    let range = list.visible_range(&scroll, 0);
+    let mut end = range.end.max(start + 1).min(app_rows.len());
+    while end > start + 1 {
+        let end_off = list.item_offset(end).map(LogicalPx::get).unwrap_or(0.0);
+        let trailing_gap = if end < app_rows.len() { ROW_GAP } else { 0.0 };
+        if end_off - start_off.get() - trailing_gap <= avail + 0.01 {
             break;
         }
-        used_h += gap + item_h;
-        shown.push(r);
+        end -= 1;
     }
-
+    let end_off = list.item_offset(end).map(LogicalPx::get).unwrap_or(0.0);
+    let trailing_gap = if end < app_rows.len() { ROW_GAP } else { 0.0 };
+    let used_h = 14.0 + (end_off - start_off.get() - trailing_gap).max(0.0);
     let body_height = used_h.min(max_body_height);
-    let rows = shown
+    let rows = app_rows[start..end]
         .iter()
         .map(|r| build_app_row(widget, env.palette, env.fonts, r, devices, default_dev_id))
         .collect();
@@ -788,7 +821,7 @@ fn build_app_row(
         })
         .child(
             text(if r.muted {
-                String::from("muted")
+                String::from("Muted")
             } else {
                 format!("{vol_pct}%")
             })
@@ -839,6 +872,7 @@ fn build_app_row(
                         .size((px(MIXER_TRACK_WIDTH), px(5.0)))
                         .fill(palette.surface0)
                         .corner_radius(px(sina_core::palette::current_edge_radii().chip.min(2.5)))
+                        .shadow(sina_ui::popup_shell::track_inset_shadow())
                         .clip(sina_core::palette::current_edge_radii().is_rounded())
                         .cursor(CursorShape::EwResize)
                         .on_pointer_down(pointer)

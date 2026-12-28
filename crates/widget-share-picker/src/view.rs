@@ -140,6 +140,7 @@ fn build_picker_card<M: Clone + 'static>(
             Border::new(px(1.0), p.surface1),
         ))
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .padding(Edges::new(px(2.0), px(1.0), px(1.0), px(1.0)))
         .on_pointer_down(|_| None);
@@ -558,7 +559,13 @@ fn picker_row<M: Clone + 'static>(
                 if selected { p.accent } else { p.surface0 },
             ),
         ))
-        .corner_radius(px(radii.control));
+        .corner_radius(px(radii.control))
+        .outline(if selected {
+            Outline::new(px(1.0), p.accent.with_opacity(0.45)).offset(px(1.0))
+        } else {
+            Outline::NONE
+        })
+        .transition_outline(sina_ui::popup_shell::focus_outline_transition());
     row_el
         .padding((px(3.0), px(7.0)))
         .gap(px(7.0))
@@ -1009,7 +1016,8 @@ fn build_region_selector_surface<M: Clone + 'static>(
                     container()
                         .position(Position::absolute(px(rx), px(ry)))
                         .size((px(rw), px(rh)))
-                        .outline(Outline::new(px(1.5), p.accent))
+                        .border(px(2.0), p.accent)
+                        .border_dash(Dash::new([px(8.0), px(5.0)]))
                         .input_enabled(false),
                 )
             } else {
@@ -1037,7 +1045,8 @@ fn build_region_selector_surface<M: Clone + 'static>(
                     text("Drag area · Esc cancel")
                         .font(fonts.ui_semibold.clone())
                         .font_size(px(10.0))
-                        .color(p.text),
+                        .color(p.text)
+                        .shadow(sina_ui::popup_shell::text_readability_shadow()),
                 ),
         );
 

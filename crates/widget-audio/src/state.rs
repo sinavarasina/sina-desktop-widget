@@ -1,7 +1,7 @@
 //! Mixer popup state (open/animation, per-row scrolling, per-app icon cache) and
 //! helper extensions over [`AudioSnapshot`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use sina_core::anim::RevealAnim;
@@ -62,6 +62,10 @@ pub struct AudioUiState {
     pub stream_icons: HashMap<u32, Option<ImageAsset>>,
     /// Resolved app icons keyed by capture id; `None` means glyph fallback.
     pub capture_icons: HashMap<u32, Option<ImageAsset>>,
+    /// Parent application display names resolved via process/cgroup lineage for wrapper streams.
+    pub stream_resolved_names: HashMap<u32, String>,
+    /// Stream IDs already queued or resolved via async lineage probing.
+    pub stream_lineage_checked: HashSet<u32>,
 }
 
 impl AudioUiState {

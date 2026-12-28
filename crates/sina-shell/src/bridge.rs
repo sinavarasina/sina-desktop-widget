@@ -154,6 +154,10 @@ impl RuntimeBridge for ShellBridge<'_, '_> {
         self.0.dbus()
     }
 
+    fn pam(&self) -> Result<&waywi::pam::PamClient> {
+        self.0.pam()
+    }
+
     fn set_backlight_percent(&mut self, device_name: &str, percent: f32) -> Result<()> {
         self.0.set_backlight_percent(device_name, percent)
     }

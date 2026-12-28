@@ -6,7 +6,7 @@ mod view;
 use sina_core::config::{TomlDoc, expand_tilde_path};
 use sina_core::settings::{SettingControl, SettingEntry, SettingValue, SettingsSection};
 use sina_core::sounds::SoundCue;
-use sina_core::widget::{HostEnv, RuntimeBridge, Widget, WidgetCtx};
+use sina_core::widget::{AppEvent, HostEnv, RuntimeBridge, Widget, WidgetCtx};
 use waywi::prelude::*;
 
 pub use crate::config::{WallpaperConfig, WallpaperFit};
@@ -32,6 +32,7 @@ pub struct WallpaperWidget {
     pub config: WallpaperConfig,
     asset: Option<ImageAsset>,
     path_error: Option<String>,
+    redraw_epoch: u32,
 }
 
 impl WallpaperWidget {
@@ -136,6 +137,7 @@ impl Widget for WallpaperWidget {
             config,
             asset: None,
             path_error: None,
+            redraw_epoch: 0,
         };
         #[cfg(not(test))]
         if widget.config.enabled {
@@ -152,6 +154,20 @@ impl Widget for WallpaperWidget {
         }
     }
 
+    fn on_app_event(
+        &mut self,
+        ev: &AppEvent,
+        _env: &HostEnv<'_>,
+        ctx: &mut WidgetCtx<'_, Self::Msg>,
+    ) {
+        if matches!(ev, AppEvent::SessionUnlocked) && self.config.enabled {
+            if self.asset.is_none() {
+                self.reload_current(ctx.bridge_mut());
+            }
+            self.redraw_epoch = self.redraw_epoch.wrapping_add(1);
+        }
+    }
+
     fn surfaces(&self, env: &HostEnv<'_>) -> Surfaces<Self::Msg> {
         if !self.config.enabled {
             return Surfaces::none();
@@ -162,9 +178,11 @@ impl Widget for WallpaperWidget {
         Surfaces::new().surface(view::build_wallpaper_surface(
             asset,
             self.config.fit,
+            self.config.resolve_tint(env.palette.accent),
             env.viewport.bar_width,
             env.viewport.screen_height,
             env.palette,
+            self.redraw_epoch,
         ))
     }
 
@@ -205,6 +223,26 @@ impl Widget for WallpaperWidget {
                         .collect(),
                 },
             ),
+            SettingEntry::new(
+                SettingsSection::Appearance,
+                "Wallpaper",
+                "wallpaper.dim_percent",
+                "Dimming",
+                SettingControl::Stepper {
+                    value: i64::from(self.config.dim_percent),
+                    min: 0,
+                    max: 70,
+                    step: 5,
+                    suffix: "%",
+                },
+            ),
+            SettingEntry::new(
+                SettingsSection::Appearance,
+                "Wallpaper",
+                "wallpaper.theme_tint",
+                "Theme Mood Tint",
+                SettingControl::Toggle(self.config.theme_tint),
+            ),
         ]
     }
 
@@ -234,6 +272,8 @@ impl Widget for WallpaperWidget {
                         enabled: true,
                         path: candidate.clone(),
                         fit: self.config.fit,
+                        dim_percent: self.config.dim_percent,
+                        theme_tint: self.config.theme_tint,
                     };
                     match load_configured_wallpaper(&probe, ctx.bridge_mut()) {
                         Ok(asset) => {
@@ -277,6 +317,24 @@ impl Widget for WallpaperWidget {
                 self.config.fit = WallpaperFit::from_index(*idx);
                 ctx.save_config();
                 ctx.play_sound(SoundCue::TabChanged);
+                true
+            }
+            ("wallpaper.dim_percent", SettingValue::Step(delta)) => {
+                let next =
+                    (i64::from(self.config.dim_percent) + i64::from(*delta) * 5).clamp(0, 70);
+                self.config.dim_percent = next as u8;
+                ctx.save_config();
+                ctx.play_sound(SoundCue::TabChanged);
+                true
+            }
+            ("wallpaper.theme_tint", SettingValue::Toggle) => {
+                self.config.theme_tint = !self.config.theme_tint;
+                ctx.save_config();
+                ctx.play_sound(if self.config.theme_tint {
+                    SoundCue::ToggleOn
+                } else {
+                    SoundCue::ToggleOff
+                });
                 true
             }
             _ => false,
@@ -500,10 +558,12 @@ mod tests {
 
         assert!(!widget.affects_bar(&WallpaperMsg::Noop));
         let entries = widget.settings_entries(&env);
-        assert_eq!(entries.len(), 3);
+        assert_eq!(entries.len(), 5);
         assert_eq!(entries[0].key, "wallpaper.enabled");
         assert_eq!(entries[1].key, "wallpaper.path");
         assert_eq!(entries[2].key, "wallpaper.fit");
+        assert_eq!(entries[3].key, "wallpaper.dim_percent");
+        assert_eq!(entries[4].key, "wallpaper.theme_tint");
 
         let mut ctx = WidgetCtx::new(
             &mut bridge,
@@ -512,6 +572,20 @@ mod tests {
             &mut icons,
             &mut asset_cache,
         );
+        assert!(widget.apply_setting(
+            "wallpaper.dim_percent",
+            &SettingValue::Step(1),
+            &env,
+            &mut ctx,
+        ));
+        assert_eq!(widget.config.dim_percent, 5);
+        assert!(widget.apply_setting(
+            "wallpaper.theme_tint",
+            &SettingValue::Toggle,
+            &env,
+            &mut ctx,
+        ));
+        assert!(widget.config.theme_tint);
         assert!(widget.apply_setting(
             "wallpaper.path",
             &SettingValue::ApplyText(String::from("/nonexistent/wallpaper/missing.png")),

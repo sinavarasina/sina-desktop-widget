@@ -682,4 +682,5 @@ register_widgets! {
     #[cfg(feature = "widget-force-kill")]     force_kill:     ForceKill      => widget_force_kill::ForceKillWidget,
     #[cfg(feature = "widget-share-picker")]   share_picker:   SharePicker    => widget_share_picker::SharePickerWidget,
     #[cfg(feature = "widget-idle")]           idle:           Idle           => widget_idle::IdleWidget,
+    #[cfg(feature = "widget-lockscreen")]     lockscreen:     Lockscreen     => widget_lockscreen::LockscreenWidget,
 }

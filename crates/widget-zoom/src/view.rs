@@ -131,6 +131,7 @@ fn build_zoom_hud(
         .fill(palette.crust.with_opacity(0.92))
         .border(px(1.0), palette.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .opacity(ease)
         .on_hover(ZoomMsg::HudHover(true))
@@ -149,14 +150,16 @@ fn build_zoom_hud(
                 text("LIVE")
                     .font(fonts.ui_semibold.clone())
                     .font_size(px(9.0))
-                    .color(palette.green),
+                    .color(palette.green)
+                    .shadow(sina_ui::popup_shell::text_readability_shadow()),
             )
         })
         .child(
             text(zoom_label)
-                .font(fonts.ui_semibold.clone())
+                .font(fonts.ui_semibold_tabular.clone())
                 .font_size(px(10.5))
-                .color(palette.accent),
+                .color(palette.accent)
+                .shadow(sina_ui::popup_shell::text_readability_shadow()),
         )
         .child(hud_divider(palette))
         .child(hud_icon_btn(

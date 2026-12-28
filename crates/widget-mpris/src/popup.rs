@@ -379,6 +379,7 @@ fn build_seek_box(state: &MprisState, pal: &ThemePalette, fonts: &ThemeFonts) ->
         .size((px(MPRIS_SEEK_TRACK_WIDTH), px(6.0)))
         .fill(pal.surface0)
         .corner_radius(px(radii.chip))
+        .shadow(sina_ui::popup_shell::track_inset_shadow())
         .clip(radii.is_rounded())
         .cursor(CursorShape::EwResize)
         .on_hover(MprisMsg::PopupHover(MprisPopupHover::Seek))

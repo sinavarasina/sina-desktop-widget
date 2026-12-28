@@ -33,6 +33,9 @@ const CLOSE_DAMP_LAMBDA: f32 = 19.0;
 const HUD_DAMP_LAMBDA: f32 = 18.0;
 /// Short compositor settle delay when closing an overlay or recapturing before `capture_screen`.
 pub const CAPTURE_SETTLE_DELAY: Duration = Duration::from_millis(40);
+/// Settle delay after resetting Hyprland `cursor:zoom_factor` to `1.0` so compositor `zoomFactor`
+/// animation finishes returning to exact 1:1 before `capture_screen` captures a Snapshot.
+pub const LIVE_ZOOM_SETTLE_DELAY: Duration = Duration::from_millis(750);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ZoomMode {
@@ -64,7 +67,9 @@ impl ZoomMode {
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "snapshot" | "frozen" | "static" => Some(Self::Snapshot),
-            "live" | "hyprland" | "compositor" => Some(Self::Live),
+            "live" | "hyprland" | "compositor" | "stream" | "screencopy" | "live-stream" => {
+                Some(Self::Live)
+            }
             _ => None,
         }
     }

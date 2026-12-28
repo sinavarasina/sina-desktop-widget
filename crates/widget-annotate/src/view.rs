@@ -42,9 +42,26 @@ pub(crate) fn build_annotate_surface(
         .map(|b| (b.strokes.clone(), b.revision))
         .unwrap_or_default();
 
+    // Layer 2a: Tightly-bounded, cache-keyed live active stroke (avoids fullscreen redraws).
+    // When using `BlendMode::DestinationOut` (Eraser), composite the live cutout directly on
+    // Layer 1 so the user sees pixel-exact erasure in real time against committed strokes.
+    let raw_live = state.active_stroke.as_ref().map(|(_, s)| s.clone());
+    let live_is_cutout = raw_live
+        .as_ref()
+        .is_some_and(|s| s.blend_mode == BlendMode::DestinationOut);
+    let live_cutout_for_layer1 = if live_is_cutout {
+        raw_live.clone()
+    } else {
+        None
+    };
+    let live_stroke = if live_is_cutout { None } else { raw_live };
+
     let committed_canvas = canvas(Size::new(px(w), px(h)), move |painter| {
         for stroke in &committed_strokes {
             draw_stroke(painter, stroke);
+        }
+        if let Some(cutout) = &live_cutout_for_layer1 {
+            draw_stroke(painter, cutout);
         }
     })
     .cache_key((
@@ -52,20 +69,17 @@ pub(crate) fn build_annotate_surface(
         ws.clone(),
         revision,
         state.clear_epoch,
+        live_is_cutout.then_some(state.live_seq),
     ))
     .key("annotate-committed-canvas")
     .input_enabled(false);
 
-    // Layer 2a: Tightly-bounded, cache-keyed live active stroke (avoids fullscreen redraws).
-    let live_stroke = state.active_stroke.as_ref().map(|(_, s)| s.clone());
     // Layer 2b: Lightweight Container circle for the eraser cursor ring (zero fullscreen canvas).
     let eraser_ring = if active
-        && (state.tool == AnnotateTool::Eraser
-            || state.stylus_barrel_eraser
-            || state.active_eraser.is_some())
+        && (state.tool == AnnotateTool::Eraser || state.stylus_barrel_eraser || live_is_cutout)
     {
         state.cursor_pos.map(|(x, y)| {
-            let color = if state.active_eraser.is_some() {
+            let color = if live_is_cutout {
                 palette.red.with_opacity(0.9)
             } else {
                 palette.subtext1.with_opacity(0.75)
@@ -77,7 +91,6 @@ pub(crate) fn build_annotate_surface(
     };
 
     let track_pointer_move = state.active_stroke.is_some()
-        || state.active_eraser.is_some()
         || state.tool == AnnotateTool::Eraser
         || state.stylus_barrel_eraser;
 
@@ -340,6 +353,7 @@ fn build_floating_toolbar(
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .on_pointer_down(|_| None)
         .on_tablet(|_| None)

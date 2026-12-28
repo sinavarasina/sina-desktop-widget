@@ -3,7 +3,7 @@
 use sina_core::palette::ThemePalette;
 use sina_core::types::ThemeFonts;
 use sina_core::widget::HostEnv;
-use sina_ui::text::{cols_for_width, marquee_slice};
+use sina_ui::text::marquee_slice;
 use sina_ui::theme::{BAR_HEIGHT, NOTIF_CENTER_TOP_MARGIN};
 use waywi::dbus::BluetoothDevice;
 use waywi::prelude::*;
@@ -111,6 +111,7 @@ pub(crate) fn build_bluetooth_popup_surface(
         .fill(palette.crust)
         .border(px(1.0), palette.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .child(build_header(widget, env))
         .child(
@@ -133,11 +134,14 @@ pub(crate) fn build_bluetooth_popup_surface(
                     .size((Length::Fill, px(22.0)))
                     .padding((px(0.0), px(10.0)))
                     .align(Align::Center)
+                    .clip(true)
                     .child(
-                        text(marquee_slice(err, 36, 0))
+                        text(err.clone())
                             .font(fonts.ui.clone())
                             .font_size(px(10.0))
-                            .color(palette.red),
+                            .color(palette.red)
+                            .ellipsis()
+                            .max_lines(1),
                     ),
             )
         })
@@ -150,7 +154,7 @@ pub(crate) fn build_bluetooth_popup_surface(
         .corner_radius(px(radii.card))
         .opacity(ease)
         .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
-        .clip(true)
+        .clip(ease < 0.99)
         .on_pointer_down(|_| None)
         .child(box_col);
 
@@ -418,17 +422,24 @@ fn build_device_row(
     } else {
         dev.address.as_str()
     };
-    let name_text = marquee_slice(raw_name, cols_for_width(184.0, 11.0), 0);
-
     let status_text = if let Some(op) = pending_op {
-        format!("{op}{}", widget.ui.pending_dots())
+        let label = match op {
+            "connecting" => "Connecting",
+            "disconnecting" => "Disconnecting",
+            "pairing" => "Pairing",
+            "removing" => "Removing",
+            other => other,
+        };
+        format!("{label}{}", widget.ui.pending_dots())
     } else if dev.connected {
-        dev.battery_percentage
-            .map_or_else(|| String::from("connected"), |b| format!("connected {b}%"))
+        dev.battery_percentage.map_or_else(
+            || String::from("Connected"),
+            |b| format!("Connected · {b}%"),
+        )
     } else if dev.paired {
-        String::from("paired")
+        String::from("Paired")
     } else {
-        String::from("pair")
+        String::from("Pair")
     };
     let status_col = if pending_op.is_some() || dev.connected {
         palette.accent
@@ -446,6 +457,7 @@ fn build_device_row(
         .padding((px(0.0), px(10.0)))
         .gap(px(8.0))
         .align(Align::Center)
+        .clip(true)
         .cursor(CursorShape::Pointer)
         .on_hover(BluetoothMsg::PopupHover(BtPopupHover::Device(idx)))
         .on_leave(BluetoothMsg::PopupLeave(BtPopupHover::Device(idx)))
@@ -472,27 +484,35 @@ fn build_device_row(
             }),
         )
         .child(
-            stack().size((px(168.0), px(16.0))).clip(true).child(
-                text(name_text)
-                    .font(fonts.ui_semibold.clone())
-                    .font_size(px(11.0))
-                    .color(palette.text),
-            ),
+            stack()
+                .size((Length::Fill, px(16.0)))
+                .flex(1.0)
+                .clip(true)
+                .child(
+                    text(raw_name.to_owned())
+                        .font(fonts.ui_semibold.clone())
+                        .font_size(px(11.0))
+                        .color(palette.text)
+                        .ellipsis()
+                        .max_lines(1)
+                        .position(Position::relative_to_parent(pct(0.0), pct(50.0)))
+                        .anchor(ElementAnchor::CenterLeft),
+                ),
         )
         .child(
             text(status_text)
                 .font(fonts.ui_semibold.clone())
                 .font_size(px(10.0))
-                .color(status_col),
+                .color(status_col)
+                .max_lines(1),
         )
-        .child(
+        .child_if(dev.trusted, || {
             text("\u{f00c}")
                 .font(fonts.ui.clone())
                 .font_size(px(9.0))
                 .bounds_mode(TextBoundsMode::Optical)
                 .color(palette.accent)
-                .visible(dev.trusted),
-        )
+        })
         .into()
 }
 

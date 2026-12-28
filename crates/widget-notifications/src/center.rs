@@ -151,6 +151,7 @@ pub(crate) fn build_notification_center_surface(
         .position(Position::absolute(px(8.0), px(animated_y)))
         .size((px(NOTIF_CENTER_WIDTH), px(animated_height)))
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .opacity(ease)
         .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)

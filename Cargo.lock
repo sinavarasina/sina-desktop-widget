@@ -2163,6 +2163,7 @@ dependencies = [
  "widget-drun",
  "widget-force-kill",
  "widget-idle",
+ "widget-lockscreen",
  "widget-mpris",
  "widget-notifications",
  "widget-polkit",
@@ -3073,6 +3074,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "waywi-pam"
+version = "0.4.3"
+dependencies = [
+ "calloop",
+ "libc",
+ "tracing",
+ "waywi-core",
+]
+
+[[package]]
 name = "waywi-render"
 version = "0.4.3"
 dependencies = [
@@ -3103,6 +3114,7 @@ dependencies = [
  "waywi-core",
  "waywi-dbus",
  "waywi-desktop",
+ "waywi-pam",
  "waywi-render",
  "waywi-system",
  "waywi-ui",
@@ -3414,6 +3426,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "widget-lockscreen"
+version = "0.2.0"
+dependencies = [
+ "sina-core",
+ "sina-ui",
+ "waywi",
+]
+
+[[package]]
 name = "widget-mpris"
 version = "0.2.0"
 dependencies = [
@@ -3557,6 +3578,7 @@ name = "widget-zoom"
 version = "0.2.0"
 dependencies = [
  "sina-core",
+ "sina-ui",
  "waywi",
 ]
 

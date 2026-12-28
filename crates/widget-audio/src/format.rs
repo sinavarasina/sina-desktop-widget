@@ -85,12 +85,14 @@ pub fn format_audio_metric(
     let sink_muted = sink_vol.is_some_and(|v| v.muted);
     let src_muted = src_vol.is_some_and(|v| v.muted);
     let sink_line = if sink_muted {
-        MetricLine::new("\u{f075f}", "0%").strikethrough()
+        MetricLine::new("\u{f075f}", "0%").strikethrough().dimmed()
     } else {
         MetricLine::new(sink_icon, format!("{sink_pct}%"))
     };
     let src_line = if src_muted {
-        MetricLine::new("\u{f036d}", if sink_active { "0%" } else { "0%*" }).strikethrough()
+        MetricLine::new("\u{f036d}", if sink_active { "0%" } else { "0%*" })
+            .strikethrough()
+            .dimmed()
     } else {
         MetricLine::new(
             "\u{f036c}",
@@ -119,13 +121,46 @@ pub fn format_audio_metric(
     ModuleMetric {
         lines: vec![sink_line, src_line],
         tooltip,
-        inactive: if sink_active { sink_muted } else { src_muted },
+        inactive: sink_muted && src_muted,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn snapshot_with_mute(sink_muted: bool, src_muted: bool) -> AudioSnapshot {
+        let mut snap = AudioSnapshot::default();
+        snap.sinks.push(AudioDevice {
+            id: 1,
+            name: String::from("sink0"),
+            description: String::from("Speaker"),
+            volume: AudioVolume {
+                linear: 0.45,
+                muted: sink_muted,
+                channels: vec![0.45, 0.45],
+                ..AudioVolume::default()
+            },
+            is_default: true,
+            ..AudioDevice::default()
+        });
+        snap.sources.push(AudioDevice {
+            id: 2,
+            name: String::from("source0"),
+            description: String::from("Mic"),
+            volume: AudioVolume {
+                linear: 1.0,
+                muted: src_muted,
+                channels: vec![1.0],
+                ..AudioVolume::default()
+            },
+            is_default: true,
+            ..AudioDevice::default()
+        });
+        snap.default_sink_id = Some(1);
+        snap.default_source_id = Some(2);
+        snap
+    }
 
     #[test]
     fn formats_fallback_when_pipewire_snapshot_missing() {
@@ -135,5 +170,33 @@ mod tests {
         assert_eq!(metric.lines[1].text, "0%");
         assert_eq!(metric.tooltip, "Device: PipeWire");
         assert!(!metric.inactive);
+    }
+
+    #[test]
+    fn dims_only_muted_line_unless_both_sink_and_source_are_muted() {
+        // Only mic muted (even while mic is active target): speaker stays bright, only mic dims.
+        let mic_only = snapshot_with_mute(false, true);
+        let metric = format_audio_metric(Some(&mic_only), AudioControlTarget::Source);
+        assert!(!metric.inactive);
+        assert!(!metric.lines[0].dimmed);
+        assert!(!metric.lines[0].strikethrough);
+        assert!(metric.lines[1].dimmed);
+        assert!(metric.lines[1].strikethrough);
+
+        // Only speaker muted: only speaker dims, mic stays bright.
+        let sink_only = snapshot_with_mute(true, false);
+        let metric = format_audio_metric(Some(&sink_only), AudioControlTarget::Sink);
+        assert!(!metric.inactive);
+        assert!(metric.lines[0].dimmed);
+        assert!(metric.lines[0].strikethrough);
+        assert!(!metric.lines[1].dimmed);
+        assert!(!metric.lines[1].strikethrough);
+
+        // Both muted: both lines dim and cell becomes inactive.
+        let both = snapshot_with_mute(true, true);
+        let metric = format_audio_metric(Some(&both), AudioControlTarget::Sink);
+        assert!(metric.inactive);
+        assert!(metric.lines[0].dimmed);
+        assert!(metric.lines[1].dimmed);
     }
 }

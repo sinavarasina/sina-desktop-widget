@@ -18,6 +18,12 @@ const QUICK_CARD_GAP: f32 = 6.0;
 const POWER_CARD_HEIGHT: f32 = 50.0;
 const POWER_BOOT_ROW_EXTRA: f32 = 38.0;
 const POWER_BTN_SIZE: f32 = 32.0;
+const STRIP_GAP_DEFAULT: f32 = 8.0;
+
+#[must_use]
+const fn strip_gap_for(count: usize) -> f32 {
+    if count >= 10 { 6.0 } else { STRIP_GAP_DEFAULT }
+}
 
 const SPRITE_FRAME_W: f32 = 168.0;
 const SPRITE_FRAME_H: f32 = 172.0;
@@ -79,7 +85,7 @@ pub(crate) fn build_quick_menu_surface(
         .corner_radius(px(radii.card))
         .opacity(ease)
         .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
-        .clip(true)
+        .clip(ease < 0.99)
         .on_pointer_down(|_| None)
         .child(col);
 
@@ -205,6 +211,7 @@ fn build_main_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quick
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .padding(px(QUICK_PAD))
         .gap(px(10.0))
@@ -532,7 +539,7 @@ fn build_power_action_row(
             };
             (format!("{}{suffix}", action.label()), action.accent(pal))
         } else if hovered {
-            (String::from("Power options"), pal.subtext1)
+            (String::from("Power Options"), pal.subtext1)
         } else {
             (String::new(), pal.overlay0)
         };
@@ -704,10 +711,12 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
     let pal = env.palette;
     let fonts = env.fonts;
     let actions = widget.state.supported_power_actions();
+    let gap = strip_gap_for(actions.len());
     let strip = row()
         .key("quick-power-strip")
         .size((Length::Fill, px(POWER_CARD_HEIGHT)))
-        .gap(px(6.0))
+        .padding((px(0.0), px(QUICK_PAD)))
+        .gap(px(gap))
         .align(Align::Center)
         .justify(Justify::Center)
         .children(
@@ -725,6 +734,7 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
             .fill(pal.crust)
             .border(px(1.0), pal.surface1)
             .corner_radius(px(radii.card))
+            .shadow(sina_ui::popup_shell::popup_drop_shadow())
             .clip(radii.is_rounded())
             .child(strip)
             .into();
@@ -901,8 +911,8 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
     let boot_row = row()
         .key("quick-power-boot-row")
         .size((Length::Fill, px(POWER_BOOT_ROW_EXTRA - 1.0)))
-        .padding((px(0.0), px(8.0)))
-        .gap(px(4.0))
+        .padding((px(0.0), px(QUICK_PAD)))
+        .gap(px(6.0))
         .align(Align::Center)
         .child(small_nav(
             "quick-power-boot-prev",
@@ -928,6 +938,7 @@ fn build_power_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Quic
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .child(strip)
         .child(container().size((Length::Fill, px(1.0))).fill(pal.surface0))
@@ -945,9 +956,11 @@ fn build_toolbox_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Qu
         return row()
             .key("quick-toolbox-card")
             .size((px(QUICK_MENU_WIDTH), px(POWER_CARD_HEIGHT)))
+            .padding((px(0.0), px(QUICK_PAD)))
             .fill(pal.crust)
             .border(px(1.0), pal.surface1)
             .corner_radius(px(radii.card))
+            .shadow(sina_ui::popup_shell::popup_drop_shadow())
             .clip(radii.is_rounded())
             .align(Align::Center)
             .justify(Justify::Center)
@@ -960,14 +973,17 @@ fn build_toolbox_card(widget: &QuickMenuWidget, env: &HostEnv<'_>) -> Element<Qu
             .into();
     }
 
+    let gap = strip_gap_for(env.toolbox_entries.len());
     row()
         .key("quick-toolbox-card")
         .size((px(QUICK_MENU_WIDTH), px(POWER_CARD_HEIGHT)))
+        .padding((px(0.0), px(QUICK_PAD)))
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
-        .gap(px(8.0))
+        .gap(px(gap))
         .align(Align::Center)
         .justify(Justify::Center)
         .children(env.toolbox_entries.iter().enumerate().map(|(idx, entry)| {

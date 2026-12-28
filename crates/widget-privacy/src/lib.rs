@@ -3,9 +3,12 @@
 
 mod view;
 
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use sina_core::config::TomlDoc;
+use sina_core::lineage::{is_generic_wrapper_name, resolve_pid_app_blocking};
 use sina_core::settings::SettingValue;
 use sina_core::sounds::SoundCue;
 use sina_core::types::{ActiveToolBadge, BarHoverTarget};
@@ -18,6 +21,7 @@ use crate::view::build_privacy_pill;
 #[derive(Debug, Clone)]
 pub enum PrivacyMsg {
     Sampled(PrivacySnapshot),
+    LineagesResolved(Vec<(u32, String)>),
     BarHover(BarHoverTarget),
     BarLeave(BarHoverTarget),
     BarPointerDown(PointerEvent),
@@ -30,6 +34,8 @@ pub struct PrivacyWidget {
     pub privacy: PrivacySnapshot,
     pub has_camera_hw: bool,
     pub show_privacy: bool,
+    pid_app_names: HashMap<u32, String>,
+    lineage_in_flight: HashSet<u32>,
 }
 
 impl PrivacyWidget {
@@ -61,6 +67,14 @@ pub fn probe_has_camera_hardware() -> bool {
 /// Formats a detailed multi-line hover tooltip for the privacy indicator column.
 #[must_use]
 pub fn privacy_tooltip(privacy: &PrivacySnapshot, share_picker_active: bool) -> String {
+    privacy_tooltip_with_resolved(privacy, share_picker_active, None)
+}
+
+fn privacy_tooltip_with_resolved(
+    privacy: &PrivacySnapshot,
+    share_picker_active: bool,
+    resolved_pids: Option<&HashMap<u32, String>>,
+) -> String {
     let mut lines = Vec::with_capacity(privacy.active.len() + 2);
     if share_picker_active {
         lines.push(String::from("Share Picker · Click to show/hide"));
@@ -80,10 +94,20 @@ pub fn privacy_tooltip(privacy: &PrivacySnapshot, share_picker_active: bool) -> 
             PrivacyAccessKind::ScreenShare => "Screen",
             PrivacyAccessKind::Location => "Loc",
         };
-        let app = if entry.app_name.is_empty() {
-            entry.node_name.as_deref().unwrap_or("unknown")
-        } else {
+        let resolved_parent = entry
+            .pid
+            .and_then(|pid| resolved_pids.and_then(|m| m.get(&pid)))
+            .map(String::as_str);
+        let app = if let Some(parent) = resolved_parent
+            && (entry.app_name.is_empty() || is_generic_wrapper_name(&entry.app_name))
+        {
+            parent
+        } else if !entry.app_name.is_empty() {
             entry.app_name.as_str()
+        } else if let Some(parent) = resolved_parent {
+            parent
+        } else {
+            entry.node_name.as_deref().unwrap_or("unknown")
         };
         lines.push(format!("{kind}: {app}"));
     }
@@ -100,13 +124,63 @@ impl Widget for PrivacyWidget {
             privacy: PrivacySnapshot::default(),
             has_camera_hw: probe_has_camera_hardware(),
             show_privacy: doc.get_bool("widgets", "show_privacy").unwrap_or(true),
+            pid_app_names: HashMap::new(),
+            lineage_in_flight: HashSet::new(),
         }
     }
 
     fn update(&mut self, msg: Self::Msg, env: &HostEnv<'_>, ctx: &mut WidgetCtx<'_, Self::Msg>) {
         match msg {
             PrivacyMsg::Sampled(snap) => {
+                let active_pids: HashSet<u32> = snap.active.iter().filter_map(|e| e.pid).collect();
+                self.pid_app_names
+                    .retain(|pid, _| active_pids.contains(pid));
+                self.lineage_in_flight
+                    .retain(|pid| active_pids.contains(pid));
+
+                let mut to_resolve: Vec<u32> = Vec::new();
+                for entry in &snap.active {
+                    if let Some(pid) = entry.pid
+                        && pid > 0
+                        && !self.pid_app_names.contains_key(&pid)
+                        && self.lineage_in_flight.insert(pid)
+                    {
+                        to_resolve.push(pid);
+                    }
+                }
                 self.privacy = snap;
+
+                if !to_resolve.is_empty() {
+                    if !env.snapshots.desktop_entries_loaded {
+                        ctx.emit_action(HostAction::RequestDesktopEntries);
+                    }
+                    let entries = Arc::clone(&env.snapshots.desktop_entries);
+                    let win_hints: Vec<(u32, String)> = env
+                        .snapshots
+                        .active_client
+                        .as_ref()
+                        .and_then(|c| c.pid.map(|p| (p, c.class.clone())))
+                        .into_iter()
+                        .collect();
+                    ctx.spawn_blocking(
+                        move || {
+                            to_resolve
+                                .into_iter()
+                                .filter_map(|pid| {
+                                    resolve_pid_app_blocking(pid, &entries, &win_hints)
+                                        .map(|app| (pid, app.display_name))
+                                })
+                                .collect::<Vec<_>>()
+                        },
+                        PrivacyMsg::LineagesResolved,
+                    );
+                }
+            }
+            PrivacyMsg::LineagesResolved(resolved) => {
+                for (pid, name) in resolved {
+                    self.lineage_in_flight.remove(&pid);
+                    self.pid_app_names.insert(pid, name);
+                }
             }
             PrivacyMsg::BarHover(target) => {
                 ctx.emit_action(HostAction::SetBarHover(target));
@@ -159,9 +233,11 @@ impl Widget for PrivacyWidget {
 
     fn tooltip(&self, target: BarHoverTarget, env: &HostEnv<'_>) -> Option<String> {
         match target {
-            BarHoverTarget::PrivacyStatus => {
-                Some(privacy_tooltip(&self.privacy, env.share_picker_active))
-            }
+            BarHoverTarget::PrivacyStatus => Some(privacy_tooltip_with_resolved(
+                &self.privacy,
+                env.share_picker_active,
+                Some(&self.pid_app_names),
+            )),
             BarHoverTarget::ActiveToolBadge => match env.active_tool_badge? {
                 ActiveToolBadge::LiveZoom { factor } => {
                     Some(format!("Live Zoom active ({factor:.1}x)\nClick to exit"))

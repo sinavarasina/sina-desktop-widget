@@ -324,6 +324,8 @@ pub fn fft_radix2(re: &mut [f32], im: &mut [f32]) {
 pub struct VisualizerState {
     pub mode: VisualizerMode,
     pub palette: VisualizerPalette,
+    /// Use multi-stop gradients across bars/waveforms (`false` renders uniform solid color).
+    pub gradient: bool,
     /// Input gain percentage (`70..=150`, default `100`).
     pub gain_pct: u16,
     /// Smoothed normalized magnitude per logarithmic frequency band (`0.0..=1.0`).
@@ -355,6 +357,7 @@ impl fmt::Debug for VisualizerState {
         f.debug_struct("VisualizerState")
             .field("mode", &self.mode)
             .field("palette", &self.palette)
+            .field("gradient", &self.gradient)
             .field("gain_pct", &self.gain_pct)
             .field("vu_left", &self.vu_left)
             .field("vu_right", &self.vu_right)
@@ -370,6 +373,7 @@ impl Default for VisualizerState {
         Self {
             mode: VisualizerMode::Bars,
             palette: VisualizerPalette::ThemeGradient,
+            gradient: true,
             gain_pct: 100,
             bands: [0.0; VIZ_BANDS],
             band_peaks: [0.0; VIZ_BANDS],

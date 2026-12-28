@@ -335,6 +335,21 @@ fn build_input_pill(
         .key("polkit-password-box")
         .size((px(INPUT_W), px(BAR_HEIGHT)))
         .fill(palette.mantle)
+        .shadow(sina_ui::popup_shell::input_inset_shadow())
+        .outline(if !ch.in_flight {
+            Outline::new(
+                px(1.0),
+                if ch.error_message.is_some() {
+                    palette.red.with_opacity(0.65)
+                } else {
+                    palette.accent.with_opacity(0.5)
+                },
+            )
+            .offset(px(-1.0))
+        } else {
+            Outline::NONE
+        })
+        .transition_outline(sina_ui::popup_shell::focus_outline_transition())
         .padding((px(0.0), px(INPUT_PAD_X)))
         .gap(px(2.0))
         .align(Align::Center)

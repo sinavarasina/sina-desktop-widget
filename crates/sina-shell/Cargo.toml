@@ -46,6 +46,7 @@ core-widgets = [
     "widget-wallpaper",
     "widget-quick-menu",
     "widget-idle",
+    "widget-lockscreen",
 ]
 
 embedded-logo = ["widget-workspaces?/embedded-logo"]
@@ -82,6 +83,7 @@ widget-wallpaper = ["dep:widget-wallpaper"]
 widget-desktop-sprite = ["dep:widget-desktop-sprite"]
 widget-quick-menu = ["dep:widget-quick-menu"]
 widget-idle = ["dep:widget-idle"]
+widget-lockscreen = ["dep:widget-lockscreen"]
 
 [dependencies]
 sina-core.workspace = true
@@ -116,3 +118,4 @@ widget-wallpaper = { workspace = true, optional = true }
 widget-desktop-sprite = { workspace = true, optional = true }
 widget-quick-menu = { workspace = true, optional = true }
 widget-idle = { workspace = true, optional = true }
+widget-lockscreen = { workspace = true, optional = true }

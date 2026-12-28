@@ -177,6 +177,7 @@ fn build_input_field(
         .key("drun-input-field")
         .size((px(input_w), px(BAR_HEIGHT)))
         .fill(palette.mantle)
+        .shadow(sina_ui::popup_shell::input_inset_shadow())
         .cursor(CursorShape::Text)
         .child(
             stack()

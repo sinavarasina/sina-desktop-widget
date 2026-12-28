@@ -110,6 +110,8 @@ pub enum SettingControl {
     Action {
         button_label: &'static str,
     },
+    /// Read-only status pill (e.g. hardware/service unavailable).
+    Info(String),
     MetricSlot {
         id: MetricWidgetId,
         placement: MetricPlacement,

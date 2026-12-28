@@ -106,6 +106,9 @@ pub trait RuntimeBridge {
     fn player(&self) -> Result<&waywi::audio::AudioPlayer>;
     fn hyprland(&self) -> Result<&HyprlandClient>;
     fn dbus(&self) -> Result<&DbusClient>;
+    fn pam(&self) -> Result<&waywi::pam::PamClient> {
+        Err(Error::unsupported_capability(Capability::Pam))
+    }
 
     fn set_backlight_percent(&mut self, device_name: &str, percent: f32) -> Result<()>;
     fn set_ddc_brightness(&mut self, _i2c_bus: u32, _percent: f32) {}
@@ -551,6 +554,9 @@ pub enum AppEvent {
         key: &'static str,
         visible: bool,
     },
+    /// Broadcast when the native `ext-session-lock-v1` lockscreen unlocks so background
+    /// surfaces (such as the desktop wallpaper) can repaint cleanly.
+    SessionUnlocked,
 }
 
 /// Action emitted by a widget back to the shell glue.

@@ -2,7 +2,7 @@
 
 A modular, native Wayland desktop shell, top bar, popup suite, and overlay toolkit built in Rust with [`waywi`](https://crates.io/crates/waywi).
 
-Organized as a **31-crate Cargo workspace** where every widget is an independent crate registered declaratively into the main MVU shell (`sina-shell`).
+Organized as a **32-crate Cargo workspace** where every widget is an independent crate registered declaratively into the main MVU shell (`sina-shell`).
 
 ## Highlights
 
@@ -23,9 +23,10 @@ Organized as a **31-crate Cargo workspace** where every widget is an independent
   - **`drun` Launcher**: native desktop entry search and launch.
   - **PolicyKit1 Agent**: drop-in replacement for `hyprpolkitagent` over `Dbus::polkit_agent` with volatile secret zeroization.
   - **Force-Kill**: native Hyprland `SIGKILL (-9)` confirmation strip for the active window.
-  - **Screen Tools**: Screenshot (`area`, `window`, `full`), Screen Annotation (mouse/tablet), Magnifier / Hyprland live zoom, Pixel Color Picker, and Hyprland XDPH Share Picker (`--share-picker`).
+  - **Native Lockscreen (`widget-lockscreen`)**: Built-in Wayland `ext-session-lock-v1` lockscreen with `waywi::pam` authentication, `fprintd` fingerprint verification, themed clock/battery/MPRIS controls, and wallpaper dimming.
+  - **Screen Tools**: Screenshot (`area`, `window`, `full`), Screen Annotation (mouse/tablet, highlighter & pixel eraser), Magnifier (`snapshot` / Hyprland `live` zoom), Pixel Color Picker, and Hyprland XDPH Share Picker (`--share-picker`).
 - **Optional Embedded Assets & Desktop Surfaces**
-  - Default build includes all 28 widgets plus embedded logo, embedded wallpaper, and the desktop sprite.
+  - Default build includes all 29 widgets plus embedded logo, embedded wallpaper, and the desktop sprite.
   - Slim build (`--no-default-features --features core-widgets`) compiles all core widgets with **zero embedded logo/wallpaper/desktop-sprite assets** so you can supply your own `[bar] logo_path` and `[wallpaper] path`.
 
 ## CLI & IPC
@@ -39,7 +40,7 @@ sina-desktop-widget [ACTION] <TARGET>       # Send IPC command (toggle | open | 
 ```
 
 Common targets:
-- **Popups & Overlays**: `drun`, `notifications`, `dnd`, `clipboard`, `caffeine`, `visualizer`, `volume`, `battery`, `wifi`, `bluetooth`, `disk`, `mpris`, `quick`, `toolbox`, `calendar`, `all`
+- **Popups & Overlays**: `drun`, `notifications`, `dnd`, `clipboard`, `caffeine`, `lock`, `visualizer`, `volume`, `battery`, `wifi`, `bluetooth`, `disk`, `mpris`, `quick`, `toolbox`, `calendar`, `all`
 - **Screen Tools & Strips**: `annotate`, `colorpicker`, `zoom [in|out|reset|live]`, `screenshot [area|window|full]`, `force-kill`
 
 Run `sina-desktop-widget --help` for the full list of targets, aliases, and environment variables.
@@ -58,7 +59,7 @@ See [`docs/configuration.md`](docs/configuration.md) for the complete reference.
 ## Build & Feature Profiles
 
 ```bash
-# Default full build (all 28 widgets + embedded logo/wallpaper + desktop sprite)
+# Default full build (all 29 widgets + embedded logo/wallpaper + desktop sprite)
 cargo build --release
 
 # Slim build (all core widgets, zero embedded logo/wallpaper/desktop-sprite)
@@ -78,14 +79,15 @@ crates/
 ├── sina-core/              # Shared config (TomlDoc), 8 ColorPalettes, Widget trait, anim, sounds, secrets
 ├── sina-ui/                # Reusable theme tokens, Powerline separators, popup shell, reel, tooltip
 ├── sina-shell/             # Main MVU glue binary (`sina-desktop-widget`) + register_widgets! macro
-└── widget-*/               # 28 self-contained widget crates (owning their state, views, config, & assets)
+└── widget-*/               # 29 self-contained widget crates (owning their state, views, config, & assets)
     ├── widget-workspaces   ├── widget-sysinfo        ├── widget-window-info   ├── widget-notifications
     ├── widget-privacy      ├── widget-visualizer     ├── widget-mpris         ├── widget-clipboard
     ├── widget-tray         ├── widget-audio          ├── widget-telemetry     ├── widget-battery
     ├── widget-wifi         ├── widget-bluetooth      ├── widget-disk          ├── widget-clock
     ├── widget-drun         ├── widget-annotate       ├── widget-zoom          ├── widget-color-picker
     ├── widget-screenshot   ├── widget-polkit         ├── widget-force-kill    ├── widget-share-picker
-    ├── widget-wallpaper    ├── widget-desktop-sprite ├── widget-quick-menu    └── widget-idle
+    ├── widget-wallpaper    ├── widget-desktop-sprite ├── widget-quick-menu    ├── widget-idle
+    └── widget-lockscreen
 ```
 
 ## Requirements

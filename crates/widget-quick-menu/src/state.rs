@@ -263,11 +263,12 @@ pub enum PowerAction {
     HybridSleep,
     SuspendThenHibernate,
     Halt,
+    Lock,
     Logout,
 }
 
 impl PowerAction {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::PowerOff,
         Self::Reboot,
         Self::RebootToFirmware,
@@ -278,6 +279,7 @@ impl PowerAction {
         Self::HybridSleep,
         Self::SuspendThenHibernate,
         Self::Halt,
+        Self::Lock,
         Self::Logout,
     ];
 
@@ -295,6 +297,7 @@ impl PowerAction {
             Self::HybridSleep => "\u{f0c2}",
             Self::SuspendThenHibernate => "\u{f252}",
             Self::Halt => "\u{f28d}",
+            Self::Lock => "\u{f023}",
             Self::Logout => "\u{f2f5}",
         }
     }
@@ -313,6 +316,7 @@ impl PowerAction {
             Self::HybridSleep => "Hybrid Sleep",
             Self::SuspendThenHibernate => "Suspend->Hibernate",
             Self::Halt => "Halt",
+            Self::Lock => "Lock",
             Self::Logout => "Logout",
         }
     }
@@ -326,6 +330,7 @@ impl PowerAction {
                 palette.blue
             }
             Self::HybridSleep | Self::SuspendThenHibernate => palette.subtext1,
+            Self::Lock => palette.accent,
             Self::Logout => palette.text,
         }
     }
@@ -344,8 +349,8 @@ impl PowerAction {
             Self::HybridSleep => caps.hybrid_sleep,
             Self::SuspendThenHibernate => caps.suspend_then_hibernate,
             Self::Halt => caps.halt,
-            // `Session.Terminate` is always available for the active user session.
-            Self::Logout => PowerActionSupport::Yes,
+            // Locking & terminating the active session are always exposed in the Power strip.
+            Self::Lock | Self::Logout => PowerActionSupport::Yes,
         }
     }
 
@@ -915,6 +920,7 @@ mod tests {
                 PowerAction::Reboot,
                 PowerAction::SoftReboot,
                 PowerAction::Suspend,
+                PowerAction::Lock,
                 PowerAction::Logout,
             ]
         );

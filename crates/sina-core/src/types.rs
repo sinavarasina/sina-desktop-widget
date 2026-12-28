@@ -155,6 +155,7 @@ pub struct MetricLine {
     pub icon: &'static str,
     pub text: String,
     pub strikethrough: bool,
+    pub dimmed: bool,
 }
 
 impl MetricLine {
@@ -164,12 +165,19 @@ impl MetricLine {
             icon,
             text: text.into(),
             strikethrough: false,
+            dimmed: false,
         }
     }
 
     #[must_use]
     pub const fn strikethrough(mut self) -> Self {
         self.strikethrough = true;
+        self
+    }
+
+    #[must_use]
+    pub const fn dimmed(mut self) -> Self {
+        self.dimmed = true;
         self
     }
 }

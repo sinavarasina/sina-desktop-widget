@@ -69,6 +69,7 @@ impl VisualizerWidget {
             .get_str("audio", "visualizer_palette")
             .and_then(VisualizerPalette::parse)
             .unwrap_or_default();
+        let gradient = doc.get_bool("audio", "visualizer_gradient").unwrap_or(true);
         let gain_pct = doc
             .get_u16_clamped("audio", "visualizer_gain_pct", 70, 150)
             .unwrap_or(100);
@@ -76,6 +77,7 @@ impl VisualizerWidget {
         self.enabled = show;
         self.state.mode = mode;
         self.state.palette = palette;
+        self.state.gradient = gradient;
         self.state.gain_pct = gain_pct;
         if !self.enabled {
             self.state.reset_immediate();
@@ -321,6 +323,13 @@ impl Widget for VisualizerWidget {
             SettingEntry::new(
                 SettingsSection::Audio,
                 "Visualizer",
+                "audio.visualizer_gradient",
+                "Visualizer Gradient",
+                SettingControl::Toggle(self.state.gradient),
+            ),
+            SettingEntry::new(
+                SettingsSection::Audio,
+                "Visualizer",
                 "audio.visualizer_gain_pct",
                 "Visualizer Gain",
                 SettingControl::Stepper {
@@ -379,6 +388,17 @@ impl Widget for VisualizerWidget {
                 }
                 true
             }
+            ("audio.visualizer_gradient", SettingValue::Toggle) => {
+                self.state.gradient = !self.state.gradient;
+                self.state.frame_seq = self.state.frame_seq.wrapping_add(1);
+                ctx.save_config();
+                ctx.play_sound(if self.state.gradient {
+                    SoundCue::ToggleOn
+                } else {
+                    SoundCue::ToggleOff
+                });
+                true
+            }
             ("audio.visualizer_gain_pct", SettingValue::Step(delta)) => {
                 let next = (i32::from(self.state.gain_pct) + delta * 10).clamp(70, 150) as u16;
                 if next != self.state.gain_pct {
@@ -405,6 +425,7 @@ impl Widget for VisualizerWidget {
     fn write_config(&self, doc: &mut TomlDoc) {
         doc.set_str("widgets", "visualizer_mode", self.state.mode.as_str());
         doc.set_str("audio", "visualizer_palette", self.state.palette.as_str());
+        doc.set_bool("audio", "visualizer_gradient", self.state.gradient);
         doc.set_int(
             "audio",
             "visualizer_gain_pct",
@@ -416,6 +437,7 @@ impl Widget for VisualizerWidget {
         self.enabled = true;
         self.state.mode = VisualizerMode::default();
         self.state.palette = VisualizerPalette::default();
+        self.state.gradient = true;
         self.state.gain_pct = 100;
         self.state.frame_seq = self.state.frame_seq.wrapping_add(1);
     }
@@ -693,16 +715,23 @@ mod tests {
 
         // Settings entries and mutations.
         let entries = widget.settings_entries(&active_env);
-        assert_eq!(entries.len(), 3);
+        assert_eq!(entries.len(), 4);
         assert_eq!(entries[0].key, "audio.visualizer_mode");
         assert_eq!(entries[1].key, "audio.visualizer_palette");
-        assert_eq!(entries[2].key, "audio.visualizer_gain_pct");
+        assert_eq!(entries[2].key, "audio.visualizer_gradient");
+        assert_eq!(entries[3].key, "audio.visualizer_gain_pct");
 
         {
             let mut ctx = WidgetCtx::new(&mut bridge, &mut sounds, false, &mut icons, &mut cache);
             assert!(widget.apply_setting(
                 "audio.visualizer_palette",
                 &SettingValue::SelectIndex(3),
+                &active_env,
+                &mut ctx
+            ));
+            assert!(widget.apply_setting(
+                "audio.visualizer_gradient",
+                &SettingValue::Toggle,
                 &active_env,
                 &mut ctx
             ));
@@ -723,6 +752,7 @@ mod tests {
             )));
         }
         assert_eq!(widget.state.palette, VisualizerPalette::Spectrum);
+        assert!(!widget.state.gradient);
         assert_eq!(widget.state.gain_pct, 120);
         assert!(!widget.enabled);
         assert!(!widget.state.is_visible());
@@ -736,6 +766,7 @@ mod tests {
         let reloaded = VisualizerWidget::init(&parsed, &active_env, &mut ctx);
         assert!(!reloaded.enabled);
         assert_eq!(reloaded.state.palette, VisualizerPalette::Spectrum);
+        assert!(!reloaded.state.gradient);
         assert_eq!(reloaded.state.gain_pct, 120);
     }
 }

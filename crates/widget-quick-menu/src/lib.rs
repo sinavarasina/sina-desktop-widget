@@ -228,6 +228,11 @@ impl QuickMenuWidget {
     }
 
     fn handle_power_action(&mut self, action: PowerAction, ctx: &mut WidgetCtx<'_, QuickMenuMsg>) {
+        // Locking the session is non-destructive and executes immediately without countdown.
+        if action == PowerAction::Lock {
+            self.execute_power_action(action, ctx);
+            return;
+        }
         let support = action.support(&self.state.logind.power_capabilities);
         if !support.is_supported() {
             self.state.power_error = Some(format!("{} not supported", action.label()));
@@ -257,6 +262,16 @@ impl QuickMenuWidget {
     }
 
     fn execute_power_action(&mut self, action: PowerAction, ctx: &mut WidgetCtx<'_, QuickMenuMsg>) {
+        if action == PowerAction::Lock {
+            self.state.power_error = None;
+            self.close_popup_immediate(ctx);
+            ctx.emit_action(HostAction::DispatchIpc {
+                target: String::from("lock"),
+                action: IpcAction::Open,
+                args: String::new(),
+            });
+            return;
+        }
         let support = action.support(&self.state.logind.power_capabilities);
         if !support.is_supported() {
             self.state.power_error = Some(format!("{} not supported", action.label()));
@@ -309,6 +324,7 @@ impl QuickMenuWidget {
             PowerAction::Halt => dbus
                 .logind()
                 .power(waywi::dbus::PowerAction::Halt, interactive),
+            PowerAction::Lock => return,
             PowerAction::Logout => dbus.logind().terminate_session(None),
         };
 
@@ -1114,6 +1130,7 @@ impl Widget for QuickMenuWidget {
 
 fn power_lifecycle_cue(action: PowerAction) -> SoundCue {
     match action {
+        PowerAction::Lock => SoundCue::ToggleOff,
         PowerAction::Logout => SoundCue::DesktopLogout,
         PowerAction::Suspend
         | PowerAction::Hibernate

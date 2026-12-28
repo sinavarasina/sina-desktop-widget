@@ -1040,6 +1040,13 @@ fn build_agent_prompt_block(
                     },
                 )
                 .corner_radius(px(sina_core::palette::current_edge_radii().control))
+                .shadow(sina_ui::popup_shell::input_inset_shadow())
+                .outline(if u_active {
+                    Outline::new(px(1.0), palette.accent.with_opacity(0.45)).offset(px(1.0))
+                } else {
+                    Outline::NONE
+                })
+                .transition_outline(sina_ui::popup_shell::focus_outline_transition())
                 .padding((px(0.0), px(8.0)))
                 .align(Align::Center)
                 .child(build_panned_text_field(PannedTextFieldSpec {
@@ -1070,6 +1077,13 @@ fn build_agent_prompt_block(
                     },
                 )
                 .corner_radius(px(sina_core::palette::current_edge_radii().control))
+                .shadow(sina_ui::popup_shell::input_inset_shadow())
+                .outline(if p_active {
+                    Outline::new(px(1.0), palette.accent.with_opacity(0.45)).offset(px(1.0))
+                } else {
+                    Outline::NONE
+                })
+                .transition_outline(sina_ui::popup_shell::focus_outline_transition())
                 .padding((px(0.0), px(8.0)))
                 .gap(px(4.0))
                 .align(Align::Center)
@@ -1135,6 +1149,9 @@ fn build_hidden_ssid_bar(
                 .fill(palette.mantle)
                 .border(px(1.0), palette.teal)
                 .corner_radius(px(sina_core::palette::current_edge_radii().control))
+                .shadow(sina_ui::popup_shell::input_inset_shadow())
+                .outline(Outline::new(px(1.0), palette.teal.with_opacity(0.45)).offset(px(1.0)))
+                .transition_outline(sina_ui::popup_shell::focus_outline_transition())
                 .padding((px(0.0), px(8.0)))
                 .gap(px(4.0))
                 .align(Align::Center)

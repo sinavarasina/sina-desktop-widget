@@ -1,10 +1,14 @@
 //! Per-application audio stream icon resolution (`application.icon-name` / `application.id` ->
 //! `.desktop` entry lookup -> binary basename / stream name -> generic fallback).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use sina_core::asset::PathAssetCache;
+use sina_core::lineage::{
+    ResolvedProcessApp, is_generic_wrapper_name, resolve_wrapper_binary_app_blocking,
+};
 use sina_core::widget::{HostAction, HostEnv, RuntimeBridge, WidgetCtx};
 use waywi::desktop::icons::XdgIconLookup;
 use waywi::prelude::*;
@@ -68,6 +72,77 @@ pub(crate) fn refresh_stream_icons(
         );
     }
     ui.capture_icons = captures;
+
+    // Prune lineage cache for streams that disappeared and queue async lineage resolution for
+    // wrapper/sandboxed streams (e.g. `bwrap`, `wine-preloader`, `Web Content`, `electron`).
+    let active_ids: HashSet<u32> = audio.streams.iter().map(|s| s.id).collect();
+    ui.stream_resolved_names
+        .retain(|id, _| active_ids.contains(id));
+    ui.stream_lineage_checked
+        .retain(|id| active_ids.contains(id));
+
+    let mut pending_lineage: Vec<(u32, bool, String)> = Vec::new();
+    for s in &audio.streams {
+        if ui.stream_lineage_checked.contains(&s.id) {
+            continue;
+        }
+        let bin = s.binary_name.as_deref().unwrap_or(&s.name);
+        let app_raw = s.app_name.as_deref().unwrap_or(&s.name);
+        if is_generic_wrapper_name(bin) || is_generic_wrapper_name(app_raw) {
+            ui.stream_lineage_checked.insert(s.id);
+            pending_lineage.push((s.id, s.direction == AudioDirection::Input, bin.to_owned()));
+        }
+    }
+
+    if !pending_lineage.is_empty() {
+        let entries_arc = Arc::clone(&env.snapshots.desktop_entries);
+        let win_hints: Vec<(u32, String)> = env
+            .snapshots
+            .active_client
+            .as_ref()
+            .and_then(|c| c.pid.map(|p| (p, c.class.clone())))
+            .into_iter()
+            .collect();
+        ctx.spawn_blocking(
+            move || {
+                pending_lineage
+                    .into_iter()
+                    .filter_map(|(id, is_capture, bin)| {
+                        resolve_wrapper_binary_app_blocking(&bin, &entries_arc, &win_hints)
+                            .map(|app| (id, is_capture, app))
+                    })
+                    .collect::<Vec<(u32, bool, ResolvedProcessApp)>>()
+            },
+            AudioMsg::StreamLineagesResolved,
+        );
+    }
+}
+
+/// Applies resolved parent application display names and icons from async lineage lookups.
+pub(crate) fn apply_resolved_stream_lineages(
+    resolved: Vec<(u32, bool, ResolvedProcessApp)>,
+    ui: &mut AudioUiState,
+    ctx: &mut WidgetCtx<'_, AudioMsg>,
+) {
+    let (bridge, icon_lookup, asset_cache) = ctx.asset_tools_mut();
+    for (id, is_capture, app) in resolved {
+        if !app.display_name.is_empty() {
+            ui.stream_resolved_names.insert(id, app.display_name);
+        }
+        if let Some(icon_name) = app.icon_name.as_deref() {
+            let mut candidates = Vec::new();
+            push_case_variants(&mut candidates, icon_name);
+            if let Some(asset) =
+                resolve_from_candidates(&candidates, bridge, icon_lookup, asset_cache)
+            {
+                if is_capture {
+                    ui.capture_icons.insert(id, Some(asset));
+                } else {
+                    ui.stream_icons.insert(id, Some(asset));
+                }
+            }
+        }
+    }
 }
 
 fn resolve_stream_icon(

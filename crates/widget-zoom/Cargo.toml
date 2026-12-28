@@ -11,4 +11,5 @@ workspace = true
 
 [dependencies]
 sina-core.workspace = true
+sina-ui.workspace = true
 waywi.workspace = true

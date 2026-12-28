@@ -68,15 +68,85 @@ pub(crate) fn load_logo_asset(
     (load_embedded_logo(palette, ctx), None)
 }
 
+/// Optional multiplicative color tint applied to the top-bar launcher logo (`Image::tint`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum LogoTintMode {
+    #[default]
+    None,
+    Accent,
+    Text,
+}
+
+impl LogoTintMode {
+    pub const ALL: [Self; 3] = [Self::None, Self::Accent, Self::Text];
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Accent => "accent",
+            Self::Text => "text",
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::None => "Original",
+            Self::Accent => "Accent",
+            Self::Text => "Text",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "none" | "original" | "off" => Some(Self::None),
+            "accent" | "theme" => Some(Self::Accent),
+            "text" | "mono" | "monochrome" => Some(Self::Text),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::None => 0,
+            Self::Accent => 1,
+            Self::Text => 2,
+        }
+    }
+
+    #[must_use]
+    pub const fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => Self::Accent,
+            2 => Self::Text,
+            _ => Self::None,
+        }
+    }
+
+    #[must_use]
+    pub const fn resolve_color(self, palette: &ThemePalette) -> Option<Color> {
+        match self {
+            Self::None => None,
+            Self::Accent => Some(palette.accent),
+            Self::Text => Some(palette.text),
+        }
+    }
+}
+
 /// Builds the clickable far-left launcher logo segment.
 pub(crate) fn build_logo(
     logo_asset: Option<ImageAsset>,
+    tint_mode: LogoTintMode,
     env: &HostEnv<'_>,
 ) -> Element<WorkspacesMsg> {
     let img: Element<WorkspacesMsg> = if let Some(asset) = logo_asset {
         image(asset)
             .size((px(LOGO_MIN_WIDTH), px(18.0)))
             .fit(ImageFit::Contain)
+            .when_some(tint_mode.resolve_color(env.palette), Image::tint)
             .into()
     } else {
         text(FALLBACK_LOGO_GLYPH)

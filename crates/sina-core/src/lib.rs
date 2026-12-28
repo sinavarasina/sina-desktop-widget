@@ -6,6 +6,7 @@ pub mod asset;
 pub mod config;
 pub mod fs_util;
 pub mod layout;
+pub mod lineage;
 pub mod palette;
 pub mod secret;
 pub mod settings;

@@ -1,0 +1,15 @@
+[package]
+name = "widget-lockscreen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Native Wayland ext-session-lock-v1 lockscreen widget with Linux-PAM and fprintd authentication"
+
+[lints]
+workspace = true
+
+[dependencies]
+sina-core.workspace = true
+sina-ui.workspace = true
+waywi.workspace = true

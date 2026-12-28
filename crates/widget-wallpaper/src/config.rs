@@ -78,6 +78,10 @@ pub struct WallpaperConfig {
     /// Empty path leaves wallpaper unloaded unless the `embedded-wallpaper` feature is enabled.
     pub path: String,
     pub fit: WallpaperFit,
+    /// Optional brightness dimming percentage (`0..=70`) applied via `Image::tint`.
+    pub dim_percent: u8,
+    /// Subtle palette mood tint blended into `Image::tint` without an extra overlay node.
+    pub theme_tint: bool,
 }
 
 impl Default for WallpaperConfig {
@@ -86,11 +90,40 @@ impl Default for WallpaperConfig {
             enabled: true,
             path: String::new(),
             fit: WallpaperFit::Cover,
+            dim_percent: 0,
+            theme_tint: false,
         }
     }
 }
 
 impl WallpaperConfig {
+    /// Computes the optional multiplicative [`waywi::prelude::Color`] tint for `Image::tint`.
+    #[must_use]
+    pub fn resolve_tint(&self, accent: waywi::prelude::Color) -> Option<waywi::prelude::Color> {
+        let dim = self.dim_percent.min(70);
+        if dim == 0 && !self.theme_tint {
+            return None;
+        }
+        let scale = 1.0 - f32::from(dim) / 100.0;
+        let (tr, tg, tb) = if self.theme_tint {
+            // Blend 18% of the active palette accent into white for a cohesive mood cast.
+            let mix = |base: f32, acc: u8| base * 0.82 + f32::from(acc) * 0.18;
+            (
+                mix(255.0, accent.r),
+                mix(255.0, accent.g),
+                mix(255.0, accent.b),
+            )
+        } else {
+            (255.0, 255.0, 255.0)
+        };
+        Some(waywi::prelude::Color::rgba(
+            (tr * scale).round().clamp(0.0, 255.0) as u8,
+            (tg * scale).round().clamp(0.0, 255.0) as u8,
+            (tb * scale).round().clamp(0.0, 255.0) as u8,
+            255,
+        ))
+    }
+
     #[must_use]
     pub fn from_doc(doc: &TomlDoc) -> Self {
         let mut cfg = Self::default();
@@ -105,6 +138,12 @@ impl WallpaperConfig {
         {
             cfg.fit = fit;
         }
+        if let Some(dim) = doc.get_i64("wallpaper", "dim_percent") {
+            cfg.dim_percent = dim.clamp(0, 70) as u8;
+        }
+        if let Some(tint) = doc.get_bool("wallpaper", "theme_tint") {
+            cfg.theme_tint = tint;
+        }
         cfg
     }
 
@@ -112,6 +151,8 @@ impl WallpaperConfig {
         doc.set_bool("wallpaper", "enabled", self.enabled);
         doc.set_str("wallpaper", "path", &self.path);
         doc.set_str("wallpaper", "fit", self.fit.as_str());
+        doc.set_int("wallpaper", "dim_percent", i64::from(self.dim_percent));
+        doc.set_bool("wallpaper", "theme_tint", self.theme_tint);
     }
 }
 
@@ -137,6 +178,8 @@ mod tests {
             enabled: false,
             path: String::from(r#"/home/sina/Pictures/yuki "night" #1\wall.png"#),
             fit: WallpaperFit::Contain,
+            dim_percent: 25,
+            theme_tint: true,
         };
         let mut doc = TomlDoc::new();
         cfg.write_to_doc(&mut doc);

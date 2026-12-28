@@ -1,6 +1,6 @@
 //! Minimalist per-workspace screen annotation model with pressure-sensitive vector
-//! strokes, segment-splitting eraser, bounded Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), and
-//! aggressive heap reclamation on clear.
+//! strokes, Porter-Duff `BlendMode::DestinationOut` pixel-accurate eraser, bounded Undo/Redo
+//! (`Ctrl+Z` / `Ctrl+Y`), and aggressive heap reclamation on clear.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,8 +10,6 @@ use sina_core::anim::RevealAnim;
 use sina_core::palette::ThemePalette;
 use sina_core::types::WorkspaceKey;
 use waywi::prelude::*;
-
-use crate::eraser;
 
 /// Maximum Undo entries retained per workspace to bound long-session RAM usage.
 pub const MAX_UNDO_STEPS: usize = 48;
@@ -57,6 +55,7 @@ pub enum AnnotateTool {
     #[default]
     Pen,
     Highlighter,
+    /// Pixel-accurate Porter-Duff `BlendMode::DestinationOut` cutout eraser.
     Eraser,
 }
 
@@ -149,6 +148,7 @@ pub struct Stroke {
     pub color: Color,
     pub base_width: f32,
     pub pressure_sensitive: bool,
+    pub blend_mode: BlendMode,
     pub points: Vec<StrokePoint>,
     pub bounds: StrokeBounds,
 }
@@ -172,9 +172,17 @@ impl Stroke {
             color,
             base_width,
             pressure_sensitive,
+            blend_mode: BlendMode::SourceOver,
             points: vec![start],
             bounds,
         }
+    }
+
+    /// Sets the Porter-Duff compositing [`BlendMode`] used when rasterizing this stroke.
+    #[must_use]
+    pub const fn with_blend_mode(mut self, mode: BlendMode) -> Self {
+        self.blend_mode = mode;
+        self
     }
 
     /// Computes effective half-width at `pressure` (`0.05..=1.0`).
@@ -231,16 +239,11 @@ impl Stroke {
     }
 }
 
-/// Compact reversible delta recorded on each committed draw or eraser drag.
+/// Compact reversible delta recorded on each committed draw or eraser stroke.
 #[derive(Debug, Clone)]
 enum UndoEntry {
     /// Appended one stroke at the end of `strokes`.
     AddStroke(Arc<Stroke>),
-    /// Eraser drag replaced `before` stroke list with `after` (stored as cheap `Arc` slices).
-    EraseBatch {
-        before: Vec<Arc<Stroke>>,
-        after: Vec<Arc<Stroke>>,
-    },
 }
 
 /// Per-workspace annotation board with bounded undo/redo history and `Canvas` cache revision.
@@ -286,45 +289,22 @@ impl AnnotationBoard {
         self.revision = self.revision.wrapping_add(1);
     }
 
-    pub fn record_erase_batch(&mut self, before: Vec<Arc<Stroke>>) {
-        let after = self.strokes.clone();
-        self.push_undo(UndoEntry::EraseBatch { before, after });
-    }
-
     pub fn undo(&mut self) -> bool {
-        let Some(entry) = self.undo_stack.pop() else {
+        let Some(UndoEntry::AddStroke(arc)) = self.undo_stack.pop() else {
             return false;
         };
-        match entry {
-            UndoEntry::AddStroke(arc) => {
-                self.strokes.pop();
-                self.redo_stack.push(UndoEntry::AddStroke(arc));
-            }
-            UndoEntry::EraseBatch { before, after } => {
-                self.strokes = before.clone();
-                self.redo_stack
-                    .push(UndoEntry::EraseBatch { before, after });
-            }
-        }
+        self.strokes.pop();
+        self.redo_stack.push(UndoEntry::AddStroke(arc));
         self.revision = self.revision.wrapping_add(1);
         true
     }
 
     pub fn redo(&mut self) -> bool {
-        let Some(entry) = self.redo_stack.pop() else {
+        let Some(UndoEntry::AddStroke(arc)) = self.redo_stack.pop() else {
             return false;
         };
-        match entry {
-            UndoEntry::AddStroke(arc) => {
-                self.strokes.push(Arc::clone(&arc));
-                self.undo_stack.push(UndoEntry::AddStroke(arc));
-            }
-            UndoEntry::EraseBatch { before, after } => {
-                self.strokes = after.clone();
-                self.undo_stack
-                    .push(UndoEntry::EraseBatch { before, after });
-            }
-        }
+        self.strokes.push(Arc::clone(&arc));
+        self.undo_stack.push(UndoEntry::AddStroke(arc));
         self.revision = self.revision.wrapping_add(1);
         true
     }
@@ -360,16 +340,6 @@ pub struct StrokeInputStart {
     pub force_eraser: bool,
 }
 
-/// In-progress eraser drag session (grouped into a single Undo entry on lift).
-#[derive(Debug, Clone)]
-pub struct ActiveEraserDrag {
-    pub source: ActiveInputSource,
-    pub last_x: f32,
-    pub last_y: f32,
-    pub snapshot_before: Vec<Arc<Stroke>>,
-    pub modified: bool,
-}
-
 /// Application state for the minimalist per-workspace screen annotation overlay.
 #[derive(Debug)]
 pub struct AnnotateState {
@@ -384,8 +354,6 @@ pub struct AnnotateState {
     pub boards: HashMap<WorkspaceKey, AnnotationBoard>,
     /// Active freehand stroke currently being drawn (rendered on the fast top canvas layer).
     pub active_stroke: Option<(ActiveInputSource, Stroke)>,
-    /// Active vector eraser drag session.
-    pub active_eraser: Option<ActiveEraserDrag>,
     /// Temporary eraser override via stylus barrel button (`BTN_STYLUS`).
     pub stylus_barrel_eraser: bool,
     /// Last known cursor/stylus position on the canvas (for crisp eraser radius preview).
@@ -407,7 +375,6 @@ impl Default for AnnotateState {
             brush_size: f32::from(DEFAULT_BRUSH_SIZE_U8),
             boards: HashMap::new(),
             active_stroke: None,
-            active_eraser: None,
             stylus_barrel_eraser: false,
             cursor_pos: None,
             live_seq: 0,
@@ -471,7 +438,17 @@ impl AnnotateState {
         let base = self.active_color(palette);
         match self.tool {
             AnnotateTool::Highlighter => base.with_opacity(HIGHLIGHTER_ALPHA),
-            AnnotateTool::Pen | AnnotateTool::Eraser => base,
+            AnnotateTool::Eraser => Color::WHITE,
+            AnnotateTool::Pen => base,
+        }
+    }
+
+    #[must_use]
+    pub const fn effective_blend_mode(&self) -> BlendMode {
+        match self.tool {
+            AnnotateTool::Highlighter => BlendMode::DestinationOver,
+            AnnotateTool::Eraser => BlendMode::DestinationOut,
+            AnnotateTool::Pen => BlendMode::SourceOver,
         }
     }
 
@@ -481,7 +458,8 @@ impl AnnotateState {
             AnnotateTool::Highlighter => {
                 (self.brush_size * HIGHLIGHTER_WIDTH_MULT).clamp(8.0, 44.0)
             }
-            AnnotateTool::Pen | AnnotateTool::Eraser => self.brush_size,
+            AnnotateTool::Eraser => self.eraser_radius() * 2.0,
+            AnnotateTool::Pen => self.brush_size,
         }
     }
 
@@ -535,42 +513,39 @@ impl AnnotateState {
 
         let use_eraser =
             input.force_eraser || self.tool == AnnotateTool::Eraser || self.stylus_barrel_eraser;
-        if use_eraser {
-            let snapshot_before = self
-                .boards
-                .get(ws)
-                .map(|b| b.strokes.clone())
-                .unwrap_or_default();
-            let mut drag = ActiveEraserDrag {
-                source: input.source,
-                last_x: input.x,
-                last_y: input.y,
-                snapshot_before,
-                modified: false,
-            };
-            if self.apply_eraser_segment(ws, input.x, input.y, input.x, input.y) {
-                drag.modified = true;
-            }
-            self.active_eraser = Some(drag);
-            self.bump_live();
-            return;
-        }
 
-        let start_p = if input.pressure_sensitive {
+        let (color, width, blend_mode, pressure_sensitive) = if use_eraser {
+            (
+                Color::WHITE,
+                self.eraser_radius() * 2.0,
+                BlendMode::DestinationOut,
+                false,
+            )
+        } else {
+            (
+                self.effective_stroke_color(palette),
+                self.effective_stroke_width(),
+                self.effective_blend_mode(),
+                input.pressure_sensitive,
+            )
+        };
+
+        let start_p = if pressure_sensitive {
             input.pressure.clamp(0.05, 1.0)
         } else {
             1.0
         };
         let stroke = Stroke::new(
-            self.effective_stroke_color(palette),
-            self.effective_stroke_width(),
-            input.pressure_sensitive,
+            color,
+            width,
+            pressure_sensitive,
             StrokePoint {
                 x: input.x,
                 y: input.y,
                 pressure: start_p,
             },
-        );
+        )
+        .with_blend_mode(blend_mode);
         self.active_stroke = Some((input.source, stroke));
         self.bump_live();
     }
@@ -578,36 +553,23 @@ impl AnnotateState {
     /// Updates an active draw or erase drag, or tracks hover position for the eraser cursor ring.
     pub fn move_input(
         &mut self,
-        ws: &WorkspaceKey,
+        _ws: &WorkspaceKey,
         source: ActiveInputSource,
         x: f32,
         y: f32,
         pressure: f32,
     ) {
-        let should_track_cursor = self.tool == AnnotateTool::Eraser
-            || self.stylus_barrel_eraser
-            || self.active_eraser.is_some();
+        let active_is_eraser = self
+            .active_stroke
+            .as_ref()
+            .is_some_and(|(_, s)| s.blend_mode == BlendMode::DestinationOut);
+        let should_track_cursor =
+            self.tool == AnnotateTool::Eraser || self.stylus_barrel_eraser || active_is_eraser;
         if should_track_cursor {
             self.cursor_pos = Some((x, y));
             self.bump_live();
         } else if self.active_stroke.is_some() {
             self.cursor_pos = Some((x, y));
-        }
-
-        if let Some(ref mut drag) = self.active_eraser {
-            if drag.source != source {
-                return;
-            }
-            let (ax, ay) = (drag.last_x, drag.last_y);
-            drag.last_x = x;
-            drag.last_y = y;
-            if self.apply_eraser_segment(ws, ax, ay, x, y)
-                && let Some(ref mut d) = self.active_eraser
-            {
-                d.modified = true;
-            }
-            self.bump_live();
-            return;
         }
 
         if let Some((active_src, ref mut stroke)) = self.active_stroke {
@@ -622,23 +584,16 @@ impl AnnotateState {
 
     /// Finishes the active stroke or eraser drag for `source` (or any source if `None`).
     pub fn end_input(&mut self, ws: &WorkspaceKey, source: Option<ActiveInputSource>) {
-        if let Some(drag) = self.active_eraser.take() {
-            if source.is_some_and(|s| s != drag.source) {
-                self.active_eraser = Some(drag);
-                return;
-            }
-            if drag.modified {
-                let board = self.boards.entry(ws.clone()).or_default();
-                board.record_erase_batch(drag.snapshot_before);
-                self.prune_if_completely_empty(ws);
-            }
-            self.bump_live();
-            return;
-        }
-
         if let Some((active_src, stroke)) = self.active_stroke.take() {
             if source.is_some_and(|s| s != active_src) {
                 self.active_stroke = Some((active_src, stroke));
+                return;
+            }
+            // Don't pollute an empty board with an eraser-only cutout stroke.
+            if stroke.blend_mode == BlendMode::DestinationOut
+                && !self.boards.get(ws).is_some_and(|b| !b.is_empty())
+            {
+                self.bump_live();
                 return;
             }
             let board = self.boards.entry(ws.clone()).or_default();
@@ -649,26 +604,6 @@ impl AnnotateState {
 
     pub fn finish_active_interaction(&mut self, ws: &WorkspaceKey) {
         self.end_input(ws, None);
-    }
-
-    fn apply_eraser_segment(
-        &mut self,
-        ws: &WorkspaceKey,
-        ax: f32,
-        ay: f32,
-        bx: f32,
-        by: f32,
-    ) -> bool {
-        let radius = self.eraser_radius();
-        let Some(board) = self.boards.get_mut(ws) else {
-            return false;
-        };
-        if eraser::erase_segment_on_board(board, ax, ay, bx, by, radius) {
-            board.revision = board.revision.wrapping_add(1);
-            true
-        } else {
-            false
-        }
     }
 
     pub fn undo(&mut self, ws: &WorkspaceKey) -> bool {
@@ -699,7 +634,6 @@ impl AnnotateState {
     /// Clears the current workspace board and frees all its allocated memory immediately.
     pub fn clear_workspace(&mut self, ws: &WorkspaceKey) -> bool {
         let had_active = self.active_stroke.take().is_some();
-        self.active_eraser = None;
         let had_board = if let Some(mut board) = self.boards.remove(ws) {
             let had = !board.is_empty() || board.can_undo() || board.can_redo();
             board.clear_and_free();
@@ -722,7 +656,6 @@ impl AnnotateState {
     pub fn clear_all(&mut self) -> bool {
         let had = self.has_any_board_data();
         self.active_stroke = None;
-        self.active_eraser = None;
         for board in self.boards.values_mut() {
             board.clear_and_free();
         }

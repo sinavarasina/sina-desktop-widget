@@ -5,7 +5,7 @@ mod view;
 
 use std::fmt;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use sina_core::config::TomlDoc;
 use sina_core::layout::Viewport;
@@ -19,9 +19,9 @@ use sina_core::widget::{AppEvent, HostAction, HostEnv, RuntimeBridge, Widget, Wi
 use waywi::prelude::*;
 
 pub use state::{
-    CAPTURE_SETTLE_DELAY, DEADZONE_HALF_FRAC, DEFAULT_ZOOM, DEFAULT_ZOOM_PCT, MAX_ZOOM, MIN_ZOOM,
-    ZOOM_STEP_FACTOR, ZoomAdvanceResult, ZoomHudHover, ZoomMode, ZoomPhase, ZoomState,
-    clamp_camera,
+    CAPTURE_SETTLE_DELAY, DEADZONE_HALF_FRAC, DEFAULT_ZOOM, DEFAULT_ZOOM_PCT,
+    LIVE_ZOOM_SETTLE_DELAY, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP_FACTOR, ZoomAdvanceResult, ZoomHudHover,
+    ZoomMode, ZoomPhase, ZoomState, clamp_camera,
 };
 
 /// Persistent `[tools]` configuration owned by [`ZoomWidget`].
@@ -143,6 +143,9 @@ pub struct ZoomWidget {
     pub config: ZoomConfig,
     hover: ZoomHudHover,
     live_badge_tenths: Option<u32>,
+    /// Timestamp when Hyprland `cursor:zoom_factor` was last reset from a zoomed Live session,
+    /// so Snapshot captures wait for Hyprland's `zoomFactor` animation to return to exact 1:1.
+    last_live_reset_at: Option<Instant>,
 }
 
 impl Default for ZoomWidget {
@@ -152,6 +155,7 @@ impl Default for ZoomWidget {
             config: ZoomConfig::default(),
             hover: ZoomHudHover::None,
             live_badge_tenths: None,
+            last_live_reset_at: None,
         }
     }
 }
@@ -187,7 +191,12 @@ impl ZoomWidget {
         ctx: &mut WidgetCtx<'_, ZoomMsg>,
     ) {
         if self.state.is_live() {
+            let was_zoomed = self.state.live_last_pushed_zoom > MIN_ZOOM + 0.01
+                || self.state.zoom > MIN_ZOOM + 0.01;
             reset_hyprland_live_zoom(ctx.bridge());
+            if was_zoomed {
+                self.last_live_reset_at = Some(Instant::now());
+            }
             self.clear_live_badge(ctx);
         }
         ctx.close_other_screen_tools(Self::ID);
@@ -206,8 +215,22 @@ impl ZoomWidget {
             restore,
         );
 
-        if wait_for_compositor_settle {
-            ctx.after(CAPTURE_SETTLE_DELAY, ZoomMsg::CaptureNow { seq });
+        let mut settle_delay = if wait_for_compositor_settle {
+            CAPTURE_SETTLE_DELAY
+        } else {
+            Duration::ZERO
+        };
+        if let Some(reset_at) = self.last_live_reset_at {
+            let elapsed = reset_at.elapsed();
+            if elapsed < LIVE_ZOOM_SETTLE_DELAY {
+                settle_delay = settle_delay.max(LIVE_ZOOM_SETTLE_DELAY - elapsed);
+            } else {
+                self.last_live_reset_at = None;
+            }
+        }
+
+        if !settle_delay.is_zero() {
+            ctx.after(settle_delay, ZoomMsg::CaptureNow { seq });
         } else {
             dispatch_screencopy(seq, ctx);
         }
@@ -255,13 +278,15 @@ impl ZoomWidget {
         }
         match self.state.mode {
             ZoomMode::Snapshot => {
-                let target = self.state.target_zoom.max(DEFAULT_ZOOM.min(2.0));
+                let target = if self.state.target_zoom > MIN_ZOOM + 0.05 {
+                    self.state.target_zoom
+                } else {
+                    self.state.default_zoom
+                };
                 self.open_live(target, env, ctx);
             }
             ZoomMode::Live => {
-                let saved_zoom = self.state.target_zoom.max(self.state.default_zoom);
-                reset_hyprland_live_zoom(ctx.bridge());
-                self.clear_live_badge(ctx);
+                let saved_zoom = self.state.target_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
                 let (fx, fy) = resolve_initial_cursor_focus(env.viewport, ctx.bridge());
                 self.open_snapshot(true, Some((saved_zoom, fx, fy)), env, ctx);
                 ctx.play_sound(SoundCue::ToggleOff);
@@ -333,7 +358,12 @@ impl ZoomWidget {
 
     fn force_close_and_reclaim(&mut self, ctx: &mut WidgetCtx<'_, ZoomMsg>) {
         if self.state.is_live() {
+            let was_zoomed = self.state.live_last_pushed_zoom > MIN_ZOOM + 0.01
+                || self.state.zoom > MIN_ZOOM + 0.01;
             reset_hyprland_live_zoom(ctx.bridge());
+            if was_zoomed {
+                self.last_live_reset_at = Some(Instant::now());
+            }
         }
         self.clear_live_badge(ctx);
         self.hover = ZoomHudHover::None;
@@ -485,6 +515,7 @@ impl Widget for ZoomWidget {
             config,
             hover: ZoomHudHover::None,
             live_badge_tenths: None,
+            last_live_reset_at: None,
         }
     }
 
@@ -645,12 +676,14 @@ impl Widget for ZoomWidget {
                 }
             }
             if res.live_finished {
+                self.last_live_reset_at = Some(now);
                 self.clear_live_badge(ctx);
             } else {
                 self.emit_live_badge(live_z, ctx);
             }
         } else if res.live_finished {
             reset_hyprland_live_zoom(ctx.bridge());
+            self.last_live_reset_at = Some(now);
             self.clear_live_badge(ctx);
         }
     }

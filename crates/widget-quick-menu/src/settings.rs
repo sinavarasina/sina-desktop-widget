@@ -246,6 +246,12 @@ fn build_section_rail(
                 BorderSides::all(Border::new(px(1.0), border))
             })
             .corner_radius(px(radii.control))
+            .outline(if active {
+                Outline::new(px(1.0), pal.accent.with_opacity(0.45)).offset(px(1.0))
+            } else {
+                Outline::NONE
+            })
+            .transition_outline(sina_ui::popup_shell::focus_outline_transition())
             .cursor(CursorShape::Pointer)
             .on_hover(QuickMenuMsg::Hover(QuickMenuHover::SettingsTab(idx)))
             .on_leave(QuickMenuMsg::Leave(QuickMenuHover::SettingsTab(idx)))
@@ -285,6 +291,7 @@ fn build_section_rail(
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .child(viewport)
         .child_if(max_scroll > 0.5, || {
@@ -343,6 +350,7 @@ fn build_section_body(
         .fill(pal.crust)
         .border(px(1.0), pal.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .padding(px(BODY_PAD))
         .gap(px(HEADER_GAP))
@@ -465,6 +473,7 @@ fn build_notched_section_banner(
         "settings-banner",
         pal.id.id_u8(),
         edge_style.id_u8(),
+        sina_core::palette::current_rounded_strength(),
         title,
         width.to_bits(),
     ))
@@ -608,6 +617,9 @@ fn build_dynamic_section_rows(
                         env.palette.accent
                     };
                     rows.push(action_row(widget, env, cur_id, entry, button_label, accent));
+                }
+                SettingControl::Info(status) => {
+                    rows.push(info_row(env, cur_id, entry, status));
                 }
                 SettingControl::MetricSlot {
                     id,
@@ -922,6 +934,41 @@ fn action_row(
         .into()
 }
 
+fn info_row(
+    env: &HostEnv<'_>,
+    row_id: usize,
+    entry: &SettingEntry,
+    status: &str,
+) -> Element<QuickMenuMsg> {
+    let pal = env.palette;
+    let fonts = env.fonts;
+    let badge = row()
+        .key(("settings-info-badge", row_id))
+        .size((Length::Auto, px(20.0)))
+        .padding((px(0.0), px(8.0)))
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fill(pal.crust)
+        .border(px(1.0), pal.surface0)
+        .corner_radius(px(env.radii().control))
+        .position(Position::absolute(
+            px(LIST_CONTENT_W - 8.0),
+            px(ROW_H * 0.5),
+        ))
+        .anchor(ElementAnchor::CenterRight)
+        .child(
+            text(status.to_owned())
+                .font(fonts.ui.clone())
+                .font_size(px(9.5))
+                .color(pal.overlay0),
+        );
+
+    row_shell(env, row_id, false, None)
+        .child(row_label(env, &entry.label, pal.overlay0))
+        .child(badge)
+        .into()
+}
+
 fn dropdown_row(
     widget: &QuickMenuWidget,
     env: &HostEnv<'_>,
@@ -1033,6 +1080,12 @@ fn dropdown_options_block(
             .fill(bg)
             .border(px(1.0), border)
             .corner_radius(px(radii.control))
+            .outline(if selected {
+                Outline::new(px(1.0), pal.accent.with_opacity(0.45)).offset(px(1.0))
+            } else {
+                Outline::NONE
+            })
+            .transition_outline(sina_ui::popup_shell::focus_outline_transition())
             .cursor(CursorShape::Pointer)
             .on_hover(QuickMenuMsg::Hover(target))
             .on_leave(QuickMenuMsg::Leave(target))

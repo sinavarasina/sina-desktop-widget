@@ -111,6 +111,7 @@ pub enum AudioMsg {
     },
     SliderDragMove(PointerEvent),
     SliderDragEnd(PointerEvent),
+    StreamLineagesResolved(Vec<(u32, bool, sina_core::lineage::ResolvedProcessApp)>),
 }
 
 /// PipeWire bar metric cell and per-app mixer/routing/balance popup widget.
@@ -699,6 +700,9 @@ impl Widget for AudioWidget {
             }
             AudioMsg::SliderDragMove(ev) => self.handle_slider_drag_move(ev, env, ctx),
             AudioMsg::SliderDragEnd(ev) => self.handle_slider_drag_end(ev, env, ctx),
+            AudioMsg::StreamLineagesResolved(resolved) => {
+                icons::apply_resolved_stream_lineages(resolved, &mut self.ui, ctx);
+            }
         }
     }
 

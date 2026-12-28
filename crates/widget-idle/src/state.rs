@@ -44,17 +44,24 @@ impl IdlePowerProfile {
 pub enum IdleLockAction {
     #[default]
     Off,
+    Builtin,
     LogindSession,
     CustomCommand,
 }
 
 impl IdleLockAction {
-    pub const ALL: [Self; 3] = [Self::Off, Self::LogindSession, Self::CustomCommand];
+    pub const ALL: [Self; 4] = [
+        Self::Off,
+        Self::Builtin,
+        Self::LogindSession,
+        Self::CustomCommand,
+    ];
 
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Off => "off",
+            Self::Builtin => "builtin",
             Self::LogindSession => "logind",
             Self::CustomCommand => "command",
         }
@@ -64,6 +71,7 @@ impl IdleLockAction {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Off => "Off",
+            Self::Builtin => "Built-in Lockscreen",
             Self::LogindSession => "Logind Lock",
             Self::CustomCommand => "Custom Command",
         }
@@ -73,16 +81,18 @@ impl IdleLockAction {
     pub const fn index(self) -> usize {
         match self {
             Self::Off => 0,
-            Self::LogindSession => 1,
-            Self::CustomCommand => 2,
+            Self::Builtin => 1,
+            Self::LogindSession => 2,
+            Self::CustomCommand => 3,
         }
     }
 
     #[must_use]
     pub const fn from_index(idx: usize) -> Self {
         match idx {
-            1 => Self::LogindSession,
-            2 => Self::CustomCommand,
+            1 => Self::Builtin,
+            2 => Self::LogindSession,
+            3 => Self::CustomCommand,
             _ => Self::Off,
         }
     }
@@ -91,6 +101,7 @@ impl IdleLockAction {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "off" | "none" | "disabled" => Some(Self::Off),
+            "builtin" | "native" | "lockscreen" => Some(Self::Builtin),
             "logind" | "session" | "logind_session" => Some(Self::LogindSession),
             "command" | "custom" | "custom_command" | "exec" => Some(Self::CustomCommand),
             _ => None,

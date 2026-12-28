@@ -13,9 +13,18 @@ const POPUP_WIDTH: f32 = 342.0;
 const HEADER_HEIGHT: f32 = 34.0;
 const PRIVACY_BANNER_HEIGHT: f32 = 22.0;
 const CARD_HEIGHT: f32 = 42.0;
+const IMAGE_CARD_HEIGHT: f32 = 48.0;
 const CARD_GAP: f32 = 4.0;
 const LIST_PAD: f32 = 6.0;
 const MAX_VISIBLE_CARDS: usize = 7;
+
+#[must_use]
+const fn entry_card_height(entry: &ClipboardEntry) -> f32 {
+    match entry.kind {
+        ClipboardEntryKind::Image { .. } => IMAGE_CARD_HEIGHT,
+        ClipboardEntryKind::Text { .. } => CARD_HEIGHT,
+    }
+}
 
 struct ActionIconBtnSpec {
     key: (&'static str, u64),
@@ -42,16 +51,40 @@ pub(crate) fn build_clipboard_popup_surface(
         .clipboard_max_cards
         .min(MAX_VISIBLE_CARDS);
     let total = state.entries.len();
-    let max_start = total.saturating_sub(max_visible);
-    let start = state.scroll_index.min(max_start);
-    let end = (start + max_visible).min(total);
-    let visible = &state.entries[start..end];
-
-    let body_h = if visible.is_empty() {
-        56.0
+    let max_body_h = LIST_PAD * 2.0
+        + (max_visible as f32) * CARD_HEIGHT
+        + (max_visible.saturating_sub(1) as f32) * CARD_GAP;
+    let (visible, body_h): (&[ClipboardEntry], f32) = if total == 0 {
+        (&[], 56.0)
     } else {
-        let n = visible.len() as f32;
-        LIST_PAD * 2.0 + n * CARD_HEIGHT + (n - 1.0).max(0.0) * CARD_GAP
+        let last = total.saturating_sub(1);
+        let vlist = VirtualListState::from_extents(
+            state.entries.iter().enumerate().map(|(idx, e)| {
+                let gap = if idx < last { CARD_GAP } else { 0.0 };
+                px(entry_card_height(e) + gap)
+            }),
+            px(CARD_HEIGHT + CARD_GAP),
+        );
+        let avail = (max_body_h - LIST_PAD * 2.0).max(CARD_HEIGHT);
+        let max_start = total.saturating_sub(1);
+        let start = state.scroll_index.min(max_start);
+        let start_off = vlist.item_offset(start).unwrap_or(LogicalPx::ZERO);
+        let mut scroll = ScrollState::new(px(avail), vlist.total_extent());
+        scroll.set_offset(start_off);
+        let range = vlist.visible_range(&scroll, 0);
+        let mut end = range.end.max(start + 1).min(total);
+        while end > start + 1 {
+            let end_off = vlist.item_offset(end).map(LogicalPx::get).unwrap_or(0.0);
+            let trailing_gap = if end < total { CARD_GAP } else { 0.0 };
+            if end_off - start_off.get() - trailing_gap <= avail + 0.01 {
+                break;
+            }
+            end -= 1;
+        }
+        let end_off = vlist.item_offset(end).map(LogicalPx::get).unwrap_or(0.0);
+        let trailing_gap = if end < total { CARD_GAP } else { 0.0 };
+        let used = (end_off - start_off.get() - trailing_gap).max(CARD_HEIGHT);
+        (&state.entries[start..end], LIST_PAD * 2.0 + used)
     };
     let show_privacy_banner = state.incognito
         || state.privacy_mode != ClipboardPrivacyMode::Masked
@@ -171,6 +204,7 @@ pub(crate) fn build_clipboard_popup_surface(
         .position(Position::absolute(px(left_x), px(animated_y)))
         .size((px(POPUP_WIDTH), px(animated_h)))
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .opacity(ease)
         .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)
@@ -503,9 +537,10 @@ fn build_entry_card(
         .max_lines(1)
         .flex(1.0);
 
+    let card_h = entry_card_height(entry);
     row()
         .key(("clip-card", id))
-        .size((Length::Fill, px(CARD_HEIGHT)))
+        .size((Length::Fill, px(card_h)))
         .fill(bg)
         .border(px(1.0), border)
         .corner_radius(px(sina_core::palette::current_edge_radii().control))

@@ -83,12 +83,13 @@ fn metric_row<M: 'static>(
     line: MetricLine,
     fg: Color,
 ) -> Element<M> {
+    let row_fg = if line.dimmed { palette.subtext0 } else { fg };
     let icon_cell = stack().size((px(METRIC_ICON_WIDTH), px(10.0))).child(
         text(line.icon)
             .font(fonts.ui_semibold.clone())
             .font_size(px(8.0))
             .bounds_mode(TextBoundsMode::Optical)
-            .color(fg)
+            .color(row_fg)
             .position(Position::relative_to_parent(pct(50.0), pct(50.0)))
             .anchor(ElementAnchor::Center),
     );
@@ -97,7 +98,7 @@ fn metric_row<M: 'static>(
         .font(fonts.ui_semibold_tabular.clone())
         .font_size(px(8.0))
         .line_height(1.1)
-        .color(fg);
+        .color(row_fg);
 
     let content = row()
         .size((Length::Auto, px(10.0)))

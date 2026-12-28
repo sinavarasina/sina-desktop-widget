@@ -1,11 +1,85 @@
-//! Generic sharp `0px` popup surface shell (click-outside backdrop, `Escape` dismissal,
-//! and top-down `RevealAnim` clip/slide geometry).
+//! Generic popup surface shell (click-outside backdrop, `Escape` dismissal,
+//! top-down `RevealAnim` clip/slide geometry, and shared shadow/outline tokens).
+
+use std::time::Duration;
 
 use sina_core::layout::Viewport;
-use sina_core::palette::{ThemePalette, current_edge_radii};
+use sina_core::palette::{ThemePalette, current_edge_radii, current_shadow_strength};
 use waywi::prelude::*;
 
 use crate::theme::POPUP_TOP_MARGIN;
+
+/// Outer drop shadow for floating popups, cards, and tooltips, scaled by `[theme] shadow_strength`.
+#[must_use]
+pub fn popup_drop_shadow() -> BoxShadow {
+    let pct = current_shadow_strength();
+    if pct == 0 {
+        return BoxShadow::new(px(0.0), px(0.0), px(0.0), Color::TRANSPARENT);
+    }
+    let s = f32::from(pct) / 100.0;
+    let offset_y = 2.0 + 6.0 * s;
+    let blur = 6.0 + 14.0 * s;
+    let spread = (2.0 * s - 0.4).max(0.0);
+    let alpha = (55.0 + 165.0 * s).round().clamp(0.0, 220.0) as u8;
+    BoxShadow::new(px(0.0), px(offset_y), px(blur), Color::rgba(0, 0, 0, alpha)).spread(px(spread))
+}
+
+/// Tactile inset shadow for recessed text input fields, scaled by `[theme] shadow_strength`.
+#[must_use]
+pub fn input_inset_shadow() -> BoxShadow {
+    let pct = current_shadow_strength();
+    if pct == 0 {
+        return BoxShadow::inset(px(0.0), px(0.0), px(0.0), Color::TRANSPARENT);
+    }
+    let s = f32::from(pct) / 100.0;
+    let alpha = (40.0 + 120.0 * s).round().clamp(0.0, 160.0) as u8;
+    BoxShadow::inset(
+        px(0.0),
+        px(1.0 + s),
+        px(2.0 + 2.5 * s),
+        Color::rgba(0, 0, 0, alpha),
+    )
+}
+
+/// Recessed inset shadow for slider and progress tracks, scaled by `[theme] shadow_strength`.
+#[must_use]
+pub fn track_inset_shadow() -> BoxShadow {
+    let pct = current_shadow_strength();
+    if pct == 0 {
+        return BoxShadow::inset(px(0.0), px(0.0), px(0.0), Color::TRANSPARENT);
+    }
+    let s = f32::from(pct) / 100.0;
+    let alpha = (45.0 + 130.0 * s).round().clamp(0.0, 175.0) as u8;
+    BoxShadow::inset(
+        px(0.0),
+        px(1.0),
+        px(1.5 + 2.0 * s),
+        Color::rgba(0, 0, 0, alpha),
+    )
+}
+
+/// High-contrast inline text drop shadow for labels over images or transparent overlays.
+#[must_use]
+pub fn text_readability_shadow() -> TextShadow {
+    let pct = current_shadow_strength();
+    if pct == 0 {
+        return TextShadow::new(px(0.0), px(0.0), px(0.0), Color::TRANSPARENT);
+    }
+    let s = f32::from(pct) / 100.0;
+    let alpha = (90.0 + 145.0 * s).round().clamp(0.0, 235.0) as u8;
+    TextShadow::new(
+        px(0.0),
+        px(1.0 + 0.5 * s),
+        px(2.0 + 2.0 * s),
+        Color::rgba(0, 0, 0, alpha),
+    )
+}
+
+/// Smooth retained transition spec for non-layout keyboard focus outlines.
+#[must_use]
+pub fn focus_outline_transition() -> TransitionSpec {
+    TransitionSpec::tween(Duration::from_millis(120), Easing::CubicOut)
+}
 
 /// Positioning and interaction parameters for a standard bar dropdown popup surface.
 #[derive(Debug, Clone)]
@@ -98,6 +172,7 @@ pub fn build_popup_surface<M: Clone + 'static>(
         .position(Position::absolute(px(clamped_x), px(animated_y)))
         .size((px(spec.width), px(animated_h)))
         .corner_radius(px(radii.card))
+        .shadow(popup_drop_shadow())
         .opacity(ease)
         .transform(Transform::identity().scale(scale_val).pivot(0.5, 0.0))
         .clip(true)

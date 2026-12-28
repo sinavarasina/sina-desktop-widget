@@ -104,7 +104,8 @@ pub(crate) fn build_screenshot_surface(
                         .key("screenshot-sel-outline")
                         .position(Position::absolute(px(rx), px(ry)))
                         .size((px(rw), px(rh)))
-                        .outline(Outline::new(px(1.5), accent))
+                        .border(px(2.0), accent)
+                        .border_dash(Dash::new([px(8.0), px(5.0)]))
                         .input_enabled(false),
                 )
             }
@@ -150,9 +151,10 @@ pub(crate) fn build_screenshot_surface(
                     .input_enabled(false)
                     .child(
                         text(badge_text)
-                            .font(fonts.ui_semibold.clone())
+                            .font(fonts.ui_semibold_tabular.clone())
                             .font_size(px(9.5))
-                            .color(palette.accent),
+                            .color(palette.accent)
+                            .shadow(sina_ui::popup_shell::text_readability_shadow()),
                     ),
             )
         });
@@ -483,9 +485,10 @@ pub(crate) fn build_screenshot_preview_surface(
                 .input_enabled(false)
                 .child(
                     text(format!("{}×{}", preview.width_px, preview.height_px))
-                        .font(fonts.ui_semibold.clone())
+                        .font(fonts.ui_semibold_tabular.clone())
                         .font_size(px(8.5))
-                        .color(palette.accent),
+                        .color(palette.accent)
+                        .shadow(sina_ui::popup_shell::text_readability_shadow()),
                 )
                 .child(
                     text(if preview.copied && has_file {
@@ -574,9 +577,15 @@ pub(crate) fn build_screenshot_preview_surface(
         ));
 
     let radii = sina_core::palette::current_edge_radii();
+    let shadow_pad_x = 16.0_f32;
+    let shadow_pad_top = 10.0_f32;
+    let shadow_pad_bottom = 22.0_f32;
     let card = column()
         .key("ss-preview-card")
-        .position(Position::absolute(px(0.0), px(slide_y)))
+        .position(Position::absolute(
+            px(shadow_pad_x),
+            px(shadow_pad_top + slide_y),
+        ))
         .size((px(PREVIEW_W), px(PREVIEW_FULL_H)))
         .padding(px(8.0))
         .gap(px(8.0))
@@ -584,6 +593,7 @@ pub(crate) fn build_screenshot_preview_surface(
         .fill(palette.crust.with_opacity(0.96))
         .border(px(1.0), palette.surface1)
         .corner_radius(px(radii.card))
+        .shadow(sina_ui::popup_shell::popup_drop_shadow())
         .clip(radii.is_rounded())
         .opacity(ease)
         .on_hover(ScreenshotMsg::PreviewHover(true))
@@ -595,8 +605,11 @@ pub(crate) fn build_screenshot_preview_surface(
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(Anchor::BOTTOM | Anchor::LEFT)
-        .margin(Edges::new(px(0.0), px(0.0), px(16.0), px(16.0)))
-        .size((px(PREVIEW_W), px(PREVIEW_FULL_H + 18.0)))
+        .margin(Edges::new(px(0.0), px(0.0), px(0.0), px(0.0)))
+        .size((
+            px(PREVIEW_W + shadow_pad_x * 2.0),
+            px(PREVIEW_FULL_H + 18.0 + shadow_pad_top + shadow_pad_bottom),
+        ))
         .input_mode(InputMode::Selective)
         .keyboard_interactivity(KeyboardInteractivity::None)
         .background(Color::TRANSPARENT)

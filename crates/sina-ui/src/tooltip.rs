@@ -44,16 +44,38 @@ pub fn build_tooltip_surface<M: 'static>(
             Border::new(px(2.0), palette.accent),
         ))
         .corner_radius(px(radii.tooltip))
+        .shadow(crate::popup_shell::popup_drop_shadow())
         .into();
+
+    // Reserve transparent breathing room inside the auto-sized Wayland surface so outer drop
+    // shadows are never clipped at the surface edge.
+    let pad_top = 8.0_f32;
+    let pad_side = 16.0_f32;
+    let pad_bottom = 22.0_f32;
+    let adjusted_margin = Edges::new(
+        px((margin.top.get() - pad_top).max(0.0)),
+        px((margin.right.get() - pad_side).max(0.0)),
+        px((margin.bottom.get() - pad_bottom).max(0.0)),
+        px((margin.left.get() - pad_side).max(0.0)),
+    );
+    let wrapper = container()
+        .size(Size::auto())
+        .padding(Edges::new(
+            px(pad_top),
+            px(pad_side),
+            px(pad_bottom),
+            px(pad_side),
+        ))
+        .child(card);
 
     LayerSurface::floating("bar-tooltip", Output::Primary)
         .layer(Layer::Overlay)
         .ignore_exclusive_zone()
         .anchor(anchor)
-        .margin(margin)
+        .margin(adjusted_margin)
         .size(Size::auto())
         .input_mode(InputMode::PassThrough)
         .keyboard_interactivity(KeyboardInteractivity::None)
         .background(Color::TRANSPARENT)
-        .child(card)
+        .child(wrapper)
 }

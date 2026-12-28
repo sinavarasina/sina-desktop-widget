@@ -1,14 +1,11 @@
-//! Desktop-layer rotating Yuki Nagato (`yuki_nagato_gekitou_wii`) sprite state, slow
-//! fade-out/fade-in transitions, natural eye blinking, notification mouth cadence,
-//! and per-variant RGBA8 pixel eviction.
+//! Desktop-layer rotating Yuki Nagato (`yuki_nagato_gekitou_wii`) sprite state, natural eye
+//! blinking, notification mouth cadence, instant pose switching, and per-variant RGBA8 pixel
+//! eviction.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use sina_core::widget::RuntimeBridge;
 use waywi::prelude::*;
-
-/// Smooth fade-out and fade-in duration per half-transition (640 ms).
-const FADE_DURATION: Duration = Duration::from_millis(640);
 
 // --- Embedded 2x seamlessly upscaled (`waifu2x-ncnn-vulkan` cunet n=1 TTA) lossless WebP slices ---
 // Total embedded size: ~318 KB (40 slices including speaking M1/M2 mouths for notification reaction).
@@ -393,22 +390,6 @@ const MOUTH_REACT_STEPS: [(MouthFrame, Duration); 7] = [
     (MouthFrame::HalfOpen, Duration::from_millis(90)),
 ];
 
-const FADE_SPEC: TransitionSpec = TransitionSpec::tween(FADE_DURATION, Easing::CubicOut);
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum SpriteFadePhase {
-    Hold {
-        elapsed_secs: u16,
-    },
-    FadingOut {
-        motion: Motion<f32>,
-        next_idx: usize,
-    },
-    FadingIn {
-        motion: Motion<f32>,
-    },
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BlinkPhase {
     #[default]
@@ -439,10 +420,32 @@ impl BlinkPhase {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpriteSurfaceLayout {
+    pub scale: f32,
+    pub sprite_w: f32,
+    pub sprite_h: f32,
+    pub box_w: f32,
+    pub box_h: f32,
+    pub pose_x: f32,
+    pub pose_y: f32,
+    pub margin_right: f32,
+}
+
+#[must_use]
+fn pose_scale_and_size(geom: PoseGeometry, screen_height: f32, scale_mult: f32) -> (f32, f32, f32) {
+    let mult = scale_mult.clamp(0.70, 1.15);
+    let scale =
+        ((screen_height * geom.target_height_ratio * mult) / geom.canvas_h).clamp(0.45, 2.5);
+    let sprite_w = (geom.canvas_w * scale).round().max(1.0);
+    let sprite_h = (geom.canvas_h * scale).round().max(1.0);
+    (scale, sprite_w, sprite_h)
+}
+
 #[derive(Debug)]
 pub struct DesktopSpriteState {
     pub active_idx: usize,
-    pub phase: SpriteFadePhase,
+    pub elapsed_secs: u16,
     pub blink: BlinkPhase,
     pub mouth_step: Option<usize>,
     pub mouth_nonce: u32,
@@ -454,7 +457,7 @@ impl Default for DesktopSpriteState {
     fn default() -> Self {
         Self {
             active_idx: 0,
-            phase: SpriteFadePhase::Hold { elapsed_secs: 0 },
+            elapsed_secs: 0,
             blink: BlinkPhase::Open,
             mouth_step: None,
             mouth_nonce: 0,
@@ -465,7 +468,7 @@ impl Default for DesktopSpriteState {
 }
 
 impl DesktopSpriteState {
-    /// Initializes the first desktop sprite variant and starts a gentle initial fade-in.
+    /// Initializes the first desktop sprite variant immediately with zero fade transition.
     pub fn ensure_loaded(&mut self, bridge: &mut dyn RuntimeBridge) {
         if self.active_assets.is_some() {
             return;
@@ -473,9 +476,7 @@ impl DesktopSpriteState {
         let idx = self.active_idx % DESKTOP_VARIANTS.len();
         if let Some(loaded) = self.load_or_cached(idx, bridge) {
             self.active_assets = Some(loaded);
-            let mut motion = Motion::new(0.0);
-            motion.retarget(1.0, FADE_SPEC, Instant::now());
-            self.phase = SpriteFadePhase::FadingIn { motion };
+            self.elapsed_secs = 0;
             self.blink = BlinkPhase::Open;
         }
     }
@@ -498,13 +499,8 @@ impl DesktopSpriteState {
         self.active_assets.is_some()
     }
 
-    #[must_use]
-    pub const fn is_fading(&self) -> bool {
-        !matches!(self.phase, SpriteFadePhase::Hold { .. })
-    }
-
-    /// Computes `(scale, sprite_w, sprite_h, margin_right)` scaled by `scale_mult` (`0.70..=1.15`)
-    /// and horizontally centered around `pos_x_ratio` (`0.10..=0.90`).
+    /// Computes `(scale, sprite_w, sprite_h, margin_right)` for the active pose scaled by
+    /// `scale_mult` (`0.70..=1.15`) and horizontally centered around `pos_x_ratio` (`0.10..=0.90`).
     #[must_use]
     pub fn layout_metrics_scaled(
         &self,
@@ -513,17 +509,52 @@ impl DesktopSpriteState {
         scale_mult: f32,
         pos_x_ratio: f32,
     ) -> (f32, f32, f32, f32) {
-        let geom = self.current_geometry();
-        let mult = scale_mult.clamp(0.70, 1.15);
-        let scale =
-            ((screen_height * geom.target_height_ratio * mult) / geom.canvas_h).clamp(0.45, 2.5);
-        let sprite_w = (geom.canvas_w * scale).round().max(1.0);
-        let sprite_h = (geom.canvas_h * scale).round().max(1.0);
+        let (scale, sprite_w, sprite_h) =
+            pose_scale_and_size(self.current_geometry(), screen_height, scale_mult);
         let target_center_x = bar_width * pos_x_ratio.clamp(0.10, 0.90);
         let margin_right = (bar_width - (target_center_x + sprite_w * 0.5))
             .clamp(8.0, (bar_width - sprite_w - 8.0).max(8.0))
             .round();
         (scale, sprite_w, sprite_h, margin_right)
+    }
+
+    /// Computes an invariant outer `LayerSurface` bounding box `(box_w, box_h, margin_right)`
+    /// across all poses so switching poses never resizes or repositions the Wayland layer surface
+    /// (preventing compositor `layers` animations), plus the bottom-centered offset `(pose_x,
+    /// pose_y)` of the active pose inside that fixed transparent surface.
+    #[must_use]
+    pub fn surface_layout_scaled(
+        &self,
+        bar_width: f32,
+        screen_height: f32,
+        scale_mult: f32,
+        pos_x_ratio: f32,
+    ) -> SpriteSurfaceLayout {
+        let mut box_w = 1.0_f32;
+        let mut box_h = 1.0_f32;
+        for variant in &DESKTOP_VARIANTS {
+            let (_, w, h) = pose_scale_and_size(variant.geometry, screen_height, scale_mult);
+            box_w = box_w.max(w);
+            box_h = box_h.max(h);
+        }
+        let target_center_x = bar_width * pos_x_ratio.clamp(0.10, 0.90);
+        let margin_right = (bar_width - (target_center_x + box_w * 0.5))
+            .clamp(8.0, (bar_width - box_w - 8.0).max(8.0))
+            .round();
+        let (scale, sprite_w, sprite_h) =
+            pose_scale_and_size(self.current_geometry(), screen_height, scale_mult);
+        let pose_x = ((box_w - sprite_w) * 0.5).round().max(0.0);
+        let pose_y = (box_h - sprite_h).round().max(0.0);
+        SpriteSurfaceLayout {
+            scale,
+            sprite_w,
+            sprite_h,
+            box_w,
+            box_h,
+            pose_x,
+            pose_y,
+            margin_right,
+        }
     }
 
     /// Evicts active decoded RGBA8 pixels and clears `active_assets` when disabled.
@@ -532,7 +563,7 @@ impl DesktopSpriteState {
             prev.evict_unique_pixels(None, bridge);
         }
         self.mouth_step = None;
-        self.phase = SpriteFadePhase::Hold { elapsed_secs: 0 };
+        self.elapsed_secs = 0;
     }
 
     /// Immediately switches to an explicit pose index (`0..6`), evicting old variant pixels.
@@ -543,7 +574,7 @@ impl DesktopSpriteState {
             return;
         }
         if self.active_idx == idx {
-            self.phase = SpriteFadePhase::Hold { elapsed_secs: 0 };
+            self.elapsed_secs = 0;
             return;
         }
         let prev_assets = self.active_assets;
@@ -555,17 +586,7 @@ impl DesktopSpriteState {
         self.active_assets = next_assets;
         self.blink = BlinkPhase::Open;
         self.mouth_step = None;
-        self.phase = SpriteFadePhase::Hold { elapsed_secs: 0 };
-    }
-
-    #[must_use]
-    pub fn opacity(&self) -> f32 {
-        match self.phase {
-            SpriteFadePhase::Hold { .. } => 1.0,
-            SpriteFadePhase::FadingOut { motion, .. } | SpriteFadePhase::FadingIn { motion } => {
-                motion.value().clamp(0.0, 1.0)
-            }
-        }
+        self.elapsed_secs = 0;
     }
 
     #[must_use]
@@ -633,98 +654,31 @@ impl DesktopSpriteState {
         }
     }
 
-    /// Triggers a smooth fade-out -> next variant -> fade-in rotation (used for idle timer).
-    pub fn trigger_rotate(&mut self) {
-        if !self.is_visible() {
-            return;
-        }
-        let next_idx = (self.active_idx + 1) % DESKTOP_VARIANTS.len();
-        let now = Instant::now();
-        match self.phase {
-            SpriteFadePhase::Hold { .. } => {
-                let mut motion = Motion::new(1.0);
-                motion.retarget(0.0, FADE_SPEC, now);
-                self.phase = SpriteFadePhase::FadingOut { motion, next_idx };
-            }
-            SpriteFadePhase::FadingIn { mut motion } => {
-                motion.retarget(0.0, FADE_SPEC, now);
-                self.phase = SpriteFadePhase::FadingOut { motion, next_idx };
-            }
-            SpriteFadePhase::FadingOut { .. } => {}
-        }
-    }
-
-    /// Instantly switches to the next sprite variant with zero fade delay (used on workspace switch),
-    /// evicting the outgoing variant's unique decoded RGBA8 pixels immediately.
+    /// Instantly switches to the next sprite variant with zero transition delay, evicting the
+    /// outgoing variant's unique decoded RGBA8 pixels immediately.
     pub fn rotate_instant(&mut self, bridge: &mut dyn RuntimeBridge) {
         if !self.is_visible() {
             return;
         }
         let next_idx = (self.active_idx + 1) % DESKTOP_VARIANTS.len();
-        let prev_assets = self.active_assets;
-        let next_assets = self.load_or_cached(next_idx, bridge);
-        if let Some(prev) = prev_assets {
-            prev.evict_unique_pixels(next_assets.as_ref(), bridge);
-        }
-        self.active_idx = next_idx;
-        self.active_assets = next_assets;
-        self.blink = BlinkPhase::Open;
-        self.mouth_step = None;
-        self.phase = SpriteFadePhase::Hold { elapsed_secs: 0 };
+        self.set_pose_instant(next_idx, bridge);
     }
 
-    /// Called once per second from `SystemEvent::TimeTick`; triggers rotation after `hold_secs` if
-    /// `auto_rotate` is enabled.
-    pub fn tick_second_with(&mut self, hold_secs: u16, auto_rotate: bool) {
+    /// Called once per second from `SystemEvent::TimeTick`; rotates pose instantly after
+    /// `hold_secs` if `auto_rotate` is enabled.
+    pub fn tick_second_with(
+        &mut self,
+        hold_secs: u16,
+        auto_rotate: bool,
+        bridge: &mut dyn RuntimeBridge,
+    ) {
         if !self.is_visible() || !auto_rotate {
             return;
         }
         let limit = hold_secs.max(1);
-        if let SpriteFadePhase::Hold {
-            ref mut elapsed_secs,
-        } = self.phase
-        {
-            *elapsed_secs = elapsed_secs.saturating_add(1);
-            if *elapsed_secs >= limit {
-                self.trigger_rotate();
-            }
-        }
-    }
-
-    /// Advances the VSync fade animation, swapping and evicting old variant pixels at opacity 0.
-    pub fn advance_fade(&mut self, now: Instant, bridge: &mut dyn RuntimeBridge) {
-        match self.phase {
-            SpriteFadePhase::Hold { .. } => {}
-            SpriteFadePhase::FadingOut {
-                mut motion,
-                next_idx,
-            } => {
-                let tick = motion.tick(now);
-                if !tick.active {
-                    let prev_assets = self.active_assets;
-                    let next_assets = self.load_or_cached(next_idx, bridge);
-                    if let Some(prev) = prev_assets {
-                        prev.evict_unique_pixels(next_assets.as_ref(), bridge);
-                    }
-                    self.active_idx = next_idx;
-                    self.active_assets = next_assets;
-                    self.blink = BlinkPhase::Open;
-                    self.mouth_step = None;
-                    let mut fade_in = Motion::new(0.0);
-                    fade_in.retarget(1.0, FADE_SPEC, now);
-                    self.phase = SpriteFadePhase::FadingIn { motion: fade_in };
-                } else {
-                    self.phase = SpriteFadePhase::FadingOut { motion, next_idx };
-                }
-            }
-            SpriteFadePhase::FadingIn { mut motion } => {
-                let tick = motion.tick(now);
-                if !tick.active {
-                    self.phase = SpriteFadePhase::Hold { elapsed_secs: 0 };
-                } else {
-                    self.phase = SpriteFadePhase::FadingIn { motion };
-                }
-            }
+        self.elapsed_secs = self.elapsed_secs.saturating_add(1);
+        if self.elapsed_secs >= limit {
+            self.rotate_instant(bridge);
         }
     }
 
@@ -758,5 +712,20 @@ mod tests {
             state.layout_metrics_scaled(1920.0, 1080.0, 1.0, 0.25);
         assert!((w_right - w_left).abs() < 0.01);
         assert!(margin_right_left > margin_right_default);
+    }
+
+    #[test]
+    fn surface_layout_keeps_layer_box_invariant_across_all_poses() {
+        let mut state = DesktopSpriteState::default();
+        let first = state.surface_layout_scaled(1920.0, 1200.0, 1.0, 0.7358);
+        for idx in 0..DESKTOP_VARIANTS.len() {
+            state.active_idx = idx;
+            let layout = state.surface_layout_scaled(1920.0, 1200.0, 1.0, 0.7358);
+            assert_eq!(layout.box_w, first.box_w);
+            assert_eq!(layout.box_h, first.box_h);
+            assert_eq!(layout.margin_right, first.margin_right);
+            assert!(layout.pose_x + layout.sprite_w <= layout.box_w + 0.5);
+            assert!((layout.pose_y + layout.sprite_h - layout.box_h).abs() < 0.5);
+        }
     }
 }

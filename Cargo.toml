@@ -42,6 +42,7 @@ widget-wallpaper = { path = "crates/widget-wallpaper", default-features = false 
 widget-desktop-sprite = { path = "crates/widget-desktop-sprite" }
 widget-quick-menu = { path = "crates/widget-quick-menu" }
 widget-idle = { path = "crates/widget-idle" }
+widget-lockscreen = { path = "crates/widget-lockscreen" }
 
 waywi = { version = "0.4.3", features = [
     "renderer-gpu",
@@ -62,6 +63,8 @@ waywi = { version = "0.4.3", features = [
     "tablet",
     "ime",
     "idle-notify",
+    "session-lock",
+    "pam",
     "control-ipc",
     "hyprland-ipc",
     "dbus",

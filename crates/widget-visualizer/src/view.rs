@@ -54,6 +54,7 @@ pub(crate) fn build_visualizer(
     let height = BAR_HEIGHT;
     let mode = viz.mode;
     let viz_palette = viz.palette;
+    let gradient = viz.gradient;
     let presence = viz.presence.clamp(0.0, 1.0);
     let seq = viz.frame_seq;
 
@@ -69,29 +70,57 @@ pub(crate) fn build_visualizer(
 
     let viz_canvas = canvas(Size::new(px(width), px(height)), move |p| match mode {
         VisualizerMode::Bars => {
-            draw_spectrum_bars(p, width, height, &bands, &band_peaks, viz_palette, theme);
+            draw_spectrum_bars(
+                p,
+                width,
+                height,
+                &bands,
+                &band_peaks,
+                viz_palette,
+                gradient,
+                theme,
+            );
         }
         VisualizerMode::Mirror => {
-            draw_mirror_bars(p, width, height, &bands, viz_palette, theme);
+            draw_mirror_bars(p, width, height, &bands, viz_palette, gradient, theme);
         }
         VisualizerMode::Oscilloscope => {
-            draw_oscilloscope(p, width, height, &scope, viz_palette, theme);
+            draw_oscilloscope(p, width, height, &scope, viz_palette, gradient, theme);
         }
         VisualizerMode::StereoVu => draw_stereo_vu(p, width, height, vu, theme),
         VisualizerMode::Wave => {
-            draw_wave_spectrum(p, width, height, &bands, viz_palette, theme);
+            draw_wave_spectrum(p, width, height, &bands, viz_palette, gradient, theme);
         }
         VisualizerMode::LedLadder => {
-            draw_led_ladder(p, width, height, &bands, &band_peaks, viz_palette, theme);
+            draw_led_ladder(
+                p,
+                width,
+                height,
+                &bands,
+                &band_peaks,
+                viz_palette,
+                gradient,
+                theme,
+            );
         }
         VisualizerMode::MinimalDots => {
-            draw_minimal_dots(p, width, height, &bands, &band_peaks, viz_palette, theme);
+            draw_minimal_dots(
+                p,
+                width,
+                height,
+                &bands,
+                &band_peaks,
+                viz_palette,
+                gradient,
+                theme,
+            );
         }
     })
     .cache_key((
         "bar-viz",
         mode.id_u8(),
         viz_palette.id_u8(),
+        u8::from(gradient),
         theme.id.id_u8(),
         seq,
         width.to_bits(),
@@ -146,6 +175,10 @@ pub(crate) fn build_visualizer(
     )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "canvas painter helper takes geometry, sample slices, and style toggles directly"
+)]
 fn draw_spectrum_bars(
     p: &mut Painter<'_>,
     w: f32,
@@ -153,6 +186,7 @@ fn draw_spectrum_bars(
     bands: &[f32; VIZ_BANDS],
     peaks: &[f32; VIZ_BANDS],
     viz_palette: VisualizerPalette,
+    gradient: bool,
     theme: &ThemePalette,
 ) {
     let (low, mid, high, peak_col) = palette_colors(viz_palette, theme);
@@ -184,10 +218,12 @@ fn draw_spectrum_bars(
     for i in 0..VIZ_BANDS {
         let x = pad_x + i as f32 * (bar_w + gap);
         let bh = (bands[i].clamp(0.0, 1.0) * plot_h).max(1.2);
-        p.fill_rect(
-            Bounds::new(px(x), px(base_y - bh), px(bar_w), px(bh)),
-            grad.clone(),
-        );
+        let rect = Bounds::new(px(x), px(base_y - bh), px(bar_w), px(bh));
+        if gradient {
+            p.fill_rect(rect, grad.clone());
+        } else {
+            p.fill_rect(rect, mid);
+        }
 
         let pk = peaks[i].clamp(0.0, 1.0);
         if pk > 0.06 {
@@ -206,6 +242,7 @@ fn draw_mirror_bars(
     h: f32,
     bands: &[f32; VIZ_BANDS],
     viz_palette: VisualizerPalette,
+    gradient: bool,
     theme: &ThemePalette,
 ) {
     let (low, mid, high, _) = palette_colors(viz_palette, theme);
@@ -236,10 +273,12 @@ fn draw_mirror_bars(
     for (i, &val) in bands.iter().enumerate() {
         let x = pad_x + i as f32 * (bar_w + gap);
         let ext = (val.clamp(0.0, 1.0) * half_h).max(1.0);
-        p.fill_rect(
-            Bounds::new(px(x), px(mid_y - ext), px(bar_w), px(ext * 2.0)),
-            grad.clone(),
-        );
+        let rect = Bounds::new(px(x), px(mid_y - ext), px(bar_w), px(ext * 2.0));
+        if gradient {
+            p.fill_rect(rect, grad.clone());
+        } else {
+            p.fill_rect(rect, mid);
+        }
     }
 }
 
@@ -249,9 +288,10 @@ fn draw_oscilloscope(
     h: f32,
     scope: &[f32; SCOPE_POINTS],
     viz_palette: VisualizerPalette,
+    gradient: bool,
     theme: &ThemePalette,
 ) {
-    let (_, mid, _, _) = palette_colors(viz_palette, theme);
+    let (low, mid, high, _) = palette_colors(viz_palette, theme);
     let pad_x = 4.0_f32;
     let pad_y = 3.0_f32;
     let plot_w = (w - pad_x * 2.0).max(8.0);
@@ -277,14 +317,62 @@ fn draw_oscilloscope(
     fill_pb
         .line_to(px(x_of(SCOPE_POINTS - 1)), px(mid_y))
         .close();
-    p.fill_path(&fill_pb, mid.with_opacity(0.18));
+    if gradient {
+        let ribbon_grad = LinearGradient::new(
+            (0.0, 0.5),
+            (1.0, 0.5),
+            [
+                GradientStop::new(0.0, low.with_opacity(0.16)),
+                GradientStop::new(0.5, mid.with_opacity(0.22)),
+                GradientStop::new(1.0, high.with_opacity(0.16)),
+            ],
+        );
+        p.fill_path(&fill_pb, ribbon_grad);
+    } else {
+        p.fill_path(&fill_pb, mid.with_opacity(0.18));
+    }
 
     let mut line_pb = PathBuilder::new();
     line_pb.move_to(px(x_of(0)), px(y_of(scope[0])));
     for (i, &v) in scope.iter().enumerate().skip(1) {
         line_pb.line_to(px(x_of(i)), px(y_of(v)));
     }
-    p.stroke_path(&line_pb, px(1.5), mid);
+
+    // Mirrored soft reflection wave via Painter 2D transform stack.
+    p.save();
+    p.translate(px(0.0), px(mid_y * 2.0));
+    p.scale(1.0, -1.0);
+    if gradient {
+        let reflect_grad = LinearGradient::new(
+            (0.0, 0.5),
+            (1.0, 0.5),
+            [
+                GradientStop::new(0.0, low.with_opacity(0.24)),
+                GradientStop::new(0.5, mid.with_opacity(0.30)),
+                GradientStop::new(1.0, high.with_opacity(0.24)),
+            ],
+        );
+        p.stroke_path(&line_pb, px(0.9), reflect_grad);
+    } else {
+        p.stroke_path(&line_pb, px(0.9), mid.with_opacity(0.25));
+    }
+    p.restore();
+
+    // Primary stroke (gradient across theme palette or uniform solid tone).
+    if gradient {
+        let stroke_grad = LinearGradient::new(
+            (0.0, 0.5),
+            (1.0, 0.5),
+            [
+                GradientStop::new(0.0, low),
+                GradientStop::new(0.5, mid),
+                GradientStop::new(1.0, high),
+            ],
+        );
+        p.stroke_path(&line_pb, px(1.5), stroke_grad);
+    } else {
+        p.stroke_path(&line_pb, px(1.5), mid);
+    }
 }
 
 fn draw_stereo_vu(p: &mut Painter<'_>, w: f32, h: f32, vu: VuLevels, theme: &ThemePalette) {
@@ -340,12 +428,13 @@ fn draw_wave_spectrum(
     h: f32,
     bands: &[f32; VIZ_BANDS],
     viz_palette: VisualizerPalette,
+    gradient: bool,
     theme: &ThemePalette,
 ) {
-    let (low, mid, _, _) = palette_colors(viz_palette, theme);
+    let (low, mid, high, _) = palette_colors(viz_palette, theme);
     let pad_x = 4.0_f32;
     let pad_t = 3.0_f32;
-    let pad_b = 3.0_f32;
+    let pad_b = 5.0_f32;
     let plot_w = (w - pad_x * 2.0).max(8.0);
     let plot_h = (h - pad_t - pad_b).max(4.0);
     let base_y = pad_t + plot_h;
@@ -360,18 +449,52 @@ fn draw_wave_spectrum(
         fill_pb.line_to(px(x_of(i)), px(y_of(v)));
     }
     fill_pb.line_to(px(x_of(VIZ_BANDS - 1)), px(base_y)).close();
-    let grad = LinearGradient::vertical(mid.with_opacity(0.45), low.with_opacity(0.06));
-    p.fill_path(&fill_pb, grad);
+    if gradient {
+        let grad = LinearGradient::vertical(mid.with_opacity(0.45), low.with_opacity(0.06));
+        p.fill_path(&fill_pb, grad);
+    } else {
+        p.fill_path(&fill_pb, mid.with_opacity(0.24));
+    }
+
+    // Subtle mirrored reflection below baseline via Painter 2D transform stack.
+    p.save();
+    p.clip_rect(Bounds::new(px(0.0), px(base_y), px(w), px(h - base_y)));
+    p.translate(px(0.0), px(base_y * 2.0));
+    p.scale(1.0, -0.35);
+    if gradient {
+        let reflect_grad = LinearGradient::vertical(mid.with_opacity(0.28), low.with_opacity(0.02));
+        p.fill_path(&fill_pb, reflect_grad);
+    } else {
+        p.fill_path(&fill_pb, mid.with_opacity(0.14));
+    }
+    p.restore();
 
     let mut line_pb = PathBuilder::new();
     line_pb.move_to(px(x_of(0)), px(y_of(bands[0])));
     for (i, &v) in bands.iter().enumerate().skip(1) {
         line_pb.line_to(px(x_of(i)), px(y_of(v)));
     }
-    p.stroke_path(&line_pb, px(1.5), mid);
+    if gradient {
+        let stroke_grad = LinearGradient::new(
+            (0.0, 0.5),
+            (1.0, 0.5),
+            [
+                GradientStop::new(0.0, low),
+                GradientStop::new(0.5, mid),
+                GradientStop::new(1.0, high),
+            ],
+        );
+        p.stroke_path(&line_pb, px(1.5), stroke_grad);
+    } else {
+        p.stroke_path(&line_pb, px(1.5), mid);
+    }
 }
 
 /// Hardware/DAW-style segmented 2px sharp LED ladder.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "canvas painter helper takes geometry, sample slices, and style toggles directly"
+)]
 fn draw_led_ladder(
     p: &mut Painter<'_>,
     w: f32,
@@ -379,6 +502,7 @@ fn draw_led_ladder(
     bands: &[f32; VIZ_BANDS],
     peaks: &[f32; VIZ_BANDS],
     viz_palette: VisualizerPalette,
+    gradient: bool,
     theme: &ThemePalette,
 ) {
     let (low, mid, high, peak_col) = palette_colors(viz_palette, theme);
@@ -414,7 +538,9 @@ fn draw_led_ladder(
             let col = if peak_cell == Some(cell) && cell >= lit {
                 peak_col.with_opacity(0.92)
             } else if cell < lit {
-                if frac > 0.72 {
+                if !gradient {
+                    mid
+                } else if frac > 0.72 {
                     high
                 } else if frac > 0.35 {
                     mid
@@ -430,6 +556,10 @@ fn draw_led_ladder(
 }
 
 /// Ultra-subtle studio peak caps floating above delicate vertical guide hairlines.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "canvas painter helper takes geometry, sample slices, and style toggles directly"
+)]
 fn draw_minimal_dots(
     p: &mut Painter<'_>,
     w: f32,
@@ -437,6 +567,7 @@ fn draw_minimal_dots(
     bands: &[f32; VIZ_BANDS],
     peaks: &[f32; VIZ_BANDS],
     viz_palette: VisualizerPalette,
+    gradient: bool,
     theme: &ThemePalette,
 ) {
     let (low, mid, high, peak_col) = palette_colors(viz_palette, theme);
@@ -463,7 +594,9 @@ fn draw_minimal_dots(
         // Live level stem accent.
         if val > 0.04 {
             let lh = (val * plot_h).max(1.5);
-            let stem_col = if val > 0.72 {
+            let stem_col = if !gradient {
+                mid
+            } else if val > 0.72 {
                 high
             } else if val > 0.35 {
                 mid
@@ -478,7 +611,13 @@ fn draw_minimal_dots(
 
         // Sharp 2px floating peak cap.
         let py = (base_y - pk * plot_h - 2.0).clamp(pad_y, base_y - 2.0);
-        let cap_col = if pk > 0.72 {
+        let cap_col = if !gradient {
+            if pk > 0.15 {
+                mid
+            } else {
+                peak_col.with_opacity(0.45)
+            }
+        } else if pk > 0.72 {
             high
         } else if pk > 0.15 {
             mid

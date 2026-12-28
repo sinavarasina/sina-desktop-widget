@@ -47,7 +47,7 @@ impl DrunWidget {
 
     fn open_drun(&mut self, env: &HostEnv<'_>, ctx: &mut WidgetCtx<'_, DrunMsg>) {
         ctx.close_other_overlays(Self::ID);
-        if !self.state.has_test_entries() && !env.snapshots.desktop_entries_loaded {
+        if !self.state.has_test_entries() {
             ctx.emit_action(HostAction::RequestDesktopEntries);
         }
         let entries = self.state.active_entries_arc(env);

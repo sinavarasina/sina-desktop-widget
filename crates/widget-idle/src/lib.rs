@@ -9,7 +9,7 @@ use sina_core::config::TomlDoc;
 use sina_core::settings::{SettingControl, SettingEntry, SettingValue, SettingsSection};
 use sina_core::sounds::SoundCue;
 use sina_core::types::{IpcAction, resolve_next};
-use sina_core::widget::{HostEnv, SystemEvent, Widget, WidgetCtx};
+use sina_core::widget::{HostAction, HostEnv, SystemEvent, Widget, WidgetCtx};
 use waywi::dbus::{LogindEvent, LogindInhibitor, PowerAction, ScreenSaverServerEvent};
 use waywi::desktop::{SpawnOptions, spawn_shell};
 use waywi::prelude::*;
@@ -119,7 +119,14 @@ impl IdleWidget {
 
     fn trigger_lock(&mut self, ctx: &mut WidgetCtx<'_, IdleMsg>) {
         match self.config.lock_action {
-            IdleLockAction::Off => {}
+            IdleLockAction::Off => return,
+            IdleLockAction::Builtin => {
+                ctx.emit_action(HostAction::DispatchIpc {
+                    target: String::from("lock"),
+                    action: IpcAction::Open,
+                    args: String::new(),
+                });
+            }
             IdleLockAction::LogindSession => {
                 if let Ok(dbus) = ctx.bridge().dbus() {
                     // Best-effort session lock request via logind.
