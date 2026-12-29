@@ -76,7 +76,7 @@ fn subsection_rank(section: SettingsSection, sub: &str) -> u8 {
         SettingsSection::Audio => match sub {
             "Event Sounds" | "XDG Event Sounds" => 0,
             "Audio Mixer" | "Mixer" | "Volume" => 1,
-            "Media (MPRIS)" | "MPRIS" => 2,
+            "Media" | "Media (MPRIS)" | "MPRIS" => 2,
             "Audio Visualizer" | "Visualizer" => 3,
             _ => 50,
         },
@@ -371,15 +371,17 @@ fn build_notched_section_banner(
     let surface1 = pal.surface1;
     let accent = pal.accent;
     let edge_style = sina_core::palette::current_edge_style();
-    let rounded = edge_style.radii().is_rounded();
+    let fillet = sina_core::palette::current_edge_radii().sep_fillet;
+    let rounded = fillet > 0.05;
 
     let ribbon_canvas = canvas(Size::new(px(width), px(HEADER_H)), move |p| {
         let notch = 9.0_f32;
         let mid_y = HEADER_H * 0.5;
         let mut pb = PathBuilder::new();
         if rounded {
-            let r_outer = 4.0_f32;
-            let r_inner = 3.2_f32;
+            let scale = (fillet / 4.6).clamp(0.25, 2.0);
+            let r_outer = (4.0 * scale).min(8.0);
+            let r_inner = (3.2 * scale).min(6.4);
             let verts = [
                 (0.5, 0.5),
                 (width - 0.5, 0.5),
@@ -417,7 +419,7 @@ fn build_notched_section_banner(
             p.fill_path(&pb, surface0);
             p.stroke_path(&pb, px(1.0), surface1);
 
-            let d = 3.0_f32;
+            let d = (3.0 * scale).min(5.2);
             let mut left_accent = PathBuilder::new();
             left_accent
                 .move_to(px(3.2), px(2.2))
@@ -674,11 +676,19 @@ fn row_shell(
         .corner_radius(px(radii.control))
 }
 
-fn row_label(env: &HostEnv<'_>, label: &str, color: Color) -> Element<QuickMenuMsg> {
+fn row_label_bounded(
+    env: &HostEnv<'_>,
+    label: &str,
+    color: Color,
+    max_w: f32,
+) -> Element<QuickMenuMsg> {
     text(label.to_owned())
         .font(env.fonts.ui.clone())
         .font_size(px(10.5))
         .color(color)
+        .size((px(max_w.max(40.0)), Length::Auto))
+        .max_lines(1)
+        .overflow(TextOverflow::EllipsisEnd)
         .position(Position::absolute(px(8.0), px(ROW_H * 0.5)))
         .anchor(ElementAnchor::CenterLeft)
         .into()
@@ -737,10 +747,11 @@ fn toggle_row(
         .on_hover(QuickMenuMsg::Hover(target))
         .on_leave(QuickMenuMsg::Leave(target))
         .on_click(QuickMenuMsg::SettingToggle { key: entry.key })
-        .child(row_label(
+        .child(row_label_bounded(
             env,
             &entry.label,
             if hovered { pal.text } else { pal.subtext1 },
+            LIST_CONTENT_W - track_w - 24.0,
         ))
         .child(switch)
         .into()
@@ -765,7 +776,7 @@ fn text_input_row(
     let display = active.map_or_else(|| value.to_owned(), |a| a.input.display_text());
     let is_empty = display.is_empty();
 
-    let input_w = 166.0_f32;
+    let input_w = 136.0_f32;
     let input_h = 22.0_f32;
     let inner_w = input_w - 10.0;
     let cursor_x = active.map_or(0.0, |a| a.cursor_x);
@@ -863,12 +874,13 @@ fn text_input_row(
                 .color(if clear_hovered { pal.red } else { pal.subtext1 }),
         );
 
+    let controls_w = input_w + 4.0 + 22.0 + 4.0 + 22.0;
     let controls = row()
         .size(Size::auto())
         .gap(px(4.0))
         .align(Align::Center)
         .position(Position::absolute(
-            px(LIST_CONTENT_W - 6.0),
+            px(LIST_CONTENT_W - 8.0),
             px(ROW_H * 0.5),
         ))
         .anchor(ElementAnchor::CenterRight)
@@ -877,10 +889,11 @@ fn text_input_row(
         .child(clear_btn);
 
     row_shell(env, row_id, focused, focused.then_some(pal.accent))
-        .child(row_label(
+        .child(row_label_bounded(
             env,
             &entry.label,
             if focused { pal.text } else { pal.subtext1 },
+            LIST_CONTENT_W - controls_w - 22.0,
         ))
         .child(controls)
         .into()
@@ -925,10 +938,11 @@ fn action_row(
         );
 
     row_shell(env, row_id, hovered, None)
-        .child(row_label(
+        .child(row_label_bounded(
             env,
             &entry.label,
             if hovered { pal.text } else { pal.subtext1 },
+            LIST_CONTENT_W - 92.0 - 24.0,
         ))
         .child(btn)
         .into()
@@ -964,7 +978,12 @@ fn info_row(
         );
 
     row_shell(env, row_id, false, None)
-        .child(row_label(env, &entry.label, pal.overlay0))
+        .child(row_label_bounded(
+            env,
+            &entry.label,
+            pal.overlay0,
+            LIST_CONTENT_W - 130.0,
+        ))
         .child(badge)
         .into()
 }
@@ -1003,6 +1022,9 @@ fn dropdown_row(
                 .font(fonts.ui_semibold.clone())
                 .font_size(px(9.5))
                 .color(if is_open { pal.accent } else { pal.text })
+                .size((px(DROPDOWN_BOX_W - 24.0), Length::Auto))
+                .max_lines(1)
+                .overflow(TextOverflow::EllipsisEnd)
                 .position(Position::absolute(px(8.0), px(11.0)))
                 .anchor(ElementAnchor::CenterLeft),
         )
@@ -1021,7 +1043,7 @@ fn dropdown_row(
         .on_hover(QuickMenuMsg::Hover(target))
         .on_leave(QuickMenuMsg::Leave(target))
         .on_click(QuickMenuMsg::SettingToggleDropdown { key: entry.key })
-        .child(row_label(
+        .child(row_label_bounded(
             env,
             &entry.label,
             if is_open || hovered {
@@ -1029,6 +1051,7 @@ fn dropdown_row(
             } else {
                 pal.subtext1
             },
+            LIST_CONTENT_W - DROPDOWN_BOX_W - 24.0,
         ))
         .child(trigger)
         .into()
@@ -1196,7 +1219,7 @@ fn stepper_row(
         ));
 
     row_shell(env, row_id, minus_hovered || plus_hovered, None)
-        .child(row_label(
+        .child(row_label_bounded(
             env,
             &entry.label,
             if minus_hovered || plus_hovered {
@@ -1204,6 +1227,7 @@ fn stepper_row(
             } else {
                 pal.subtext1
             },
+            LIST_CONTENT_W - 110.0 - 24.0,
         ))
         .child(controls)
         .into()
@@ -1347,7 +1371,12 @@ fn metric_slot_row(
     };
 
     row_shell(env, row_id, any_hover, None)
-        .child(row_label(env, &entry.label, label_col))
+        .child(row_label_bounded(
+            env,
+            &entry.label,
+            label_col,
+            LIST_CONTENT_W - 140.0,
+        ))
         .child(controls)
         .into()
 }

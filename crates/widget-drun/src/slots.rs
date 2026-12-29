@@ -3,7 +3,7 @@
 use sina_core::palette::ThemePalette;
 use sina_core::types::ThemeFonts;
 use sina_core::widget::HostEnv;
-use sina_ui::separators::{SepShape, separator, slanted_join};
+use sina_ui::separators::{SepShape, separator, slanted_gap, slanted_join};
 use sina_ui::text::marquee_slice;
 use sina_ui::theme::{BAR_HEIGHT, SEP_WIDTH};
 use waywi::prelude::*;
@@ -25,10 +25,8 @@ const fn slot_bg(palette: &ThemePalette, is_active: bool) -> Color {
 
 pub(crate) struct CountPillSpec {
     pub key_prefix: &'static str,
-    pub left_sep_key: &'static str,
+    pub left_sep: Option<(&'static str, SepShape)>,
     pub count: usize,
-    pub left_shape: SepShape,
-    pub right_sep: Option<(&'static str, SepShape)>,
 }
 
 pub(crate) fn build_hidden_count_pill(
@@ -51,12 +49,9 @@ pub(crate) fn build_hidden_count_pill(
         .key(spec.key_prefix)
         .size((Length::Auto, px(BAR_HEIGHT)))
         .align(Align::Center)
-        .child(separator(
-            spec.left_sep_key,
-            spec.left_shape,
-            palette.crust,
-            Color::TRANSPARENT,
-        ))
+        .maybe_child(spec.left_sep.map(|(left_sep_key, left_shape)| {
+            separator(left_sep_key, left_shape, palette.crust, Color::TRANSPARENT)
+        }))
         .child(
             stack()
                 .key((spec.key_prefix, 0usize))
@@ -71,14 +66,6 @@ pub(crate) fn build_hidden_count_pill(
                         .anchor(ElementAnchor::Center),
                 ),
         )
-        .maybe_child(spec.right_sep.map(|(right_sep_key, right_shape)| {
-            separator(
-                right_sep_key,
-                right_shape,
-                palette.crust,
-                Color::TRANSPARENT,
-            )
-        }))
 }
 
 pub(crate) fn build_results_section(
@@ -98,8 +85,9 @@ pub(crate) fn build_results_section(
     let selected_idx = state.selected_index();
     let count = visible.len();
     let joins_w = (count.saturating_sub(1) as f32) * SEP_WIDTH;
-    let slots_budget = (inner_total - joins_w).max(count as f32 * 40.0);
-    let slot_w = slots_budget / (count as f32);
+    let slots_budget = (inner_total - joins_w).max(count as f32 * 40.0).round();
+    let base_slot_w = (slots_budget / (count as f32)).floor();
+    let remainder = (slots_budget - base_slot_w * (count as f32)).round() as usize;
 
     let first_match = state.scroll_start;
     let first_bg = slot_bg(
@@ -129,12 +117,7 @@ pub(crate) fn build_results_section(
         .key("drun-results-row")
         .size((px(total_w), px(BAR_HEIGHT)))
         .align(Align::Center)
-        .child(separator(
-            "sep-drun-res-l",
-            SepShape::SlashLInv,
-            first_bg,
-            Color::TRANSPARENT,
-        ))
+        .child(slanted_gap("sep-drun-res-l", palette.crust, first_bg))
         .children(
             visible
                 .iter()
@@ -142,6 +125,7 @@ pub(crate) fn build_results_section(
                 .flat_map(|(slot_idx, &entry_idx)| {
                     let match_pos = state.scroll_start + slot_idx;
                     let (is_selected, is_hovered, bg) = slot_states[slot_idx];
+                    let slot_w = base_slot_w + if slot_idx < remainder { 1.0 } else { 0.0 };
                     let join: Option<Element<DrunMsg>> = slot_idx.checked_sub(1).map(|prev_idx| {
                         let (prev_selected, _, prev_bg) = slot_states[prev_idx];
                         let stroke = if prev_selected || is_selected {
@@ -167,12 +151,7 @@ pub(crate) fn build_results_section(
                     join.into_iter().chain(std::iter::once(slot))
                 }),
         )
-        .child(separator(
-            "sep-drun-res-r",
-            SepShape::SlashR,
-            last_bg,
-            Color::TRANSPARENT,
-        ))
+        .child(slanted_gap("sep-drun-res-r", last_bg, palette.crust))
         .into()
 }
 
@@ -195,12 +174,7 @@ fn build_empty_results(
         .key("drun-empty-row")
         .size((px(total_w), px(BAR_HEIGHT)))
         .align(Align::Center)
-        .child(separator(
-            "sep-drun-empty-l",
-            SepShape::SlashLInv,
-            bg,
-            Color::TRANSPARENT,
-        ))
+        .child(slanted_gap("sep-drun-empty-l", palette.crust, bg))
         .child(
             stack()
                 .key("drun-empty-body")
@@ -215,12 +189,7 @@ fn build_empty_results(
                         .anchor(ElementAnchor::Center),
                 ),
         )
-        .child(separator(
-            "sep-drun-empty-r",
-            SepShape::SlashR,
-            bg,
-            Color::TRANSPARENT,
-        ))
+        .child(slanted_gap("sep-drun-empty-r", bg, palette.crust))
         .into()
 }
 

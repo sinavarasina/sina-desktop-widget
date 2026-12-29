@@ -511,7 +511,7 @@ impl Widget for MprisWidget {
     fn settings_entries(&self, _env: &HostEnv<'_>) -> Vec<SettingEntry> {
         vec![SettingEntry::new(
             SettingsSection::Audio,
-            "Media (MPRIS)",
+            "Media",
             "mpris.seek_step_secs",
             "Seek Scroll Step",
             SettingControl::Stepper {

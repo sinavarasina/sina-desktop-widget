@@ -827,7 +827,7 @@ impl ShellState {
             ),
             (
                 "widgets.show_mpris",
-                "Media (MPRIS)",
+                "Media",
                 self.config.show_mpris,
                 cfg!(feature = "widget-mpris"),
             ),

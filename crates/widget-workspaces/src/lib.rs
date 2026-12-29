@@ -294,7 +294,7 @@ impl Widget for WorkspacesWidget {
                 "Custom Logo",
                 SettingControl::TextInput {
                     value: self.logo_path.clone(),
-                    placeholder: "Custom logo path (SVG/PNG)",
+                    placeholder: "Custom logo path",
                     error: self.logo_error.clone(),
                 },
             ),

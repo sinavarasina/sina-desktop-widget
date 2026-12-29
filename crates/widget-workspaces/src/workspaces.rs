@@ -426,18 +426,18 @@ fn active_triangle(
     palette_id: ColorPaletteId,
     color: Color,
 ) -> Element<WorkspacesMsg> {
-    let style = sina_core::palette::current_edge_style();
-    let rounded = style.radii().is_rounded();
+    let fillet = sina_core::palette::current_edge_radii().sep_fillet;
     canvas((px(ACTIVE_TRI_W), px(ACTIVE_TRI_H)), move |p| {
         let mut pb = PathBuilder::new();
-        if rounded {
+        if fillet > 0.05 {
+            let tip_r = (fillet * 0.28).clamp(0.4, 2.2);
             pb.move_to(px(0.0), px(ACTIVE_TRI_H))
-                .line_to(px(ACTIVE_TRI_W * 0.5 - 1.1), px(1.1))
+                .line_to(px(ACTIVE_TRI_W * 0.5 - tip_r), px(tip_r))
                 .quad_to(
                     px(ACTIVE_TRI_W * 0.5),
                     px(0.0),
-                    px(ACTIVE_TRI_W * 0.5 + 1.1),
-                    px(1.1),
+                    px(ACTIVE_TRI_W * 0.5 + tip_r),
+                    px(tip_r),
                 )
                 .line_to(px(ACTIVE_TRI_W), px(ACTIVE_TRI_H))
                 .close();
@@ -449,7 +449,7 @@ fn active_triangle(
         }
         p.fill_path(&pb, color);
     })
-    .cache_key((key, palette_id, color, style.id_u8()))
+    .cache_key((key, palette_id, color, fillet.to_bits()))
     .key(key)
     .position(Position::relative_to_parent(pct(50.0), pct(100.0)))
     .anchor(ElementAnchor::BottomCenter)

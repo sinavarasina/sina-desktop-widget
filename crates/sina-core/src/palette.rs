@@ -56,8 +56,8 @@ impl EdgeStyle {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Sharp => "Sharp (0px)",
-            Self::Rounded => "Rounded (Gentle)",
+            Self::Sharp => "Sharp",
+            Self::Rounded => "Rounded",
         }
     }
 

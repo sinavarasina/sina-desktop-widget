@@ -59,7 +59,7 @@ impl ZoomMode {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Snapshot => "Snapshot",
-            Self::Live => "Live (Hyprland)",
+            Self::Live => "Live",
         }
     }
 

@@ -423,7 +423,7 @@ impl Widget for LockscreenWidget {
                 "PAM Service",
                 SettingControl::TextInput {
                     value: self.config.pam_service.clone(),
-                    placeholder: "Auto (swaylock / login)",
+                    placeholder: "Auto",
                     error: None,
                 },
             ),
@@ -431,7 +431,7 @@ impl Widget for LockscreenWidget {
                 SettingsSection::Power,
                 "Lockscreen",
                 "lockscreen.fingerprint",
-                "Fingerprint (fprintd)",
+                "Fingerprint",
                 if self.state.fprint_availability.is_available() {
                     SettingControl::Toggle(self.config.enable_fingerprint)
                 } else {

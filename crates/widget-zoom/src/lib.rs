@@ -790,7 +790,7 @@ impl Widget for ZoomWidget {
                 SettingsSection::Tools,
                 "Magnifier",
                 "tools.zoom_crisp_pixels",
-                "Crisp Pixels (Nearest)",
+                "Crisp Pixels",
                 SettingControl::Toggle(self.config.zoom_crisp_pixels),
             ),
         ]

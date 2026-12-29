@@ -290,8 +290,8 @@ impl RendererMode {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Software => "CPU (Software)",
-            Self::Auto => "Auto (GPU)",
+            Self::Software => "Software",
+            Self::Auto => "Auto",
             Self::Gpu => "GPU",
         }
     }
@@ -525,7 +525,7 @@ impl WifiBackendPref {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Auto => "Auto (iwd / NM)",
+            Self::Auto => "Auto",
             Self::Iwd => "iwd only",
             Self::NetworkManager => "NetworkManager",
         }

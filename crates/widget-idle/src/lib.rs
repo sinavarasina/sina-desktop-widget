@@ -434,7 +434,7 @@ impl Widget for IdleWidget {
                 SettingsSection::Power,
                 "Idle Behavior",
                 "idle.dpms_secs",
-                "Screen Off (DPMS)",
+                "Screen Off",
                 SettingControl::Stepper {
                     value: i64::from(timeouts.dpms_secs),
                     min: 0,

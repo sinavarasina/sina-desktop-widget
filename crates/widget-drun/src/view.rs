@@ -21,9 +21,9 @@ pub(crate) fn build_drun_surface(state: &DrunState, env: &HostEnv<'_>) -> LayerS
     let ease = state.progress();
     let animated_h = (BAR_HEIGHT * ease).max(1.0);
 
-    let input_w = state.input_box_width(bar_width);
-    let left_total_w = RUNNER_PILL_W + COUNT_PILL_W + 4.0 * SEP_WIDTH + input_w;
-    let right_total_w = COUNT_PILL_W + SEP_WIDTH;
+    let input_w = state.input_box_width(bar_width).round();
+    let left_total_w = RUNNER_PILL_W + COUNT_PILL_W + 3.0 * SEP_WIDTH + input_w;
+    let right_total_w = COUNT_PILL_W;
     let results_w = (bar_width - left_total_w - right_total_w).max(80.0);
 
     let total_matches = state.match_indices.len();
@@ -36,10 +36,8 @@ pub(crate) fn build_drun_surface(state: &DrunState, env: &HostEnv<'_>) -> LayerS
     let left_count_pill = build_hidden_count_pill(
         CountPillSpec {
             key_prefix: "drun-left-cnt",
-            left_sep_key: "sep-drun-lc-l",
+            left_sep: Some(("sep-drun-lc-l", SepShape::CurveL)),
             count: left_hidden,
-            left_shape: SepShape::CurveL,
-            right_sep: Some(("sep-drun-lc-r", SepShape::SlashR)),
         },
         palette,
         fonts,
@@ -48,10 +46,8 @@ pub(crate) fn build_drun_surface(state: &DrunState, env: &HostEnv<'_>) -> LayerS
     let right_count_pill = build_hidden_count_pill(
         CountPillSpec {
             key_prefix: "drun-right-cnt",
-            left_sep_key: "sep-drun-rc-l",
+            left_sep: None,
             count: right_hidden,
-            left_shape: SepShape::SlashLInv,
-            right_sep: None,
         },
         palette,
         fonts,
@@ -177,7 +173,6 @@ fn build_input_field(
         .key("drun-input-field")
         .size((px(input_w), px(BAR_HEIGHT)))
         .fill(palette.mantle)
-        .shadow(sina_ui::popup_shell::input_inset_shadow())
         .cursor(CursorShape::Text)
         .child(
             stack()

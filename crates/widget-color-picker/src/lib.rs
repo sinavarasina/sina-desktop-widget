@@ -342,10 +342,7 @@ impl Widget for ColorPickerWidget {
             "Default Format",
             SettingControl::Dropdown {
                 selected: self.config.color_picker_format.index(),
-                options: vec![
-                    String::from("HEX (#rrggbb)"),
-                    String::from("RGB (rgb(r, g, b))"),
-                ],
+                options: vec![String::from("HEX"), String::from("RGB")],
             },
         )]
     }
