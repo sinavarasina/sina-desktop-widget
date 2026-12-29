@@ -11,7 +11,7 @@ use std::time::Instant;
 use sina_core::config::TomlDoc;
 use sina_core::settings::{SettingControl, SettingEntry, SettingValue, SettingsSection};
 use sina_core::sounds::SoundCue;
-use sina_core::types::{BarHoverTarget, IpcAction, resolve_next, scroll_direction_y};
+use sina_core::types::{BarHoverTarget, IpcAction, resolve_next};
 use sina_core::widget::{HostAction, HostEnv, SystemEvent, Widget, WidgetCtx};
 use waywi::dbus::LowMemorySeverity;
 use waywi::prelude::*;
@@ -322,17 +322,26 @@ impl Widget for ClipboardWidget {
                 }
             }
             ClipboardMsg::PopupScroll(sc) => {
-                let step = scroll_direction_y(sc);
-                if step != 0 && !self.state.entries.is_empty() {
-                    let max_idx = self.state.entries.len().saturating_sub(1);
-                    let next = if step > 0 {
-                        self.state.scroll_index.saturating_add(step as usize)
+                let max_scroll = popup::max_clipboard_scroll_y(
+                    &self.state.entries,
+                    env.viewport.layout.clipboard_max_cards,
+                );
+                if max_scroll <= 0.0 {
+                    self.state.scroll_y = 0.0;
+                    return;
+                }
+                let delta_px = if sc.discrete_y != 0 {
+                    (sc.discrete_y as f32) * popup::SCROLL_STEP_PX
+                } else {
+                    let dy = sc.delta_y.get();
+                    if sc.stop_y && dy.abs() <= f32::EPSILON {
+                        0.0
                     } else {
-                        self.state
-                            .scroll_index
-                            .saturating_sub(step.unsigned_abs() as usize)
-                    };
-                    self.state.scroll_index = next.min(max_idx);
+                        dy
+                    }
+                };
+                if delta_px.abs() > f32::EPSILON {
+                    self.state.scroll_y = (self.state.scroll_y + delta_px).clamp(0.0, max_scroll);
                 }
             }
             ClipboardMsg::ClosePopup => {
@@ -391,6 +400,11 @@ impl Widget for ClipboardWidget {
             }
             ClipboardMsg::DeleteEntry(id) => {
                 if self.state.delete_entry(id, env, ctx.bridge_mut()) {
+                    let max_scroll = popup::max_clipboard_scroll_y(
+                        &self.state.entries,
+                        env.viewport.layout.clipboard_max_cards,
+                    );
+                    self.state.scroll_y = self.state.scroll_y.clamp(0.0, max_scroll);
                     ctx.play_sound(SoundCue::ToggleOff);
                 }
             }
@@ -1202,5 +1216,76 @@ mod tests {
         };
         h.evict_thumbs(&mut widget);
         assert!(h.bridge.unloaded_assets.contains(&next_id));
+    }
+
+    #[test]
+    fn popup_scroll_clamps_to_viewport_and_does_not_collapse_short_lists() {
+        let mut h = Harness::new();
+        let mut widget = h.init_widget(&TomlDoc::new());
+        let push_text = |h: &mut Harness, widget: &mut ClipboardWidget, s: &str| {
+            h.dispatch(
+                widget,
+                ClipboardMsg::Event(Box::new(ClipboardEvent::Changed(ClipboardSnapshot {
+                    selection: ClipboardSelection::Clipboard,
+                    mime_types: vec![String::from("text/plain")],
+                    text: Some(s.to_owned()),
+                    bytes: s.as_bytes().to_vec(),
+                    primary_mime: Some(String::from("text/plain")),
+                    cleared: false,
+                    sensitive: false,
+                    privacy_hint: None,
+                }))),
+            );
+        };
+
+        // Short list (3 items < 7 max visible): scrolling down must stay clamped at 0.0.
+        for i in 0..3 {
+            push_text(&mut h, &mut widget, &format!("short item {i}"));
+        }
+        h.dispatch(
+            &mut widget,
+            ClipboardMsg::PopupScroll(ScrollEvent {
+                discrete_y: 3,
+                ..ScrollEvent::default()
+            }),
+        );
+        assert_eq!(widget.state.scroll_y, 0.0);
+
+        // Long list (12 items > 7 max visible): scrolling down clamps at max_clipboard_scroll_y.
+        for i in 3..12 {
+            push_text(&mut h, &mut widget, &format!("long item {i}"));
+        }
+        let max_scroll = popup::max_clipboard_scroll_y(&widget.state.entries, 7);
+        assert!(max_scroll > 0.0);
+
+        // Smooth touchpad pixel delta advances proportionally.
+        h.dispatch(
+            &mut widget,
+            ClipboardMsg::PopupScroll(ScrollEvent {
+                delta_y: px(20.0),
+                ..ScrollEvent::default()
+            }),
+        );
+        assert!((widget.state.scroll_y - 20.0).abs() < 0.01);
+
+        // Large discrete scroll clamps cleanly at bottom, never past max_scroll.
+        h.dispatch(
+            &mut widget,
+            ClipboardMsg::PopupScroll(ScrollEvent {
+                discrete_y: 50,
+                ..ScrollEvent::default()
+            }),
+        );
+        assert!((widget.state.scroll_y - max_scroll).abs() < 0.01);
+
+        // Scrolling back up clamps at 0.0.
+        h.dispatch(
+            &mut widget,
+            ClipboardMsg::PopupScroll(ScrollEvent {
+                discrete_y: -50,
+                ..ScrollEvent::default()
+            }),
+        );
+        assert_eq!(widget.state.scroll_y, 0.0);
     }
 }

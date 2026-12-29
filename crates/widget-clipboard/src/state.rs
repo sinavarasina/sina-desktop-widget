@@ -302,7 +302,7 @@ pub struct PendingClipboardAuth {
 pub struct ClipboardState {
     pub entries: Vec<ClipboardEntry>,
     pub popup_anim: RevealAnim,
-    pub scroll_index: usize,
+    pub scroll_y: f32,
     pub popup_left_x: f32,
     /// Active 3-state privacy mode (`Masked` -> `NoSecrets` -> `Paused`).
     pub privacy_mode: ClipboardPrivacyMode,
@@ -331,7 +331,7 @@ impl Default for ClipboardState {
         Self {
             entries: Vec::new(),
             popup_anim: RevealAnim::popup(),
-            scroll_index: 0,
+            scroll_y: 0.0,
             popup_left_x: 0.0,
             privacy_mode: ClipboardPrivacyMode::Masked,
             incognito: false,
@@ -414,7 +414,9 @@ impl ClipboardState {
         self.last_sensitive_at = None;
         self.pending_reveal_id = None;
         self.pending_auth = None;
-        self.scroll_index = self.scroll_index.min(self.entries.len().saturating_sub(1));
+        if self.entries.is_empty() {
+            self.scroll_y = 0.0;
+        }
     }
 
     pub fn close_popup(&mut self) {
@@ -806,8 +808,8 @@ impl ClipboardState {
         };
         let mut removed = self.entries.remove(pos);
         cleanup_removed_entry(&mut removed, env, bridge);
-        if self.scroll_index >= self.entries.len() && self.scroll_index > 0 {
-            self.scroll_index = self.entries.len().saturating_sub(1);
+        if self.entries.is_empty() {
+            self.scroll_y = 0.0;
         }
         true
     }
@@ -827,7 +829,7 @@ impl ClipboardState {
         }
         kept.shrink_to_fit();
         self.entries = kept;
-        self.scroll_index = 0;
+        self.scroll_y = 0.0;
         self.blocked_sensitive_count = 0;
         self.last_privacy_hint = None;
         self.last_sensitive_at = None;
