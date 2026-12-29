@@ -22,23 +22,26 @@ Changes saved to disk hot-reload automatically without restarting the daemon, an
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `palette` | string | `"catppuccin_mocha"` | Active color palette preset (switches live). |
+| `color_scheme` | string | `"system"` | Appearance mode: `system` (follows Freedesktop `org.freedesktop.portal.Settings` `org.freedesktop.appearance` `color-scheme` with `GTK_THEME`/`COLORFGBG` fallback), `dark`, or `light`. |
+| `palette` | string | `"catppuccin_mocha"` | Active color palette preset (automatically resolves its Dark or Light counterpart). |
 | `edge_style` | string | `"sharp"` | Edge style: `sharp` or `rounded`. |
 | `rounded_strength` | int (`0..=200`) | `100` | Corner radius multiplier percentage when `edge_style = "rounded"`. |
 | `shadow_strength` | int (`0..=100`) | `60` | Drop shadow, inset shadow, and text shadow intensity percentage (`0` disables shadows). |
 
 ### Available Color Palettes
 
-| Config Value | Display Name | Style |
+Each palette family provides paired Dark and Light variants selected automatically via `[theme] color_scheme`:
+
+| Config Value | Display Name | Dark / Light Variants |
 | --- | --- | --- |
-| `catppuccin_mocha` | Catppuccin Mocha | Warm dark pastel (default) |
+| `catppuccin_mocha` | Catppuccin | Mocha (dark) / Latte (light) — default |
 | `monotone` | Monotone | Minimal high-contrast neutral grayscale |
-| `tokyo_night` | Tokyo Night | Deep indigo with vibrant blue/cyan accents |
-| `gruvbox_dark` | Gruvbox Dark | Retro warm earthy dark palette |
-| `nord` | Nord | Arctic cool slate & frost palette |
-| `rose_pine` | Rosé Pine | Muted Soho dark with rose & gold accents |
-| `kanagawa` | Kanagawa | Warm ink inspired by Hokusai's Great Wave |
-| `everforest_dark` | Everforest Dark | Comfortable forest green dark palette |
+| `tokyo_night` | Tokyo Night | Night (dark) / Day (light) |
+| `gruvbox_dark` | Gruvbox | Gruvbox Dark / Gruvbox Light |
+| `nord` | Nord | Polar Night (dark) / Snow Storm (light) |
+| `rose_pine` | Rose Pine | Rose Pine (dark) / Rose Pine Dawn (light) |
+| `kanagawa` | Kanagawa | Wave (dark) / Lotus (light) |
+| `everforest_dark` | Everforest | Everforest Dark / Everforest Light |
 
 ---
 

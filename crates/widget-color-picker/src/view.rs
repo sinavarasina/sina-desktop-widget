@@ -144,7 +144,7 @@ fn build_loupe_canvas(
     let crust = palette.crust;
     let surface0 = palette.surface0;
     let accent = palette.accent;
-    let palette_id = palette.id.id_u8();
+    let palette_key = palette.cache_key_u8();
 
     let loupe_canvas = canvas(
         Size::new(px(LOUPE_CANVAS_PX), px(LOUPE_CANVAS_PX)),
@@ -201,7 +201,7 @@ fn build_loupe_canvas(
         },
     )
     .key("colorpicker-loupe-grid")
-    .cache_key(("cp-loupe", capture_seq, cx, cy, palette_id))
+    .cache_key(("cp-loupe", capture_seq, cx, cy, palette_key))
     .input_enabled(false);
 
     let radii = sina_core::palette::current_edge_radii();

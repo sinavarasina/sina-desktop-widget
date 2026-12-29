@@ -23,7 +23,7 @@ pub(crate) fn build_wallpaper_surface(
         tint,
         width.to_bits(),
         height.to_bits(),
-        palette.id.id_u8(),
+        palette.cache_key_u8(),
         redraw_epoch,
     );
     Surface::memo(

@@ -1,17 +1,175 @@
 //! Dynamic color palette presets (`ThemePalette`) and global edge geometry (`EdgeStyle`).
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
+use waywi::dbus::PortalColorScheme;
 use waywi::prelude::Color;
 
 static EDGE_STYLE_ATOMIC: AtomicU8 = AtomicU8::new(0);
 static ROUNDED_STRENGTH_ATOMIC: AtomicU8 = AtomicU8::new(100);
 static SHADOW_STRENGTH_ATOMIC: AtomicU8 = AtomicU8::new(50);
+static THEME_IS_LIGHT_ATOMIC: AtomicBool = AtomicBool::new(false);
 
 /// Default corner roundness multiplier (`100%` = gentle rounded radii).
 pub const DEFAULT_ROUNDED_STRENGTH: u8 = 100;
 /// Default drop/inset shadow strength (`50%`; `0%` disables shadows).
 pub const DEFAULT_SHADOW_STRENGTH: u8 = 50;
+
+/// User preference for light vs dark appearance persisted under `[theme] color_scheme`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ColorSchemePreference {
+    /// Follows `org.freedesktop.portal.Settings` (`org.freedesktop.appearance` / `color-scheme`),
+    /// falling back to standard Linux `GTK_THEME` / `COLORFGBG` environment hints when the portal
+    /// reports no preference.
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
+impl ColorSchemePreference {
+    pub const ALL: [Self; 3] = [Self::System, Self::Dark, Self::Light];
+
+    #[must_use]
+    pub const fn id_u8(self) -> u8 {
+        match self {
+            Self::System => 0,
+            Self::Dark => 1,
+            Self::Light => 2,
+        }
+    }
+
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self.id_u8() as usize
+    }
+
+    #[must_use]
+    pub const fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => Self::Dark,
+            2 => Self::Light,
+            _ => Self::System,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Dark => "dark",
+            Self::Light => "light",
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::System => "Follow System",
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "system" | "auto" | "follow" | "follow_system" | "follow-system" | "default" => {
+                Some(Self::System)
+            }
+            "dark" => Some(Self::Dark),
+            "light" => Some(Self::Light),
+            _ => None,
+        }
+    }
+
+    /// Resolves this user preference into a concrete [`ResolvedColorScheme`] using the live
+    /// Freedesktop portal preference when set to [`Self::System`].
+    #[must_use]
+    pub fn resolve(self, portal: PortalColorScheme) -> ResolvedColorScheme {
+        match self {
+            Self::System => resolve_system_color_scheme(portal),
+            Self::Dark => ResolvedColorScheme::Dark,
+            Self::Light => ResolvedColorScheme::Light,
+        }
+    }
+}
+
+/// Concrete light or dark appearance variant resolved for rendering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ResolvedColorScheme {
+    #[default]
+    Dark,
+    Light,
+}
+
+impl ResolvedColorScheme {
+    #[must_use]
+    pub const fn is_light(self) -> bool {
+        matches!(self, Self::Light)
+    }
+}
+
+/// Parses standard Linux environment color-scheme hints (`GTK_THEME` and `COLORFGBG`) used only
+/// when `org.freedesktop.portal.Settings` reports `NoPreference` or is unavailable.
+#[must_use]
+pub fn detect_env_color_scheme(
+    gtk_theme: Option<&str>,
+    colorfgbg: Option<&str>,
+) -> Option<ResolvedColorScheme> {
+    if let Some(raw) = gtk_theme {
+        let lower = raw.trim().to_ascii_lowercase();
+        if !lower.is_empty() {
+            if lower.ends_with(":dark") || lower.ends_with("-dark") || lower == "dark" {
+                return Some(ResolvedColorScheme::Dark);
+            }
+            if lower.ends_with(":light") || lower.ends_with("-light") || lower == "light" {
+                return Some(ResolvedColorScheme::Light);
+            }
+        }
+    }
+    if let Some(raw) = colorfgbg
+        && let Some(bg_str) = raw.trim().rsplit(';').next()
+        && let Ok(bg) = bg_str.trim().parse::<u8>()
+    {
+        return Some(match bg {
+            0..=6 | 8 => ResolvedColorScheme::Dark,
+            7 | 9..=15 => ResolvedColorScheme::Light,
+            _ => ResolvedColorScheme::Dark,
+        });
+    }
+    None
+}
+
+/// Resolves the system's active color scheme according to the Freedesktop Desktop Portal
+/// specification (`org.freedesktop.portal.Settings` / `org.freedesktop.appearance` /
+/// `color-scheme`), with standard Linux environment fallbacks when the portal reports
+/// `NoPreference`.
+#[must_use]
+pub fn resolve_system_color_scheme(portal: PortalColorScheme) -> ResolvedColorScheme {
+    match portal {
+        PortalColorScheme::PreferDark => ResolvedColorScheme::Dark,
+        PortalColorScheme::PreferLight => ResolvedColorScheme::Light,
+        PortalColorScheme::NoPreference => {
+            let gtk_theme = std::env::var("GTK_THEME").ok();
+            let colorfgbg = std::env::var("COLORFGBG").ok();
+            detect_env_color_scheme(gtk_theme.as_deref(), colorfgbg.as_deref())
+                .unwrap_or(ResolvedColorScheme::Dark)
+        }
+    }
+}
+
+/// Updates the active global light-theme flag read by shared UI shadow helpers.
+pub fn set_theme_is_light(is_light: bool) {
+    THEME_IS_LIGHT_ATOMIC.store(is_light, Ordering::Relaxed);
+}
+
+/// Returns `true` when the currently active resolved palette is a Light variant.
+#[inline]
+#[must_use]
+pub fn current_theme_is_light() -> bool {
+    THEME_IS_LIGHT_ATOMIC.load(Ordering::Relaxed)
+}
 
 /// Global corner edge geometry preset persisted under `[theme] edge_style`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -283,14 +441,14 @@ impl ColorPaletteId {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::CatppuccinMocha => "Catppuccin Mocha",
+            Self::CatppuccinMocha => "Catppuccin",
             Self::Monotone => "Monotone",
             Self::TokyoNight => "Tokyo Night",
-            Self::GruvboxDark => "Gruvbox Dark",
+            Self::GruvboxDark => "Gruvbox",
             Self::Nord => "Nord",
             Self::RosePine => "Rose Pine",
             Self::Kanagawa => "Kanagawa",
-            Self::EverforestDark => "Everforest Dark",
+            Self::EverforestDark => "Everforest",
         }
     }
 
@@ -315,15 +473,28 @@ impl ColorPaletteId {
 
     #[must_use]
     pub const fn palette(self) -> &'static ThemePalette {
-        match self {
-            Self::CatppuccinMocha => &CATPPUCCIN_MOCHA,
-            Self::Monotone => &MONOTONE,
-            Self::TokyoNight => &TOKYO_NIGHT,
-            Self::GruvboxDark => &GRUVBOX_DARK,
-            Self::Nord => &NORD,
-            Self::RosePine => &ROSE_PINE,
-            Self::Kanagawa => &KANAGAWA,
-            Self::EverforestDark => &EVERFOREST_DARK,
+        self.palette_for(ResolvedColorScheme::Dark)
+    }
+
+    #[must_use]
+    pub const fn palette_for(self, scheme: ResolvedColorScheme) -> &'static ThemePalette {
+        match (self, scheme) {
+            (Self::CatppuccinMocha, ResolvedColorScheme::Dark) => &CATPPUCCIN_MOCHA,
+            (Self::CatppuccinMocha, ResolvedColorScheme::Light) => &CATPPUCCIN_LATTE,
+            (Self::Monotone, ResolvedColorScheme::Dark) => &MONOTONE,
+            (Self::Monotone, ResolvedColorScheme::Light) => &MONOTONE_LIGHT,
+            (Self::TokyoNight, ResolvedColorScheme::Dark) => &TOKYO_NIGHT,
+            (Self::TokyoNight, ResolvedColorScheme::Light) => &TOKYO_NIGHT_DAY,
+            (Self::GruvboxDark, ResolvedColorScheme::Dark) => &GRUVBOX_DARK,
+            (Self::GruvboxDark, ResolvedColorScheme::Light) => &GRUVBOX_LIGHT,
+            (Self::Nord, ResolvedColorScheme::Dark) => &NORD,
+            (Self::Nord, ResolvedColorScheme::Light) => &NORD_LIGHT,
+            (Self::RosePine, ResolvedColorScheme::Dark) => &ROSE_PINE,
+            (Self::RosePine, ResolvedColorScheme::Light) => &ROSE_PINE_DAWN,
+            (Self::Kanagawa, ResolvedColorScheme::Dark) => &KANAGAWA,
+            (Self::Kanagawa, ResolvedColorScheme::Light) => &KANAGAWA_LOTUS,
+            (Self::EverforestDark, ResolvedColorScheme::Dark) => &EVERFOREST_DARK,
+            (Self::EverforestDark, ResolvedColorScheme::Light) => &EVERFOREST_LIGHT,
         }
     }
 }
@@ -332,6 +503,7 @@ impl ColorPaletteId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThemePalette {
     pub id: ColorPaletteId,
+    pub is_light: bool,
     pub accent: Color,
     pub red: Color,
     pub peach: Color,
@@ -349,6 +521,12 @@ pub struct ThemePalette {
 }
 
 impl ThemePalette {
+    /// Compact cache key encoding both palette family (`0..127`) and light/dark polarity (`0x80`).
+    #[inline]
+    #[must_use]
+    pub const fn cache_key_u8(&self) -> u8 {
+        (self.id.id_u8() & 0x7f) | if self.is_light { 0x80 } else { 0 }
+    }
     /// Resolves a semantic [`PaletteRole`] into a concrete [`Color`].
     #[must_use]
     pub const fn role(&self, role: PaletteRole) -> Color {
@@ -386,6 +564,7 @@ impl ThemePalette {
 
 pub const CATPPUCCIN_MOCHA: ThemePalette = ThemePalette {
     id: ColorPaletteId::CatppuccinMocha,
+    is_light: false,
     accent: Color::rgb(203, 166, 247),
     red: Color::rgb(243, 139, 168),
     peach: Color::rgb(250, 179, 135),
@@ -402,9 +581,29 @@ pub const CATPPUCCIN_MOCHA: ThemePalette = ThemePalette {
     crust: Color::rgb(17, 17, 27),
 };
 
+pub const CATPPUCCIN_LATTE: ThemePalette = ThemePalette {
+    id: ColorPaletteId::CatppuccinMocha,
+    is_light: true,
+    accent: Color::rgb(136, 57, 239),
+    red: Color::rgb(210, 15, 57),
+    peach: Color::rgb(220, 96, 10),
+    green: Color::rgb(48, 146, 36),
+    teal: Color::rgb(23, 136, 144),
+    blue: Color::rgb(30, 102, 245),
+    text: Color::rgb(52, 55, 75),
+    subtext1: Color::rgb(76, 79, 105),
+    subtext0: Color::rgb(92, 95, 119),
+    overlay0: Color::rgb(116, 120, 142),
+    surface1: Color::rgb(182, 187, 202),
+    surface0: Color::rgb(214, 219, 230),
+    mantle: Color::rgb(230, 233, 239),
+    crust: Color::rgb(239, 241, 245),
+};
+
 /// Minimal neutral monochrome graphite palette with crisp luminance hierarchy.
 pub const MONOTONE: ThemePalette = ThemePalette {
     id: ColorPaletteId::Monotone,
+    is_light: false,
     accent: Color::rgb(218, 218, 224),
     red: Color::rgb(208, 164, 168),
     peach: Color::rgb(204, 190, 174),
@@ -421,8 +620,29 @@ pub const MONOTONE: ThemePalette = ThemePalette {
     crust: Color::rgb(14, 14, 17),
 };
 
+/// Minimal neutral monochrome paper light palette with crisp ink hierarchy.
+pub const MONOTONE_LIGHT: ThemePalette = ThemePalette {
+    id: ColorPaletteId::Monotone,
+    is_light: true,
+    accent: Color::rgb(42, 42, 50),
+    red: Color::rgb(158, 66, 74),
+    peach: Color::rgb(154, 102, 54),
+    green: Color::rgb(58, 126, 72),
+    teal: Color::rgb(50, 118, 124),
+    blue: Color::rgb(62, 92, 144),
+    text: Color::rgb(24, 24, 30),
+    subtext1: Color::rgb(58, 58, 68),
+    subtext0: Color::rgb(88, 88, 98),
+    overlay0: Color::rgb(118, 118, 130),
+    surface1: Color::rgb(196, 196, 206),
+    surface0: Color::rgb(220, 220, 228),
+    mantle: Color::rgb(235, 235, 240),
+    crust: Color::rgb(246, 246, 249),
+};
+
 pub const TOKYO_NIGHT: ThemePalette = ThemePalette {
     id: ColorPaletteId::TokyoNight,
+    is_light: false,
     accent: Color::rgb(187, 154, 247),
     red: Color::rgb(247, 118, 142),
     peach: Color::rgb(255, 158, 100),
@@ -439,8 +659,28 @@ pub const TOKYO_NIGHT: ThemePalette = ThemePalette {
     crust: Color::rgb(22, 22, 30),
 };
 
+pub const TOKYO_NIGHT_DAY: ThemePalette = ThemePalette {
+    id: ColorPaletteId::TokyoNight,
+    is_light: true,
+    accent: Color::rgb(120, 71, 189),
+    red: Color::rgb(198, 42, 68),
+    peach: Color::rgb(177, 92, 0),
+    green: Color::rgb(72, 126, 48),
+    teal: Color::rgb(0, 113, 151),
+    blue: Color::rgb(46, 104, 196),
+    text: Color::rgb(44, 51, 82),
+    subtext1: Color::rgb(66, 74, 108),
+    subtext0: Color::rgb(90, 99, 132),
+    overlay0: Color::rgb(118, 126, 156),
+    surface1: Color::rgb(176, 182, 202),
+    surface0: Color::rgb(206, 210, 224),
+    mantle: Color::rgb(224, 226, 235),
+    crust: Color::rgb(236, 238, 244),
+};
+
 pub const GRUVBOX_DARK: ThemePalette = ThemePalette {
     id: ColorPaletteId::GruvboxDark,
+    is_light: false,
     accent: Color::rgb(211, 134, 155),
     red: Color::rgb(251, 73, 52),
     peach: Color::rgb(254, 128, 25),
@@ -457,8 +697,28 @@ pub const GRUVBOX_DARK: ThemePalette = ThemePalette {
     crust: Color::rgb(29, 32, 33),
 };
 
+pub const GRUVBOX_LIGHT: ThemePalette = ThemePalette {
+    id: ColorPaletteId::GruvboxDark,
+    is_light: true,
+    accent: Color::rgb(143, 63, 113),
+    red: Color::rgb(157, 0, 6),
+    peach: Color::rgb(175, 58, 3),
+    green: Color::rgb(108, 116, 14),
+    teal: Color::rgb(66, 123, 88),
+    blue: Color::rgb(7, 102, 120),
+    text: Color::rgb(52, 48, 46),
+    subtext1: Color::rgb(80, 73, 69),
+    subtext0: Color::rgb(102, 92, 84),
+    overlay0: Color::rgb(124, 111, 100),
+    surface1: Color::rgb(189, 174, 147),
+    surface0: Color::rgb(220, 206, 174),
+    mantle: Color::rgb(238, 224, 188),
+    crust: Color::rgb(251, 241, 199),
+};
+
 pub const NORD: ThemePalette = ThemePalette {
     id: ColorPaletteId::Nord,
+    is_light: false,
     accent: Color::rgb(136, 192, 208),
     red: Color::rgb(191, 97, 106),
     peach: Color::rgb(208, 135, 112),
@@ -475,8 +735,28 @@ pub const NORD: ThemePalette = ThemePalette {
     crust: Color::rgb(36, 41, 51),
 };
 
+pub const NORD_LIGHT: ThemePalette = ThemePalette {
+    id: ColorPaletteId::Nord,
+    is_light: true,
+    accent: Color::rgb(62, 104, 148),
+    red: Color::rgb(168, 62, 74),
+    peach: Color::rgb(174, 92, 54),
+    green: Color::rgb(78, 126, 62),
+    teal: Color::rgb(48, 122, 126),
+    blue: Color::rgb(68, 108, 152),
+    text: Color::rgb(42, 48, 60),
+    subtext1: Color::rgb(62, 70, 88),
+    subtext0: Color::rgb(82, 92, 114),
+    overlay0: Color::rgb(112, 124, 148),
+    surface1: Color::rgb(184, 194, 212),
+    surface0: Color::rgb(214, 221, 232),
+    mantle: Color::rgb(229, 233, 240),
+    crust: Color::rgb(240, 243, 248),
+};
+
 pub const ROSE_PINE: ThemePalette = ThemePalette {
     id: ColorPaletteId::RosePine,
+    is_light: false,
     accent: Color::rgb(196, 167, 231),
     red: Color::rgb(235, 111, 146),
     peach: Color::rgb(246, 193, 119),
@@ -493,8 +773,28 @@ pub const ROSE_PINE: ThemePalette = ThemePalette {
     crust: Color::rgb(25, 23, 36),
 };
 
+pub const ROSE_PINE_DAWN: ThemePalette = ThemePalette {
+    id: ColorPaletteId::RosePine,
+    is_light: true,
+    accent: Color::rgb(128, 92, 164),
+    red: Color::rgb(180, 66, 98),
+    peach: Color::rgb(186, 112, 34),
+    green: Color::rgb(40, 105, 131),
+    teal: Color::rgb(68, 128, 142),
+    blue: Color::rgb(40, 105, 131),
+    text: Color::rgb(72, 67, 100),
+    subtext1: Color::rgb(96, 91, 124),
+    subtext0: Color::rgb(116, 111, 144),
+    overlay0: Color::rgb(138, 133, 162),
+    surface1: Color::rgb(204, 198, 204),
+    surface0: Color::rgb(232, 224, 220),
+    mantle: Color::rgb(242, 233, 225),
+    crust: Color::rgb(250, 244, 237),
+};
+
 pub const KANAGAWA: ThemePalette = ThemePalette {
     id: ColorPaletteId::Kanagawa,
+    is_light: false,
     accent: Color::rgb(149, 127, 184),
     red: Color::rgb(228, 104, 118),
     peach: Color::rgb(255, 160, 102),
@@ -511,8 +811,28 @@ pub const KANAGAWA: ThemePalette = ThemePalette {
     crust: Color::rgb(22, 22, 29),
 };
 
+pub const KANAGAWA_LOTUS: ThemePalette = ThemePalette {
+    id: ColorPaletteId::Kanagawa,
+    is_light: true,
+    accent: Color::rgb(98, 76, 131),
+    red: Color::rgb(196, 62, 74),
+    peach: Color::rgb(184, 96, 26),
+    green: Color::rgb(88, 124, 54),
+    teal: Color::rgb(78, 122, 116),
+    blue: Color::rgb(72, 108, 162),
+    text: Color::rgb(64, 64, 78),
+    subtext1: Color::rgb(84, 84, 100),
+    subtext0: Color::rgb(106, 106, 122),
+    overlay0: Color::rgb(128, 126, 134),
+    surface1: Color::rgb(194, 188, 162),
+    surface0: Color::rgb(222, 215, 178),
+    mantle: Color::rgb(235, 228, 188),
+    crust: Color::rgb(244, 238, 200),
+};
+
 pub const EVERFOREST_DARK: ThemePalette = ThemePalette {
     id: ColorPaletteId::EverforestDark,
+    is_light: false,
     accent: Color::rgb(167, 192, 128),
     red: Color::rgb(230, 126, 128),
     peach: Color::rgb(230, 152, 117),
@@ -529,9 +849,47 @@ pub const EVERFOREST_DARK: ThemePalette = ThemePalette {
     crust: Color::rgb(35, 42, 46),
 };
 
+pub const EVERFOREST_LIGHT: ThemePalette = ThemePalette {
+    id: ColorPaletteId::EverforestDark,
+    is_light: true,
+    accent: Color::rgb(96, 122, 24),
+    red: Color::rgb(198, 66, 70),
+    peach: Color::rgb(188, 92, 34),
+    green: Color::rgb(96, 122, 24),
+    teal: Color::rgb(46, 126, 98),
+    blue: Color::rgb(48, 118, 132),
+    text: Color::rgb(68, 80, 86),
+    subtext1: Color::rgb(90, 102, 108),
+    subtext0: Color::rgb(112, 124, 126),
+    overlay0: Color::rgb(134, 144, 138),
+    surface1: Color::rgb(198, 192, 168),
+    surface0: Color::rgb(226, 220, 196),
+    mantle: Color::rgb(240, 235, 212),
+    crust: Color::rgb(252, 246, 224),
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rel_luminance(c: Color) -> f64 {
+        let lin = |ch: u8| {
+            let s = f64::from(ch) / 255.0;
+            if s <= 0.03928 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+
+    fn contrast_ratio(a: Color, b: Color) -> f64 {
+        let la = rel_luminance(a);
+        let lb = rel_luminance(b);
+        let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+        (hi + 0.05) / (lo + 0.05)
+    }
 
     #[test]
     fn all_palettes_round_trip_string_and_index() {
@@ -548,5 +906,100 @@ mod tests {
             ColorPaletteId::parse("mocha"),
             Some(ColorPaletteId::CatppuccinMocha)
         );
+    }
+
+    #[test]
+    fn color_scheme_preference_round_trips_and_follows_portal_and_env() {
+        for pref in ColorSchemePreference::ALL {
+            assert_eq!(ColorSchemePreference::from_index(pref.index()), pref);
+            assert_eq!(ColorSchemePreference::parse(pref.as_str()), Some(pref));
+        }
+        assert_eq!(
+            ColorSchemePreference::System.resolve(PortalColorScheme::PreferDark),
+            ResolvedColorScheme::Dark
+        );
+        assert_eq!(
+            ColorSchemePreference::System.resolve(PortalColorScheme::PreferLight),
+            ResolvedColorScheme::Light
+        );
+        assert_eq!(
+            ColorSchemePreference::Dark.resolve(PortalColorScheme::PreferLight),
+            ResolvedColorScheme::Dark
+        );
+        assert_eq!(
+            ColorSchemePreference::Light.resolve(PortalColorScheme::PreferDark),
+            ResolvedColorScheme::Light
+        );
+
+        assert_eq!(
+            detect_env_color_scheme(Some("Adwaita:dark"), None),
+            Some(ResolvedColorScheme::Dark)
+        );
+        assert_eq!(
+            detect_env_color_scheme(Some("Adwaita:light"), None),
+            Some(ResolvedColorScheme::Light)
+        );
+        assert_eq!(
+            detect_env_color_scheme(Some("Colloid-Light"), None),
+            Some(ResolvedColorScheme::Light)
+        );
+        assert_eq!(
+            detect_env_color_scheme(None, Some("15;0")),
+            Some(ResolvedColorScheme::Dark)
+        );
+        assert_eq!(
+            detect_env_color_scheme(None, Some("0;15")),
+            Some(ResolvedColorScheme::Light)
+        );
+        assert_eq!(
+            detect_env_color_scheme(None, Some("0;default;15")),
+            Some(ResolvedColorScheme::Light)
+        );
+        assert_eq!(detect_env_color_scheme(None, None), None);
+    }
+
+    #[test]
+    fn all_sixteen_dark_and_light_palettes_have_distinct_keys_and_wcag_contrast() {
+        let mut keys = std::collections::HashSet::new();
+        for pal_id in ColorPaletteId::ALL {
+            for scheme in [ResolvedColorScheme::Dark, ResolvedColorScheme::Light] {
+                let p = pal_id.palette_for(scheme);
+                assert_eq!(p.id, pal_id);
+                assert_eq!(p.is_light, scheme.is_light());
+                assert!(
+                    keys.insert(p.cache_key_u8()),
+                    "duplicate cache_key_u8 for {pal_id:?}/{scheme:?}"
+                );
+                let l_crust = rel_luminance(p.crust);
+                let l_text = rel_luminance(p.text);
+                if p.is_light {
+                    assert!(
+                        l_crust > l_text,
+                        "{pal_id:?} light crust must be brighter than text"
+                    );
+                } else {
+                    assert!(
+                        l_crust < l_text,
+                        "{pal_id:?} dark crust must be darker than text"
+                    );
+                }
+                let text_crust = contrast_ratio(p.text, p.crust);
+                let text_mantle = contrast_ratio(p.text, p.mantle);
+                let accent_crust = contrast_ratio(p.accent, p.crust);
+                assert!(
+                    text_crust >= 5.0,
+                    "{pal_id:?}/{scheme:?} text/crust contrast too low: {text_crust:.2}"
+                );
+                assert!(
+                    text_mantle >= 4.5,
+                    "{pal_id:?}/{scheme:?} text/mantle contrast too low: {text_mantle:.2}"
+                );
+                assert!(
+                    accent_crust >= 3.2,
+                    "{pal_id:?}/{scheme:?} accent/crust contrast too low: {accent_crust:.2}"
+                );
+            }
+        }
+        assert_eq!(keys.len(), 16);
     }
 }

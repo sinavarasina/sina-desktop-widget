@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use sina_core::layout::Viewport;
-use sina_core::palette::{ThemePalette, current_edge_radii, current_shadow_strength};
+use sina_core::palette::{
+    ThemePalette, current_edge_radii, current_shadow_strength, current_theme_is_light,
+};
 use waywi::prelude::*;
 
 use crate::theme::POPUP_TOP_MARGIN;
@@ -17,10 +19,11 @@ pub fn popup_drop_shadow() -> BoxShadow {
         return BoxShadow::new(px(0.0), px(0.0), px(0.0), Color::TRANSPARENT);
     }
     let s = f32::from(pct) / 100.0;
+    let light_scale = if current_theme_is_light() { 0.45 } else { 1.0 };
     let offset_y = 2.0 + 6.0 * s;
     let blur = 6.0 + 14.0 * s;
     let spread = (2.0 * s - 0.4).max(0.0);
-    let alpha = (55.0 + 165.0 * s).round().clamp(0.0, 220.0) as u8;
+    let alpha = ((55.0 + 165.0 * s) * light_scale).round().clamp(0.0, 220.0) as u8;
     BoxShadow::new(px(0.0), px(offset_y), px(blur), Color::rgba(0, 0, 0, alpha)).spread(px(spread))
 }
 
@@ -32,7 +35,8 @@ pub fn input_inset_shadow() -> BoxShadow {
         return BoxShadow::inset(px(0.0), px(0.0), px(0.0), Color::TRANSPARENT);
     }
     let s = f32::from(pct) / 100.0;
-    let alpha = (40.0 + 120.0 * s).round().clamp(0.0, 160.0) as u8;
+    let light_scale = if current_theme_is_light() { 0.40 } else { 1.0 };
+    let alpha = ((40.0 + 120.0 * s) * light_scale).round().clamp(0.0, 160.0) as u8;
     BoxShadow::inset(
         px(0.0),
         px(1.0 + s),
@@ -49,7 +53,8 @@ pub fn track_inset_shadow() -> BoxShadow {
         return BoxShadow::inset(px(0.0), px(0.0), px(0.0), Color::TRANSPARENT);
     }
     let s = f32::from(pct) / 100.0;
-    let alpha = (45.0 + 130.0 * s).round().clamp(0.0, 175.0) as u8;
+    let light_scale = if current_theme_is_light() { 0.42 } else { 1.0 };
+    let alpha = ((45.0 + 130.0 * s) * light_scale).round().clamp(0.0, 175.0) as u8;
     BoxShadow::inset(
         px(0.0),
         px(1.0),
@@ -58,7 +63,9 @@ pub fn track_inset_shadow() -> BoxShadow {
     )
 }
 
-/// High-contrast inline text drop shadow for labels over images or transparent overlays.
+/// High-contrast inline text shadow for labels over images or transparent overlays.
+/// Uses a dark drop shadow on dark themes (light text) and a soft light halo on
+/// light themes (dark text) so labels remain readable over arbitrary wallpapers.
 #[must_use]
 pub fn text_readability_shadow() -> TextShadow {
     let pct = current_shadow_strength();
@@ -66,13 +73,23 @@ pub fn text_readability_shadow() -> TextShadow {
         return TextShadow::new(px(0.0), px(0.0), px(0.0), Color::TRANSPARENT);
     }
     let s = f32::from(pct) / 100.0;
-    let alpha = (90.0 + 145.0 * s).round().clamp(0.0, 235.0) as u8;
-    TextShadow::new(
-        px(0.0),
-        px(1.0 + 0.5 * s),
-        px(2.0 + 2.0 * s),
-        Color::rgba(0, 0, 0, alpha),
-    )
+    if current_theme_is_light() {
+        let alpha = (110.0 + 115.0 * s).round().clamp(0.0, 225.0) as u8;
+        TextShadow::new(
+            px(0.0),
+            px(0.5),
+            px(2.0 + 2.0 * s),
+            Color::rgba(255, 255, 255, alpha),
+        )
+    } else {
+        let alpha = (90.0 + 145.0 * s).round().clamp(0.0, 235.0) as u8;
+        TextShadow::new(
+            px(0.0),
+            px(1.0 + 0.5 * s),
+            px(2.0 + 2.0 * s),
+            Color::rgba(0, 0, 0, alpha),
+        )
+    }
 }
 
 /// Smooth retained transition spec for non-layout keyboard focus outlines.

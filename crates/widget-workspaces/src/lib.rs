@@ -267,13 +267,11 @@ impl Widget for WorkspacesWidget {
     fn on_app_event(
         &mut self,
         ev: &AppEvent,
-        _env: &HostEnv<'_>,
+        env: &HostEnv<'_>,
         ctx: &mut WidgetCtx<'_, Self::Msg>,
     ) {
-        if let AppEvent::PaletteChanged(palette_id) = ev
-            && self.logo_path.trim().is_empty()
-        {
-            self.reload_logo(palette_id.palette(), ctx);
+        if matches!(ev, AppEvent::PaletteChanged(_)) && self.logo_path.trim().is_empty() {
+            self.reload_logo(env.palette, ctx);
         }
     }
 

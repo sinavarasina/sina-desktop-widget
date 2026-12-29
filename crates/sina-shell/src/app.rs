@@ -16,8 +16,9 @@ use sina_core::config::{
 };
 use sina_core::layout::Viewport;
 use sina_core::palette::{
-    ColorPaletteId, DEFAULT_ROUNDED_STRENGTH, DEFAULT_SHADOW_STRENGTH, EdgeStyle, PaletteRole,
-    set_edge_style, set_rounded_strength, set_shadow_strength,
+    ColorPaletteId, ColorSchemePreference, DEFAULT_ROUNDED_STRENGTH, DEFAULT_SHADOW_STRENGTH,
+    EdgeStyle, PaletteRole, ResolvedColorScheme, ThemePalette, set_edge_style,
+    set_rounded_strength, set_shadow_strength, set_theme_is_light,
 };
 use sina_core::settings::{
     QuickSettingTile, SettingControl, SettingEntry, SettingValue, SettingsSection, ToolboxEntry,
@@ -55,6 +56,7 @@ pub struct ShellConfig {
     pub renderer: RendererMode,
     pub memory_profile: MemoryProfile,
     pub palette: ColorPaletteId,
+    pub color_scheme: ColorSchemePreference,
     pub edge_style: EdgeStyle,
     pub rounded_strength: u8,
     pub shadow_strength: u8,
@@ -86,6 +88,7 @@ impl Default for ShellConfig {
             renderer: RendererMode::Software,
             memory_profile: MemoryProfile::Balanced,
             palette: ColorPaletteId::CatppuccinMocha,
+            color_scheme: ColorSchemePreference::System,
             edge_style: EdgeStyle::Sharp,
             rounded_strength: DEFAULT_ROUNDED_STRENGTH,
             shadow_strength: DEFAULT_SHADOW_STRENGTH,
@@ -147,6 +150,11 @@ impl ShellConfig {
             && let Some(p) = ColorPaletteId::parse(s)
         {
             cfg.palette = p;
+        }
+        if let Some(s) = doc.get_str("theme", "color_scheme")
+            && let Some(cs) = ColorSchemePreference::parse(s)
+        {
+            cfg.color_scheme = cs;
         }
         if let Some(s) = doc.get_str("theme", "edge_style")
             && let Some(e) = EdgeStyle::parse(s)
@@ -252,6 +260,7 @@ impl ShellConfig {
         doc.set_int("general", "idle_trim_secs", i64::from(self.idle_trim_secs));
 
         doc.set_str("theme", "palette", self.palette.as_str());
+        doc.set_str("theme", "color_scheme", self.color_scheme.as_str());
         doc.set_str("theme", "edge_style", self.edge_style.as_str());
         doc.set_int(
             "theme",
@@ -512,6 +521,20 @@ impl ShellState {
     }
 
     #[must_use]
+    pub fn resolved_color_scheme(&self) -> ResolvedColorScheme {
+        self.config
+            .color_scheme
+            .resolve(self.snapshots.portal_settings.color_scheme)
+    }
+
+    #[must_use]
+    pub fn active_palette(&self) -> &'static ThemePalette {
+        self.config
+            .palette
+            .palette_for(self.resolved_color_scheme())
+    }
+
+    #[must_use]
     pub fn build_host_env<'a>(
         &'a self,
         quick_tiles: &'a [QuickSettingTile],
@@ -522,7 +545,7 @@ impl ShellState {
         let has_open_bar_popup = bar_occluded || self.widgets.any_overlay_open();
         HostEnv {
             viewport: self.viewport,
-            palette: self.config.palette.palette(),
+            palette: self.active_palette(),
             fonts: &self.fonts,
             anim: self.config.anim,
             snapshots: &self.snapshots,
@@ -632,6 +655,19 @@ impl ShellState {
         let mut out = Vec::with_capacity(32);
 
         // Appearance
+        out.push(SettingEntry::new(
+            SettingsSection::Appearance,
+            "Theme & Shape",
+            "theme.color_scheme",
+            "Color Scheme",
+            SettingControl::Dropdown {
+                selected: self.config.color_scheme.index(),
+                options: ColorSchemePreference::ALL
+                    .into_iter()
+                    .map(|c| c.label().to_owned())
+                    .collect(),
+            },
+        ));
         out.push(SettingEntry::new(
             SettingsSection::Appearance,
             "Theme & Shape",
@@ -961,6 +997,7 @@ impl ShellState {
         set_edge_style(self.config.edge_style);
         set_rounded_strength(self.config.rounded_strength);
         set_shadow_strength(self.config.shadow_strength);
+        set_theme_is_light(self.resolved_color_scheme().is_light());
         set_animations_enabled(self.config.anim.animations_enabled);
         set_popup_anim_ms(self.config.anim.popup_anim_ms);
         set_reduced_motion(
@@ -1033,9 +1070,12 @@ impl Application for SinaDesktopWidget {
         let viewport = Viewport::new(bar_width, screen_height);
         let fonts = ThemeFonts::new(&config.font_ui, &config.font_mono);
 
+        let initial_scheme = config.color_scheme.resolve(PortalColorScheme::NoPreference);
+        let initial_palette = config.palette.palette_for(initial_scheme);
         set_edge_style(config.edge_style);
         set_rounded_strength(config.rounded_strength);
         set_shadow_strength(config.shadow_strength);
+        set_theme_is_light(initial_palette.is_light);
         set_animations_enabled(config.anim.animations_enabled);
         set_popup_anim_ms(config.anim.popup_anim_ms);
 
@@ -1065,7 +1105,7 @@ impl Application for SinaDesktopWidget {
             let empty_asset_cache = PathAssetCache::with_cap(0);
             let env = HostEnv {
                 viewport,
-                palette: config.palette.palette(),
+                palette: initial_palette,
                 fonts: &fonts,
                 anim: config.anim,
                 snapshots: &snapshots,
@@ -1334,9 +1374,19 @@ impl Application for SinaDesktopWidget {
                 broadcast_system_event(state, &SystemEvent::TimeTick(snap.wall_clock), ctx);
             }
             ShellMsg::PortalSettingsUpdated(snap) => {
+                let prev_scheme = state.resolved_color_scheme();
                 state.snapshots.portal_settings = snap;
                 state.apply_anim_globals();
-                bump_bar = false;
+                let next_scheme = state.resolved_color_scheme();
+                if next_scheme != prev_scheme {
+                    broadcast_app_event(
+                        state,
+                        &AppEvent::PaletteChanged(state.config.palette),
+                        ctx,
+                    );
+                } else {
+                    bump_bar = false;
+                }
             }
             ShellMsg::LowMemoryWarning(ev) => {
                 bump_bar = false;
@@ -1405,7 +1455,7 @@ impl Application for SinaDesktopWidget {
             state.bar_view_epoch,
             state.viewport.bar_width.to_bits(),
             state.caffeine_active,
-            state.config.palette.id_u8(),
+            env.palette.cache_key_u8(),
             state.config.edge_style.id_u8(),
             state.config.rounded_strength,
             state.fonts.epoch,
@@ -1572,9 +1622,10 @@ fn run_with_env<R>(
     let has_open_bar_popup = bar_occluded || state.widgets.any_overlay_open();
     let clock_24h = state.clock_24h();
     let empty_cache = PathAssetCache::default();
+    let active_palette = state.active_palette();
     let env = HostEnv {
         viewport: state.viewport,
-        palette: state.config.palette.palette(),
+        palette: active_palette,
         fonts: &state.fonts,
         anim: state.config.anim,
         snapshots: &state.snapshots,
@@ -2025,6 +2076,22 @@ fn handle_apply_setting(
             actions.push(HostAction::ResetAllConfig);
             return actions;
         }
+        ("theme.color_scheme", SettingValue::SelectIndex(idx)) => {
+            let next = ColorSchemePreference::from_index(*idx);
+            if next != state.config.color_scheme {
+                let prev_resolved = state.resolved_color_scheme();
+                state.config.color_scheme = next;
+                state.apply_anim_globals();
+                state.save_config();
+                if state.resolved_color_scheme() != prev_resolved {
+                    actions.push(HostAction::Emit(AppEvent::PaletteChanged(
+                        state.config.palette,
+                    )));
+                }
+                state.play_sound(SoundCue::TabChanged, ctx);
+            }
+            return actions;
+        }
         ("theme.palette", SettingValue::SelectIndex(idx)) => {
             let next = ColorPaletteId::from_index(*idx);
             if next != state.config.palette {
@@ -2313,6 +2380,7 @@ fn handle_config_hot_reload(
     state.last_config_doc = doc.clone();
 
     let prev_palette = state.config.palette;
+    let prev_scheme = state.resolved_color_scheme();
     state.config = ShellConfig::from_doc(&doc);
     state.snapshots.wifi_backend_pref = state.config.wifi_backend;
     state
@@ -2326,7 +2394,7 @@ fn handle_config_hot_reload(
         widgets.load_all_configs(&doc, env, svc)
     });
     process_host_actions(state, actions, ctx);
-    if state.config.palette != prev_palette {
+    if state.config.palette != prev_palette || state.resolved_color_scheme() != prev_scheme {
         broadcast_app_event(state, &AppEvent::PaletteChanged(state.config.palette), ctx);
     }
 }

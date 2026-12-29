@@ -143,3 +143,84 @@ fn toggling_rounded_edge_style_updates_bar_and_renders_cleanly() {
     set_edge_style(EdgeStyle::Sharp);
     let _ = std::fs::remove_file(&rt.state().config_path);
 }
+
+#[cfg(feature = "widget-quick-menu")]
+#[test]
+fn color_scheme_follows_freedesktop_portal_and_supports_explicit_dark_or_light() {
+    use sina_core::palette::{ColorSchemePreference, ResolvedColorScheme, set_theme_is_light};
+    use sina_shell::registry::WidgetMsg;
+    use waywi::dbus::{PortalColorScheme, PortalSettingsSnapshot};
+    use widget_quick_menu::QuickMenuMsg;
+
+    let mut rt = synthetic_rt();
+    populate_sample_metrics(&mut rt);
+    rt.step().expect("initial render");
+    assert_eq!(
+        rt.state().config.color_scheme,
+        ColorSchemePreference::System
+    );
+
+    // 1. Portal advertises PreferDark -> resolves Dark.
+    rt.enqueue(ShellMsg::PortalSettingsUpdated(PortalSettingsSnapshot {
+        color_scheme: PortalColorScheme::PreferDark,
+        ..PortalSettingsSnapshot::default()
+    }));
+    rt.step().expect("portal dark render");
+    assert_eq!(
+        rt.state().resolved_color_scheme(),
+        ResolvedColorScheme::Dark
+    );
+    let dark_buf = rt.rendered_buffer("bar").expect("dark bar").to_vec();
+
+    // 2. Portal switches to PreferLight -> Follow System switches live to Light.
+    rt.enqueue(ShellMsg::PortalSettingsUpdated(PortalSettingsSnapshot {
+        color_scheme: PortalColorScheme::PreferLight,
+        ..PortalSettingsSnapshot::default()
+    }));
+    rt.step().expect("portal light render");
+    assert_eq!(
+        rt.state().resolved_color_scheme(),
+        ResolvedColorScheme::Light
+    );
+    assert!(rt.state().active_palette().is_light);
+    let light_buf = rt.rendered_buffer("bar").expect("light bar").to_vec();
+    assert_ne!(
+        light_buf, dark_buf,
+        "Light theme rendered bar pixels must visibly differ from Dark theme"
+    );
+
+    // 3. Explicit Dark override ignores portal PreferLight.
+    rt.enqueue(ShellMsg::Widget(WidgetMsg::QuickMenu(Box::new(
+        QuickMenuMsg::SettingSelectDropdown {
+            key: "theme.color_scheme",
+            index: ColorSchemePreference::Dark.index(),
+        },
+    ))));
+    rt.step().expect("explicit dark render");
+    assert_eq!(rt.state().config.color_scheme, ColorSchemePreference::Dark);
+    assert_eq!(
+        rt.state().resolved_color_scheme(),
+        ResolvedColorScheme::Dark
+    );
+
+    // 4. Explicit Light override ignores portal PreferDark.
+    rt.enqueue(ShellMsg::PortalSettingsUpdated(PortalSettingsSnapshot {
+        color_scheme: PortalColorScheme::PreferDark,
+        ..PortalSettingsSnapshot::default()
+    }));
+    rt.enqueue(ShellMsg::Widget(WidgetMsg::QuickMenu(Box::new(
+        QuickMenuMsg::SettingSelectDropdown {
+            key: "theme.color_scheme",
+            index: ColorSchemePreference::Light.index(),
+        },
+    ))));
+    rt.step().expect("explicit light render");
+    assert_eq!(rt.state().config.color_scheme, ColorSchemePreference::Light);
+    assert_eq!(
+        rt.state().resolved_color_scheme(),
+        ResolvedColorScheme::Light
+    );
+
+    set_theme_is_light(false);
+    let _ = std::fs::remove_file(&rt.state().config_path);
+}

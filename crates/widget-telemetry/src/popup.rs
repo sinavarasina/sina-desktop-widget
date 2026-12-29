@@ -354,7 +354,7 @@ fn build_cpu_core_strip(palette: &ThemePalette, cores: &[f32], seq: u64) -> Elem
             );
         }
     })
-    .cache_key(("cpu-cores", palette.id.id_u8(), seq, cores.len()))
+    .cache_key(("cpu-cores", palette.cache_key_u8(), seq, cores.len()))
     .key("telemetry-cpu-cores");
 
     let radii = sina_core::palette::current_edge_radii();

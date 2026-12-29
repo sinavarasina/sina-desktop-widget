@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use sina_core::config::{RendererMode, TomlDoc};
-use sina_core::palette::{ColorPaletteId, ThemePalette};
+use sina_core::palette::{ColorPaletteId, ColorSchemePreference, ThemePalette, set_theme_is_light};
 use sina_core::sounds::SoundCue;
 use sina_core::types::{BarHoverTarget, DEFAULT_FONT_MONO, DEFAULT_FONT_UI, ThemeFonts};
 use sina_core::widget::{AppEvent, HostAction, HostEnv, SystemEvent, Widget, WidgetCtx};
@@ -260,11 +260,17 @@ pub fn run_standalone(args: &[String]) {
     let capture_slot = Arc::clone(&shared_result);
 
     let startup_doc = TomlDoc::load_from_path(&TomlDoc::default_config_path());
+    let color_scheme = startup_doc
+        .get_str("theme", "color_scheme")
+        .and_then(ColorSchemePreference::parse)
+        .unwrap_or_default()
+        .resolve(PortalColorScheme::NoPreference);
     let palette = startup_doc
         .get_str("theme", "palette")
         .and_then(ColorPaletteId::parse)
         .unwrap_or_default()
-        .palette();
+        .palette_for(color_scheme);
+    set_theme_is_light(palette.is_light);
     let fonts = ThemeFonts::new(
         startup_doc
             .get_str("bar", "font_ui")

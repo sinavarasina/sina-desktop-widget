@@ -261,7 +261,7 @@ fn build_action_scroll_indicator(
     .key("quick-action-indicator-canvas")
     .cache_key((
         "qm-action-ind",
-        pal.id.id_u8(),
+        pal.cache_key_u8(),
         has_above,
         has_below,
         hovered,

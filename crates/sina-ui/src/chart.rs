@@ -135,7 +135,7 @@ pub fn build_line_chart<M: 'static, K: Hash + 'static>(
             );
         }
     })
-    .cache_key((spec.canvas_key, palette.id.id_u8(), spec.cache_key))
+    .cache_key((spec.canvas_key, palette.cache_key_u8(), spec.cache_key))
     .key(spec.canvas_key);
 
     let legend = row()

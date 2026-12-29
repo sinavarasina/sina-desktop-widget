@@ -12,5 +12,7 @@ pub mod text_input;
 pub mod theme;
 pub mod tooltip;
 
-pub use sina_core::palette::{ColorPaletteId, PaletteRole, ThemePalette};
+pub use sina_core::palette::{
+    ColorPaletteId, ColorSchemePreference, PaletteRole, ResolvedColorScheme, ThemePalette,
+};
 pub use sina_core::types::ThemeFonts;

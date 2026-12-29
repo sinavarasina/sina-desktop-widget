@@ -1,7 +1,7 @@
 //! Unified Hyprland workspace strip with layout-coded active accent, fullscreen dot,
 //! special scratchpad indicator, and rich hover tooltips.
 
-use sina_core::palette::{ColorPaletteId, ThemePalette};
+use sina_core::palette::ThemePalette;
 use sina_core::types::BarHoverTarget;
 use sina_core::widget::{HostEnv, SharedSnapshots};
 use sina_ui::text::marquee_slice;
@@ -285,7 +285,7 @@ pub(crate) fn build_workspaces(env: &HostEnv<'_>) -> Element<WorkspacesMsg> {
                 .child_if(is_active, || {
                     active_triangle(
                         ("ws-active-tri", u64::from(id.unsigned_abs())),
-                        palette.id,
+                        palette.cache_key_u8(),
                         accent,
                     )
                 })
@@ -346,7 +346,7 @@ pub(crate) fn build_workspaces(env: &HostEnv<'_>) -> Element<WorkspacesMsg> {
                     fullscreen_dot(if is_active { accent } else { palette.peach })
                 })
                 .child_if(is_active, || {
-                    active_triangle(("ws-named-tri", ws_key), palette.id, accent)
+                    active_triangle(("ws-named-tri", ws_key), palette.cache_key_u8(), accent)
                 })
         }))
         .when(!specials.is_empty(), |strip| {
@@ -404,7 +404,11 @@ pub(crate) fn build_workspaces(env: &HostEnv<'_>) -> Element<WorkspacesMsg> {
                             fullscreen_dot(if is_shown { accent } else { palette.peach })
                         })
                         .child_if(is_shown, || {
-                            active_triangle(("ws-special-tri", ws_key), palette.id, accent)
+                            active_triangle(
+                                ("ws-special-tri", ws_key),
+                                palette.cache_key_u8(),
+                                accent,
+                            )
                         })
                 }))
         })
@@ -423,7 +427,7 @@ fn fullscreen_dot(color: Color) -> Element<WorkspacesMsg> {
 
 fn active_triangle(
     key: (&'static str, u64),
-    palette_id: ColorPaletteId,
+    palette_key: u8,
     color: Color,
 ) -> Element<WorkspacesMsg> {
     let fillet = sina_core::palette::current_edge_radii().sep_fillet;
@@ -449,7 +453,7 @@ fn active_triangle(
         }
         p.fill_path(&pb, color);
     })
-    .cache_key((key, palette_id, color, fillet.to_bits()))
+    .cache_key((key, palette_key, color, fillet.to_bits()))
     .key(key)
     .position(Position::relative_to_parent(pct(50.0), pct(100.0)))
     .anchor(ElementAnchor::BottomCenter)

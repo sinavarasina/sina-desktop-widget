@@ -121,7 +121,7 @@ pub(crate) fn build_visualizer(
         mode.id_u8(),
         viz_palette.id_u8(),
         u8::from(gradient),
-        theme.id.id_u8(),
+        theme.cache_key_u8(),
         seq,
         width.to_bits(),
     ))

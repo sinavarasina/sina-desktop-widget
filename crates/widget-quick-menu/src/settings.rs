@@ -473,7 +473,7 @@ fn build_notched_section_banner(
     })
     .cache_key((
         "settings-banner",
-        pal.id.id_u8(),
+        pal.cache_key_u8(),
         edge_style.id_u8(),
         sina_core::palette::current_rounded_strength(),
         title,
