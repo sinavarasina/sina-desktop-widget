@@ -63,8 +63,8 @@ Each palette family provides paired Dark and Light variants selected automatical
 | --- | --- | --- | --- |
 | `font_ui` | string | `"MesloLGS Nerd Font"` | Primary UI sans/nerd font family. |
 | `font_mono` | string | `"BlexMono Nerd Font"` | Monospace font family for metrics, clocks, and technical values. |
-| `logo_path` | string | `""` | Custom PNG/SVG launcher logo path. When empty, falls back to the optional `embedded-logo` asset or a crisp Nerd Font icon. |
-| `logo_tint` | string | `"accent"` | Theme tint mode for custom launcher logos: `accent`, `text`, or `none`. |
+| `logo_path` | string | `""` | Custom PNG/SVG launcher logo path. When empty, auto-detects the host Linux distribution's built-in logo via `/etc/os-release` (`LOGO`, `ID`, `ID_LIKE`) and standard XDG icon/pixmap paths, falling back to the optional `embedded-logo` asset or the Linux Tux penguin glyph. |
+| `logo_tint` | string | `"none"` | Theme tint mode for the launcher logo: `none` (original colors), `accent`, or `text`. |
 
 ---
 

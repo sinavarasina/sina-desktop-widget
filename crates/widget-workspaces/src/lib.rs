@@ -42,6 +42,7 @@ pub struct WorkspacesWidget {
     logo_tint: LogoTintMode,
     logo_asset: Option<ImageAsset>,
     logo_error: Option<String>,
+    logo_uses_embedded: bool,
 }
 
 impl WorkspacesWidget {
@@ -73,9 +74,10 @@ impl WorkspacesWidget {
             // Evict replaced logo pixels so unused rasterized SVGs do not linger in cache.
             let _ = ctx.bridge_mut().evict_image_pixels(prev);
         }
-        let (asset, error) = logo::load_logo_asset(&self.logo_path, palette, ctx);
-        self.logo_asset = asset;
-        self.logo_error = error;
+        let loaded = logo::load_logo_asset(&self.logo_path, palette, ctx);
+        self.logo_asset = loaded.asset;
+        self.logo_error = loaded.error;
+        self.logo_uses_embedded = loaded.uses_embedded;
     }
 }
 
@@ -99,6 +101,7 @@ impl Widget for WorkspacesWidget {
             logo_tint,
             logo_asset: None,
             logo_error: None,
+            logo_uses_embedded: false,
         };
         widget.reload_logo(env.palette, ctx);
         widget
@@ -270,7 +273,7 @@ impl Widget for WorkspacesWidget {
         env: &HostEnv<'_>,
         ctx: &mut WidgetCtx<'_, Self::Msg>,
     ) {
-        if matches!(ev, AppEvent::PaletteChanged(_)) && self.logo_path.trim().is_empty() {
+        if matches!(ev, AppEvent::PaletteChanged(_)) && self.logo_uses_embedded {
             self.reload_logo(env.palette, ctx);
         }
     }
